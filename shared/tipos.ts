@@ -1,0 +1,181 @@
+export type FotoRef = {
+  publicId?: string
+  url?: string
+  alt?: string
+  orden?: number
+}
+
+export type Variante = { nombre: string; stock: number; precio?: number }
+
+export type Producto = {
+  id: string
+  slug: string
+  codigo?: string
+  nombre: string
+  marca?: string
+  catId: string
+  catPath: string[]
+  precio: number
+  stock: number
+  variantes?: Record<string, Variante>
+  attrs?: Record<string, string | string[]>
+  destacado?: boolean
+  visible?: boolean
+  combo?: boolean
+  dato?: string
+  descripcionCorta?: string
+  descripcion?: string
+  compat?: string
+  specs?: { nombre: string; valor: string }[]
+  fotos?: FotoRef[]
+  palabras?: string[]
+  seoTitulo?: string
+  seoDescripcion?: string
+  actualizado?: number
+  orden?: number
+}
+
+export type Categoria = {
+  id: string
+  nombre: string
+  nombreCorto?: string
+  slug: string
+  parentId?: string | null
+  ruta: string
+  orden: number
+  visible: boolean
+  ocultarProductos?: boolean
+  archivado?: boolean
+  tipo: 'arbol' | 'enlace'
+  href?: string
+  icono?: string
+  filtros?: string[]
+  profundidad: number
+  actualizado?: number
+}
+
+export type Promo = {
+  id: string
+  nombre: string
+  nombreVisible?: string
+  tipo: 'porcentaje' | 'precio_fijo' | 'combo'
+  valor: number
+  desde?: number | null
+  hasta?: number | null
+  alcance: { productos?: string[]; categorias?: string[] }
+  activa: boolean
+  prioridad?: number
+  archivada?: boolean
+  actualizado?: number
+}
+
+export type IndiceItem = {
+  id: string
+  slug: string
+  nombre: string
+  nombreNorm: string
+  tokens: string[]
+  marca?: string
+  codigo?: string
+  catPath: string[]
+  catNombre: string
+  keys: string
+  visible: boolean
+  precio: number
+  stock: number
+}
+
+export type Banner = {
+  id: string
+  titulo?: string
+  texto: string
+  href?: string
+  ubicacion: 'barra' | 'popup' | 'home' | 'listado'
+  imagen?: FotoRef
+  imagenMovil?: FotoRef
+  activa: boolean
+  desde?: number | null
+  hasta?: number | null
+  orden?: number
+}
+
+export type ZonaEnvio = { nombre: string; costo: number; barrios: string[] }
+
+export type Config = {
+  version: number
+  negocio: {
+    nombre: string
+    direccion: string
+    direccionConfirmada?: boolean
+    ciudad: string
+    provincia?: string
+    telefono?: string
+    whatsapp?: string
+    email?: string
+    cuit?: string
+    razonSocial?: string
+    condicionIva?: string
+    lat?: number | null
+    lng?: number | null
+    mapaUrl?: string
+    redes?: { ig?: string; fb?: string; tiktok?: string }
+  }
+  horarios: {
+    lun_vie: { abre: string; cierra: string }
+    sab: { abre: string; cierra: string }
+    dom: { abre: string; cierra: string }
+  }
+  cierres?: Record<string, { motivo: string }>
+  envio: {
+    ejemplo?: boolean
+    nota?: string
+    zonas: Record<string, ZonaEnvio>
+    gratisDesde?: number | null
+    preparacion?: string
+  }
+  pagos: {
+    cuotas?: { activo?: boolean; cantidad?: number; sinInteres?: boolean }
+  }
+  stock?: { umbralBajo?: number }
+  resenas?: { puntaje?: number | null; cantidad?: number | null; url?: string; testimonios?: { nombre: string; texto: string }[] }
+  aviso?: { activo?: boolean; texto?: string }
+  sinonimos?: Record<string, string[]>
+  colores?: Record<string, string>
+  logo?: { publicId?: string; url?: string; alt?: string; linea1?: string; acento?: string; bajada?: string }
+  favicon?: { publicId?: string; url?: string }
+  cloudinary?: { cloudName?: string }
+  hero?: HeroSlide[]
+  atajos?: Atajo[]
+  servicios?: {
+    intro?: string
+    paquetes?: { id: string; nombre: string; resumen: string; incluye: string[]; precioDesde?: number | null }[]
+    otros?: string[]
+  }
+  comoComprar?: { titulo: string; texto: string }[]
+  confianza?: { icono: string; titulo: string; texto: string }[]
+  nosotros?: { titulo?: string; parrafos?: string[]; foto?: FotoRef }
+  faq?: { q: string; a: string }[]
+  legales?: Record<string, { titulo: string; actualizado?: string; bloques: { tipo?: string; texto: string }[] }>
+  seo?: Record<string, { titulo?: string; descripcion?: string }>
+  navExtra?: { texto: string; href: string }[]
+  navInferior?: { texto: string; href: string; icono: string }[]
+  textos: Record<string, string>
+  filtrosNombres?: Record<string, string>
+  og?: FotoRef
+}
+
+export type HeroSlide = {
+  id: string
+  titulo: string
+  subtitulo?: string
+  boton?: string
+  botonHref?: string
+  enlace?: string
+  enlaceHref?: string
+  imagen?: FotoRef
+  imagenMovil?: FotoRef
+  alt?: string
+  activo?: boolean
+}
+
+export type Atajo = { id: string; titulo: string; texto?: string; href: string; icono?: string; accion?: string }

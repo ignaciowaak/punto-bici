@@ -1,0 +1,39 @@
+{
+  "name": "workspace",
+  "version": "1.0.0",
+  "description": "Tienda online de Punto Bici, Mar del Plata",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "start": "netlify dev",
+    "build": "vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "seed": "node --experimental-strip-types scripts/seed.ts",
+    "migrate:images": "node --experimental-strip-types scripts/migrate-images-to-cloudinary.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ignaciowaak/punto-bici.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ignaciowaak/punto-bici/issues"
+  },
+  "homepage": "https://github.com/ignaciowaak/punto-bici#readme",
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "firebase-admin": "^13.10.0",
+    "lucide-static": "^0.555.0"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.2.7",
+    "@fontsource/inter": "^5.2.8",
+    "@types/node": "^26.6.11",
+    "netlify-cli": "^17.38.1",
+    "sharp": "^0.35.6",
+    "typescript": "5.9",
+    "vite": "^6.4.6"
+  }
+}

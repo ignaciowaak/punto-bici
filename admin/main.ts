@@ -1,0 +1,755 @@
+import { initializeApp } from 'firebase/app'
+import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
+import { get, getDatabase, ref, set, update } from 'firebase/database'
+import { el, vaciar } from '../src/dom.ts'
+import { recalcularRutas } from '../shared/arbol.ts'
+import { regenerarIndice } from '../shared/buscar.ts'
+import { urlEntrega } from '../shared/cloudinary.ts'
+import { slugify } from '../shared/formato.ts'
+import type { Categoria, Config, Producto, Promo } from '../shared/tipos.ts'
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyA_USvfSXAqZf7hQhJCon0WulnrrINB7cI',
+  authDomain: 'the-pic-c437e.firebaseapp.com',
+  databaseURL: 'https://the-pic-c437e-default-rtdb.firebaseio.com',
+  projectId: 'the-pic-c437e',
+  messagingSenderId: '750954597180',
+  appId: '1:750954597180:web:d7b67c6b60f4d3bb17ec39',
+}
+
+const app = initializeApp(firebaseConfig)
+const auth = getAuth(app)
+const db = getDatabase(app)
+const root = document.getElementById('app')!
+
+let user: User | null = null
+
+onAuthStateChanged(auth, async (u) => {
+  user = u
+  if (!u) return pintarLogin()
+  const flag = await get(ref(db, `admins/${u.uid}`))
+  if (flag.val() !== true) {
+    await signOut(auth)
+    return pintarLogin('Esta cuenta no está autorizada. Pedile al dueño del proyecto que cargue admins/' + u.uid)
+  }
+  pintar()
+})
+
+function pintarLogin(error = '') {
+  vaciar(root)
+  const box = el('form', { class: 'login' })
+  box.append(el('h1', {}, ['Panel de Punto Bici']))
+  box.append(el('p', {}, ['Ingresá con el usuario que creaste en Firebase Authentication. Desde acá no se pueden crear cuentas.']))
+  if (error) box.append(el('p', { class: 'aviso' }, [error]))
+  box.append(campo('Email', 'email', 'email'))
+  box.append(campo('Contraseña', 'pass', 'password'))
+  box.append(el('button', { class: 'btn', type: 'submit' }, ['Entrar']))
+  const reset = el('button', { class: 'btn sec', type: 'button', style: 'margin-top:8px' }, ['Olvidé mi contraseña'])
+  reset.addEventListener('click', async () => {
+    const email = (box.querySelector('[name=email]') as HTMLInputElement).value
+    if (!email) return
+    await sendPasswordResetEmail(auth, email)
+    box.append(el('p', {}, ['Si el email existe, te llega un correo para cambiar la contraseña.']))
+  })
+  box.append(reset)
+  box.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(box)
+    try {
+      await signInWithEmailAndPassword(auth, String(fd.get('email')), String(fd.get('pass')))
+    } catch {
+      box.append(el('p', { class: 'aviso' }, ['No pudimos entrar. Revisá email y contraseña.']))
+    }
+  })
+  root.append(box)
+}
+
+function campo(label: string, name: string, type = 'text', value = '') {
+  return el('label', { class: 'campo' }, [el('span', {}, [label]), el('input', { name, type, value })])
+}
+
+async function leer() {
+  const [config, categorias, catalogo, promociones, banners, pedidos, turnos, avisos, arrepentimientos, visitas, dias, customers] = await Promise.all([
+    get(ref(db, 'config')),
+    get(ref(db, 'categorias')),
+    get(ref(db, 'catalogo')),
+    get(ref(db, 'promociones')),
+    get(ref(db, 'banners')),
+    get(ref(db, 'pedidos')),
+    get(ref(db, 'turnos')),
+    get(ref(db, 'avisos')),
+    get(ref(db, 'arrepentimientos')),
+    get(ref(db, 'metrics/visitas')),
+    get(ref(db, 'metrics/dias')),
+    get(ref(db, 'customers')),
+  ])
+  return {
+    config: (config.val() || {}) as Config,
+    categorias: (categorias.val() || {}) as Record<string, Categoria>,
+    catalogo: (catalogo.val() || {}) as Record<string, Producto>,
+    promociones: (promociones.val() || {}) as Record<string, Promo>,
+    banners: (banners.val() || {}) as Record<string, { id: string; texto?: string; titulo?: string; href?: string; ubicacion?: string; activa?: boolean; orden?: number }>,
+    pedidos: (pedidos.val() || {}) as Record<string, { id: string; estado: string; total?: number; cliente?: { nombre?: string; email?: string }; creado?: number; items?: { id: string; nombre: string; cantidad: number }[] }>,
+    turnos: (turnos.val() || {}) as Record<string, { id: string; nombre?: string; servicio?: string; estado?: string; telefono?: string }>,
+    avisos: (avisos.val() || {}) as Record<string, { productoId?: string; contacto?: string }>,
+    arrepentimientos: (arrepentimientos.val() || {}) as Record<string, { codigo?: string; pedido?: string; email?: string; estado?: string }>,
+    visitas: (visitas.val() || {}) as Record<string, number>,
+    dias: (dias.val() || {}) as Record<string, { pedidos?: number; ingresos?: number }>,
+    customers: (customers.val() || {}) as Record<string, { email?: string }>,
+  }
+}
+
+function layout(activo: string, contenido: Node) {
+  vaciar(root)
+  const side = el('aside', { class: 'side' })
+  side.append(el('strong', {}, ['Punto Bici']))
+  const links: [string, string][] = [
+    ['/admin/', 'Inicio'],
+    ['/admin/pedidos', 'Pedidos'],
+    ['/admin/productos', 'Productos'],
+    ['/admin/categorias', 'Categorías'],
+    ['/admin/promociones', 'Promociones'],
+    ['/admin/banners', 'Publicidad'],
+    ['/admin/contenido', 'Contenido'],
+    ['/admin/turnos', 'Turnos'],
+  ]
+  for (const [href, texto] of links) {
+    const hrefNorm = href.replace(/\/$/, '') || '/admin'
+    const a = el('a', { href, class: activo === hrefNorm || (hrefNorm !== '/admin' && activo.startsWith(hrefNorm)) ? 'activo' : '' }, [texto])
+    a.addEventListener('click', (ev) => {
+      ev.preventDefault()
+      history.pushState({}, '', href)
+      pintar()
+    })
+    side.append(a)
+  }
+  const salir = el('button', { type: 'button' }, ['Salir'])
+  salir.addEventListener('click', () => signOut(auth))
+  side.append(salir)
+  const main = el('main')
+  main.append(contenido)
+  root.append(el('div', { class: 'layout' }, [side, main]))
+}
+
+function rutaAdmin() {
+  let path = location.pathname
+  if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length)
+  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
+  return path || '/admin'
+}
+
+async function pintar() {
+  const path = rutaAdmin()
+  const data = await leer()
+  if (path.startsWith('/admin/productos')) return layout(path, await vistaProductos(data))
+  if (path.startsWith('/admin/categorias')) return layout(path, vistaCategorias(data))
+  if (path.startsWith('/admin/promociones')) return layout(path, vistaPromos(data))
+  if (path.startsWith('/admin/banners')) return layout(path, vistaBanners(data))
+  if (path.startsWith('/admin/contenido')) return layout(path, vistaContenido(data))
+  if (path.startsWith('/admin/pedidos')) return layout(path, vistaPedidos(data))
+  if (path.startsWith('/admin/turnos')) return layout(path, vistaTurnos(data))
+  layout(path, vistaInicio(data))
+}
+
+window.addEventListener('popstate', () => { if (user) void pintar() })
+
+function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  const visitas = Object.values(data.visitas).reduce((a, n) => a + Number(n || 0), 0)
+  const pedidos = Object.values(data.pedidos)
+  const pagados = pedidos.filter((p) => ['pagado', 'preparando', 'listo', 'entregado', 'pagado_revisar_stock'].includes(p.estado))
+  const ingresos = pagados.reduce((a, p) => a + (p.total || 0), 0)
+  const clientes = new Set(pagados.map((p) => p.cliente?.email).filter(Boolean))
+  box.append(el('h1', {}, ['Hoy']))
+  const grid = el('div', { class: 'grid' })
+  for (const [n, lab] of [
+    [String(visitas), 'Visitas'],
+    [String(pedidos.length), 'Pedidos'],
+    [String(clientes.size || Object.keys(data.customers).length), 'Clientes'],
+    ['$' + ingresos.toLocaleString('es-AR'), 'Ingresos'],
+  ] as const) {
+    grid.append(el('article', { class: 'card' }, [el('div', { class: 'num' }, [n]), el('div', {}, [lab])]))
+  }
+  box.append(grid)
+  const dias = Object.entries(data.visitas).sort(([a], [b]) => a.localeCompare(b)).slice(-14)
+  const max = Math.max(1, ...dias.map(([, n]) => Number(n)))
+  const chart = el('div', { class: 'card' })
+  chart.append(el('h2', {}, ['Visitas por día']))
+  for (const [dia, n] of dias) {
+    const row = el('div', { class: 'fila' })
+    row.append(el('span', { style: 'width:110px' }, [dia]))
+    const bar = el('div', { class: 'bar', style: 'flex:1' })
+    bar.append(el('i', { style: `width:${Math.round((Number(n) / max) * 100)}%` }))
+    row.append(bar, el('span', {}, [String(n)]))
+    chart.append(row)
+  }
+  if (!dias.length) chart.append(el('p', {}, ['Todavía no hay visitas registradas.']))
+  box.append(chart)
+  const top = new Map<string, number>()
+  for (const p of pagados) for (const it of p.items ?? []) top.set(it.nombre, (top.get(it.nombre) || 0) + it.cantidad)
+  const ranking = [...top.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  const card = el('div', { class: 'card' })
+  card.append(el('h2', {}, ['Productos más vendidos']))
+  if (!ranking.length) card.append(el('p', {}, ['Cuando haya pagos aprobados, aparecen acá.']))
+  for (const [nombre, cant] of ranking) card.append(el('div', {}, [`${nombre} · ${cant}`]))
+  box.append(card)
+  const backup = el('button', { class: 'btn sec', type: 'button' }, ['Descargar backup JSON'])
+  backup.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ config: data.config, categorias: data.categorias, catalogo: data.catalogo, promociones: data.promociones, banners: data.banners }, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'punto-bici-backup.json'
+    a.click()
+  })
+  box.append(backup)
+  return box
+}
+
+async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
+  const id = rutaAdmin().split('/')[3]
+  if (id) return editorProducto(data, id === 'nuevo' ? null : id)
+  const box = el('div')
+  box.append(el('h1', {}, ['Productos']))
+  const nuevo = el('a', { class: 'btn', href: '/admin/productos/nuevo' }, ['Nuevo'])
+  nuevo.addEventListener('click', (ev) => {
+    ev.preventDefault()
+    history.pushState({}, '', '/admin/productos/nuevo')
+    pintar()
+  })
+  box.append(nuevo)
+  const table = el('table')
+  table.append(el('tr', {}, [el('th', {}, ['Nombre']), el('th', {}, ['Precio']), el('th', {}, ['Stock']), el('th', {}, ['Visible'])]))
+  for (const p of Object.values(data.catalogo)) {
+    const tr = el('tr')
+    const precio = el('input', { value: String(p.precio), inputmode: 'numeric' }) as HTMLInputElement
+    const stock = el('input', { value: String(p.stock), inputmode: 'numeric' }) as HTMLInputElement
+    const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar'])
+    guardar.addEventListener('click', async () => {
+      const antes = { precio: p.precio, stock: p.stock }
+      await update(ref(db, `catalogo/${p.id}`), { precio: Number(precio.value), stock: Number(stock.value) })
+      await publicarIndice()
+      const des = el('button', { class: 'btn sec', type: 'button' }, ['Deshacer'])
+      des.addEventListener('click', async () => {
+        await update(ref(db, `catalogo/${p.id}`), antes)
+        await publicarIndice()
+        pintar()
+      })
+      tr.append(el('td', {}, [des]))
+    })
+    const ed = el('a', { href: `/admin/productos/${p.id}` }, [p.nombre])
+    ed.addEventListener('click', (ev) => {
+      ev.preventDefault()
+      history.pushState({}, '', `/admin/productos/${p.id}`)
+      pintar()
+    })
+    tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stock]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
+    table.append(tr)
+  }
+  box.append(table)
+  return box
+}
+
+function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | null) {
+  const p = id ? data.catalogo[id] : null
+  const box = el('form', { class: 'card' })
+  box.append(el('h1', {}, [p ? p.nombre : 'Nuevo producto']))
+  box.append(campo('Nombre', 'nombre', 'text', p?.nombre || ''))
+  box.append(campo('Precio de lista', 'precio', 'number', String(p?.precio || '')))
+  box.append(campo('Stock', 'stock', 'number', String(p?.stock ?? 0)))
+  box.append(campo('Slug', 'slug', 'text', p?.slug || ''))
+  box.append(campo('Código', 'codigo', 'text', p?.codigo || ''))
+  box.append(campo('Dato corto', 'dato', 'text', p?.dato || ''))
+  box.append(campo('Descripción corta', 'descripcionCorta', 'text', p?.descripcionCorta || ''))
+  const sel = el('select', { name: 'catId' })
+  for (const c of Object.values(data.categorias).filter((c) => c.tipo !== 'enlace' && !c.archivado)) {
+    const o = el('option', { value: c.id }, [c.ruta])
+    if (p?.catId === c.id) o.setAttribute('selected', '')
+    sel.append(o)
+  }
+  box.append(el('label', { class: 'campo' }, [el('span', {}, ['Categoría (hoja)']), sel]))
+  const vis = el('input', { type: 'checkbox', name: 'visible' }) as HTMLInputElement
+  if (p?.visible !== false) vis.checked = true
+  box.append(el('label', {}, [vis, ' Visible']))
+  const dest = el('input', { type: 'checkbox', name: 'destacado' }) as HTMLInputElement
+  if (p?.destacado) dest.checked = true
+  box.append(el('label', {}, [dest, ' Destacado']))
+  box.append(el('p', { class: 'aviso' }, ['Las fotos se comprimen en el navegador y se suben a Cloudinary. En la base solo se guarda el enlace (secure_url) y el public_id.']))
+  const fotosActuales: { publicId?: string; url?: string; alt?: string; orden?: number }[] = (p?.fotos ?? []).map((f) => ({
+    publicId: f.publicId,
+    url: f.url,
+    alt: f.alt,
+    orden: f.orden,
+  }))
+  const listaFotos = el('div')
+  const estado = el('p')
+  const pintarFotos = () => {
+    vaciar(listaFotos)
+    if (!fotosActuales.length) listaFotos.append(el('p', {}, ['Sin foto. En la tienda se ve «Foto próximamente».']))
+    fotosActuales.forEach((foto, index) => {
+      const fila = el('div', { class: 'fila' })
+      const src = urlEntrega({ url: foto.url, publicId: foto.publicId, cloud: data.config.cloudinary?.cloudName, ancho: 160 })
+      if (src) fila.append(el('img', { src, alt: foto.alt || p?.nombre || '', width: '72', height: '72' }))
+      const alt = el('input', { value: foto.alt || '', 'aria-label': 'Texto alternativo' }) as HTMLInputElement
+      alt.addEventListener('change', () => {
+        fotosActuales[index].alt = alt.value
+      })
+      const reemplazar = el('input', { type: 'file', accept: 'image/*', 'aria-label': 'Reemplazar foto' }) as HTMLInputElement
+      reemplazar.addEventListener('change', async () => {
+        const archivo = reemplazar.files?.[0]
+        if (!archivo) return
+        try {
+          const subida = await subirCloudinary(archivo, foto.publicId)
+          const anterior = foto.publicId
+          fotosActuales[index] = { publicId: subida.publicId, url: subida.url, alt: alt.value || p?.nombre || '', orden: index }
+          if (anterior && anterior !== subida.publicId) await borrarCloudinary(anterior)
+          if (p) await set(ref(db, `catalogo/${p.id}/fotos`), fotosActuales)
+          pintarFotos()
+        } catch (err) {
+          estado.textContent = err instanceof Error ? err.message : 'No se pudo reemplazar la foto.'
+        }
+      })
+      const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
+      quitar.addEventListener('click', async () => {
+        try {
+          if (foto.publicId) await borrarCloudinary(foto.publicId)
+          fotosActuales.splice(index, 1)
+          if (p) await set(ref(db, `catalogo/${p.id}/fotos`), fotosActuales)
+          pintarFotos()
+        } catch (err) {
+          estado.textContent = err instanceof Error ? err.message : 'No se pudo borrar la foto.'
+        }
+      })
+      fila.append(alt, reemplazar, quitar)
+      listaFotos.append(fila)
+    })
+  }
+  pintarFotos()
+  box.append(listaFotos)
+  const file = el('input', { type: 'file', accept: 'image/*', 'aria-label': 'Subir foto' }) as HTMLInputElement
+  box.append(file)
+  box.append(estado)
+  box.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar']))
+  box.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(box)
+    const nombre = String(fd.get('nombre') || '').trim()
+    const catId = String(fd.get('catId') || '')
+    const nuevoId = p?.id || 'pb' + Date.now().toString().slice(-8)
+    const slug = slugify(String(fd.get('slug') || nombre)) || nuevoId
+    const catPath: string[] = []
+    let cur: string | null | undefined = catId
+    const guard = new Set<string>()
+    while (cur && data.categorias[cur] && !guard.has(cur)) {
+      guard.add(cur)
+      catPath.unshift(cur)
+      cur = data.categorias[cur].parentId
+    }
+    const fotos = fotosActuales.map((f, orden) => ({ publicId: f.publicId, url: f.url, alt: f.alt || nombre, orden }))
+    if (file.files?.[0]) {
+      try {
+        const subida = await subirCloudinary(file.files[0])
+        fotos.push({ publicId: subida.publicId, url: subida.url, alt: nombre, orden: fotos.length })
+        if (subida.cloudName) await update(ref(db, 'config/cloudinary'), { cloudName: subida.cloudName })
+      } catch (err) {
+        estado.textContent = err instanceof Error ? err.message : 'No se pudo subir la foto.'
+        return
+      }
+    }
+    const producto: Producto = {
+      ...(p ?? { id: nuevoId, variantes: undefined }),
+      id: nuevoId,
+      nombre,
+      slug,
+      precio: Number(fd.get('precio')),
+      stock: Number(fd.get('stock')),
+      codigo: String(fd.get('codigo') || ''),
+      dato: String(fd.get('dato') || ''),
+      descripcionCorta: String(fd.get('descripcionCorta') || ''),
+      catId,
+      catPath,
+      visible: vis.checked,
+      destacado: dest.checked,
+      fotos,
+      actualizado: Date.now(),
+    }
+    await set(ref(db, `catalogo/${nuevoId}`), producto)
+    await publicarIndice()
+    history.pushState({}, '', '/admin/productos')
+    pintar()
+  })
+  return box
+}
+
+async function subirCloudinary(file: File, publicId?: string): Promise<{ publicId: string; url: string; cloudName: string }> {
+  const token = await user?.getIdToken()
+  const firma = await fetch('/api/cloudinary-sign', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(publicId ? { publicId } : {}),
+  })
+  const data = await firma.json().catch(() => ({}))
+  if (!firma.ok) throw new Error('Cloudinary no está configurado. Cargá las variables en el entorno y reintentá. No se subió nada.')
+  const blob = await comprimir(file)
+  const fd = new FormData()
+  fd.set('file', blob, 'foto.webp')
+  fd.set('api_key', data.apiKey)
+  fd.set('timestamp', String(data.timestamp))
+  fd.set('signature', data.signature)
+  if (data.publicId) {
+    fd.set('public_id', data.publicId)
+    fd.set('overwrite', 'true')
+  } else {
+    fd.set('folder', data.folder)
+  }
+  const up = await fetch(`https://api.cloudinary.com/v1_1/${data.cloudName}/image/upload`, { method: 'POST', body: fd })
+  const img = await up.json()
+  if (!up.ok || !img.secure_url || !img.public_id) throw new Error('Cloudinary rechazó la foto.')
+  return { publicId: img.public_id, url: img.secure_url, cloudName: data.cloudName }
+}
+
+async function borrarCloudinary(publicId: string) {
+  const token = await user?.getIdToken()
+  const res = await fetch('/api/cloudinary-borrar', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ publicId }),
+  })
+  if (!res.ok) throw new Error('No se pudo borrar la foto en Cloudinary.')
+}
+
+async function comprimir(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  const max = 1600
+  const escala = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * escala))
+  canvas.height = Math.max(1, Math.round(bitmap.height * escala))
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.8))
+  return blob || file
+}
+
+async function publicarIndice() {
+  const data = await leer()
+  const cats = recalcularRutas(data.categorias)
+  const productos = Object.values(data.catalogo).map((p) => {
+    const catPath: string[] = []
+    let cur: string | null | undefined = p.catId
+    const guard = new Set<string>()
+    while (cur && cats[cur] && !guard.has(cur)) {
+      guard.add(cur)
+      catPath.unshift(cur)
+      cur = cats[cur].parentId
+    }
+    return { ...p, catPath }
+  })
+  const indice = regenerarIndice(productos, cats, data.config.sinonimos, Object.values(data.promociones))
+  await set(ref(db, 'indiceBusqueda'), indice)
+  await update(ref(db, 'config'), { version: Date.now() })
+}
+
+function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  box.append(el('h1', {}, ['Categorías']))
+  box.append(el('p', {}, ['Máximo 3 niveles. Las vacías no se muestran en la tienda. No se archiva una rama con productos o hijos.']))
+  const lista = el('div')
+  const dibujar = (parent: string | null, nivel: number) => {
+    const hijos = Object.values(data.categorias)
+      .filter((c) => (c.parentId || null) === parent && !c.archivado)
+      .sort((a, b) => a.orden - b.orden)
+    for (const c of hijos) {
+      const fila = el('div', { class: 'fila', style: `padding-left:${nivel * 16}px` })
+      const productos = Object.values(data.catalogo).filter((p) => (p.catPath ?? []).includes(c.id) || p.catId === c.id).length
+      fila.append(el('strong', {}, [c.nombreCorto || c.nombre]))
+      fila.append(el('span', {}, [` /${c.ruta} · nivel ${c.profundidad} · ${c.tipo === 'enlace' ? 'enlace' : productos + ' productos'}`]))
+      if (!productos && c.tipo !== 'enlace') fila.append(el('span', { class: 'aviso' }, ['Sin productos (oculta en la tienda)']))
+      const subir = el('button', { class: 'btn sec', type: 'button' }, ['Subir'])
+      subir.addEventListener('click', () => moverOrden(data, c, -1))
+      const bajar = el('button', { class: 'btn sec', type: 'button' }, ['Bajar'])
+      bajar.addEventListener('click', () => moverOrden(data, c, 1))
+      const ocultar = el('button', { class: 'btn sec', type: 'button' }, [c.visible === false ? 'Mostrar' : 'Ocultar'])
+      ocultar.addEventListener('click', async () => {
+        await update(ref(db, `categorias/${c.id}`), { visible: c.visible === false })
+        pintar()
+      })
+      const archivar = el('button', { class: 'btn sec', type: 'button' }, ['Archivar'])
+      archivar.addEventListener('click', async () => {
+        const hijosN = Object.values(data.categorias).filter((h) => h.parentId === c.id && !h.archivado).length
+        if (productos || hijosN) {
+          alert(`Esta categoría tiene ${productos} productos y ${hijosN} subcategorías. Movelos antes de archivar.`)
+          return
+        }
+        await update(ref(db, `categorias/${c.id}`), { archivado: true, visible: false })
+        await publicarIndice()
+        pintar()
+      })
+      fila.append(subir, bajar, ocultar, archivar)
+      lista.append(fila)
+      if (nivel < 2) dibujar(c.id, nivel + 1)
+    }
+  }
+  dibujar(null, 0)
+  box.append(lista)
+  const form = el('form', { class: 'card' })
+  form.append(el('h2', {}, ['Nueva o renombrar']))
+  form.append(campo('Nombre', 'nombre'))
+  form.append(campo('Slug (vacío = desde el nombre)', 'slug'))
+  const padre = el('select', { name: 'parentId' })
+  padre.append(el('option', { value: '' }, ['Nivel superior']))
+  for (const c of Object.values(data.categorias).filter((c) => !c.archivado && c.tipo !== 'enlace' && c.profundidad < 3)) {
+    padre.append(el('option', { value: c.id }, [c.ruta]))
+  }
+  form.append(el('label', { class: 'campo' }, [el('span', {}, ['Padre']), padre]))
+  form.append(campo('Ícono (nombre Lucide)', 'icono', 'text', 'bike'))
+  form.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar categoría']))
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(form)
+    const nombre = String(fd.get('nombre') || '').trim()
+    const parentId = String(fd.get('parentId') || '') || null
+    const parent = parentId ? data.categorias[parentId] : null
+    if (parent && parent.profundidad >= 3) {
+      alert('El menú admite hasta 3 niveles. Para afinar (talle, rodado), usá un filtro.')
+      return
+    }
+    const slug = slugify(String(fd.get('slug') || nombre))
+    if (!slug || Object.values(data.categorias).some((c) => c.slug === slug)) {
+      alert('El slug tiene que ser único.')
+      return
+    }
+    const id = slug
+    const profundidad = parent ? parent.profundidad + 1 : 1
+    const cat: Categoria = {
+      id,
+      nombre,
+      nombreCorto: nombre,
+      slug,
+      parentId,
+      ruta: parent ? `${parent.ruta}/${slug}` : slug,
+      orden: 99,
+      visible: true,
+      tipo: 'arbol',
+      icono: String(fd.get('icono') || ''),
+      filtros: [],
+      profundidad,
+      archivado: false,
+    }
+    const todas = recalcularRutas({ ...data.categorias, [id]: cat })
+    await set(ref(db, 'categorias'), todas)
+    await publicarIndice()
+    pintar()
+  })
+  box.append(form)
+  return box
+}
+
+async function moverOrden(data: Awaited<ReturnType<typeof leer>>, c: Categoria, delta: number) {
+  const hermanos = Object.values(data.categorias)
+    .filter((h) => (h.parentId || null) === (c.parentId || null) && !h.archivado)
+    .sort((a, b) => a.orden - b.orden)
+  const i = hermanos.findIndex((h) => h.id === c.id)
+  const j = i + delta
+  if (j < 0 || j >= hermanos.length) return
+  const a = hermanos[i]
+  const b = hermanos[j]
+  await update(ref(db), { [`categorias/${a.id}/orden`]: b.orden, [`categorias/${b.id}/orden`]: a.orden })
+  pintar()
+}
+
+function vistaPromos(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  box.append(el('h1', {}, ['Promociones']))
+  box.append(el('p', {}, ['Si dos promociones aplican al mismo producto, en la tienda queda la que deja el precio más bajo. No se acumulan.']))
+  const table = el('table')
+  for (const p of Object.values(data.promociones)) {
+    table.append(el('tr', {}, [el('td', {}, [p.nombre]), el('td', {}, [p.tipo]), el('td', {}, [String(p.valor)]), el('td', {}, [p.activa ? 'Activa' : 'Inactiva'])]))
+  }
+  box.append(table)
+  const form = el('form', { class: 'card' })
+  form.append(campo('Nombre interno', 'nombre'))
+  form.append(campo('Nombre visible', 'nombreVisible'))
+  const tipo = el('select', { name: 'tipo' })
+  tipo.append(el('option', { value: 'porcentaje' }, ['Porcentaje']), el('option', { value: 'precio_fijo' }, ['Precio fijo']), el('option', { value: 'combo' }, ['Combo']))
+  form.append(el('label', { class: 'campo' }, [el('span', {}, ['Tipo']), tipo]))
+  form.append(campo('Valor (porcentaje o precio)', 'valor', 'number', '10'))
+  form.append(campo('Hasta (AAAA-MM-DD, vacío = sin fin)', 'hasta'))
+  form.append(campo('IDs de productos, separados por coma', 'productos'))
+  form.append(campo('IDs de categorías (incluye la rama)', 'categorias'))
+  form.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar promoción']))
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(form)
+    const id = 'promo' + Date.now().toString().slice(-6)
+    const hasta = String(fd.get('hasta') || '')
+    const promo: Promo = {
+      id,
+      nombre: String(fd.get('nombre') || 'Promoción'),
+      nombreVisible: String(fd.get('nombreVisible') || ''),
+      tipo: String(fd.get('tipo')) as Promo['tipo'],
+      valor: Number(fd.get('valor') || 0),
+      desde: null,
+      hasta: hasta ? Date.parse(hasta + 'T23:59:00-03:00') : null,
+      alcance: {
+        productos: String(fd.get('productos') || '').split(',').map((s) => s.trim()).filter(Boolean),
+        categorias: String(fd.get('categorias') || '').split(',').map((s) => s.trim()).filter(Boolean),
+      },
+      activa: true,
+      prioridad: 1,
+      archivada: false,
+      actualizado: Date.now(),
+    }
+    await set(ref(db, `promociones/${id}`), promo)
+    await publicarIndice()
+    pintar()
+  })
+  box.append(form)
+  return box
+}
+
+function vistaBanners(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  box.append(el('h1', {}, ['Publicidad']))
+  box.append(el('p', {}, ['Franjas, avisos del inicio o listados. La imagen se sube a Cloudinary cuando la cuenta esté lista.']))
+  for (const b of Object.values(data.banners)) box.append(el('div', { class: 'card' }, [`${b.titulo || ''} · ${b.ubicacion} · ${b.activa ? 'activa' : 'inactiva'}`, el('div', {}, [b.texto || ''])]))
+  const form = el('form', { class: 'card' })
+  form.append(campo('Título', 'titulo'))
+  form.append(campo('Texto', 'texto'))
+  form.append(campo('Link interno o https', 'href', 'text', '/'))
+  const ubi = el('select', { name: 'ubicacion' })
+  for (const u of ['barra', 'home', 'listado', 'popup']) ubi.append(el('option', { value: u }, [u]))
+  form.append(el('label', { class: 'campo' }, [el('span', {}, ['Ubicación']), ubi]))
+  form.append(el('button', { class: 'btn', type: 'submit' }, ['Publicar']))
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(form)
+    const id = 'b' + Date.now().toString().slice(-6)
+    await set(ref(db, `banners/${id}`), {
+      id,
+      titulo: String(fd.get('titulo') || ''),
+      texto: String(fd.get('texto') || ''),
+      href: String(fd.get('href') || ''),
+      ubicacion: String(fd.get('ubicacion') || 'home'),
+      activa: true,
+      orden: 10,
+    })
+    pintar()
+  })
+  box.append(form)
+  return box
+}
+
+function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  box.append(el('h1', {}, ['Contenido del sitio']))
+  const n = data.config.negocio
+  const form = el('form', { class: 'card' })
+  form.append(el('h2', {}, ['Negocio']))
+  form.append(campo('Nombre', 'nombre', 'text', n.nombre))
+  form.append(campo('Dirección', 'direccion', 'text', n.direccion))
+  form.append(campo('WhatsApp (549…)', 'whatsapp', 'text', n.whatsapp || ''))
+  form.append(campo('Teléfono', 'telefono', 'text', n.telefono || ''))
+  form.append(campo('Email', 'email', 'text', n.email || ''))
+  form.append(campo('CUIT', 'cuit', 'text', n.cuit || ''))
+  form.append(campo('Razón social', 'razonSocial', 'text', n.razonSocial || ''))
+  form.append(campo('Logo línea 1', 'linea1', 'text', data.config.logo?.linea1 || ''))
+  form.append(campo('Logo acento', 'acento', 'text', data.config.logo?.acento || ''))
+  form.append(campo('Logo bajada', 'bajada', 'text', data.config.logo?.bajada || ''))
+  form.append(el('h2', {}, ['Horarios']))
+  form.append(campo('Lun a vie abre', 'lvA', 'text', data.config.horarios.lun_vie.abre))
+  form.append(campo('Lun a vie cierra', 'lvC', 'text', data.config.horarios.lun_vie.cierra))
+  form.append(campo('Sábado abre', 'saA', 'text', data.config.horarios.sab.abre))
+  form.append(campo('Sábado cierra', 'saC', 'text', data.config.horarios.sab.cierra))
+  form.append(campo('Domingo abre', 'doA', 'text', data.config.horarios.dom.abre))
+  form.append(campo('Domingo cierra', 'doC', 'text', data.config.horarios.dom.cierra))
+  form.append(el('h2', {}, ['Aviso superior']))
+  form.append(campo('Texto', 'aviso', 'text', data.config.aviso?.texto || ''))
+  form.append(el('h2', {}, ['Nota de envío']))
+  form.append(campo('Nota', 'notaEnvio', 'text', data.config.envio?.nota || ''))
+  form.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar contenido']))
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(form)
+    await update(ref(db, 'config'), {
+      version: Date.now(),
+      negocio: {
+        ...n,
+        nombre: String(fd.get('nombre')),
+        direccion: String(fd.get('direccion')),
+        whatsapp: String(fd.get('whatsapp')),
+        telefono: String(fd.get('telefono')),
+        email: String(fd.get('email')),
+        cuit: String(fd.get('cuit')),
+        razonSocial: String(fd.get('razonSocial')),
+      },
+      logo: { ...(data.config.logo ?? {}), linea1: String(fd.get('linea1')), acento: String(fd.get('acento')), bajada: String(fd.get('bajada')) },
+      horarios: {
+        lun_vie: { abre: String(fd.get('lvA')), cierra: String(fd.get('lvC')) },
+        sab: { abre: String(fd.get('saA')), cierra: String(fd.get('saC')) },
+        dom: { abre: String(fd.get('doA')), cierra: String(fd.get('doC')) },
+      },
+      aviso: { activo: true, texto: String(fd.get('aviso')) },
+      envio: { ...data.config.envio, nota: String(fd.get('notaEnvio')) },
+    })
+    pintar()
+  })
+  box.append(form)
+  const textos = el('form', { class: 'card' })
+  textos.append(el('h2', {}, ['Textos de la tienda']))
+  const area = el('textarea', { name: 'textos', style: 'min-height:240px' }) as HTMLTextAreaElement
+  area.value = JSON.stringify(data.config.textos, null, 2)
+  textos.append(area)
+  textos.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar textos']))
+  textos.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const parsed = JSON.parse(area.value) as Record<string, string>
+    await update(ref(db, 'config'), { textos: parsed, version: Date.now() })
+    pintar()
+  })
+  box.append(textos)
+  const hero = el('div', { class: 'card' })
+  hero.append(el('h2', {}, ['Hero']))
+  for (const s of data.config.hero ?? []) hero.append(el('p', {}, [`${s.titulo} → ${s.botonHref || ''}`]))
+  box.append(hero)
+  return box
+}
+
+function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  box.append(el('h1', {}, ['Pedidos']))
+  const table = el('table')
+  for (const p of Object.values(data.pedidos).sort((a, b) => (b.creado || 0) - (a.creado || 0))) {
+    const tr = el('tr')
+    const acc = el('div', { class: 'fila' })
+    for (const est of ['preparando', 'listo', 'entregado', 'cancelado']) {
+      const b = el('button', { class: 'btn sec', type: 'button' }, [est])
+      b.addEventListener('click', async () => {
+        const token = await user?.getIdToken()
+        await fetch('/api/admin-accion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ accion: 'pedido', id: p.id, estado: est }),
+        })
+        pintar()
+      })
+      acc.append(b)
+    }
+    tr.append(el('td', {}, [p.id]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [p.estado]), el('td', {}, [String(p.total || '')]), el('td', {}, [acc]))
+    table.append(tr)
+  }
+  if (!Object.keys(data.pedidos).length) box.append(el('p', {}, ['No hay pedidos todavía.']))
+  box.append(table)
+  return box
+}
+
+function vistaTurnos(data: Awaited<ReturnType<typeof leer>>) {
+  const box = el('div')
+  box.append(el('h1', {}, ['Turnos, avisos y arrepentimientos']))
+  for (const t of Object.values(data.turnos)) box.append(el('div', { class: 'card' }, [`${t.id} · ${t.nombre} · ${t.servicio} · ${t.estado}`]))
+  for (const a of Object.values(data.avisos)) box.append(el('div', {}, [`Stock: ${a.productoId} · ${a.contacto}`]))
+  for (const a of Object.values(data.arrepentimientos)) box.append(el('div', {}, [`${a.codigo} · ${a.pedido} · ${a.email}`]))
+  if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos todavía.']))
+  return box
+}
