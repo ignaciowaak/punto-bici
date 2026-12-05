@@ -1,0 +1,27 @@
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/inter-latin.woff2') format('woff2')}
+:root{--rojo:#D00A0A;--tinta:#1A1A1A;--gris:#5C5C5C;--linea:#E5E5E5;--fondo:#F3F3F3}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--fondo);color:var(--tinta)}
+a{color:inherit}
+button,input,select,textarea{font:inherit}
+.login{max-width:420px;margin:48px auto;background:#fff;padding:24px;border-radius:14px}
+.layout{display:grid;grid-template-columns:220px 1fr;min-height:100dvh}
+.side{background:#0D0D0D;color:#fff;padding:16px;display:flex;flex-direction:column;gap:4px}
+.side a,.side button{color:#fff;background:transparent;border:0;text-align:left;padding:10px 8px;border-radius:8px;text-decoration:none;min-height:44px}
+.side a.activo,.side a:hover{background:#2a2a2a}
+main{padding:16px}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.num{font-size:28px;font-weight:800}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--linea);vertical-align:top}
+.btn{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--rojo);color:#fff;font-weight:600;cursor:pointer}
+.btn.sec{background:#fff;color:#1A1A1A;border:2px solid #1A1A1A}
+.campo{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.campo input,.campo select,.campo textarea{min-height:44px;border:1px solid #767676;border-radius:8px;padding:8px}
+.arbol{padding-left:16px}
+.fila{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}
+.bar{height:8px;background:#FDECEC;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--rojo)}
+.aviso{background:#FFF3DC;padding:8px 12px;border-radius:8px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.side{flex-direction:row;overflow:auto}}
