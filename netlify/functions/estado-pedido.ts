@@ -1,12 +1,12 @@
 import { aplicarPago } from './_lib/pago.ts'
 import { dbGet } from './_lib/db.ts'
 import { json, type Evento } from './_lib/http.ts'
-import { ipDe, limitarIp } from './_lib/limite.ts'
+import { ipDe, limitarAccion } from './_lib/limite.ts'
 import { enmascararDni } from '../../shared/validar.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'GET') return json(405, { error: 'metodo' })
-  if (!limitarIp(ipDe(event.headers), 'estado', 30)) return json(429, { error: 'limite' })
+  if (!(await limitarAccion(ipDe(event.headers), 'estado', 30))) return json(429, { error: 'limite' })
   const q = event.queryStringParameters ?? {}
   const id = q.pedido || ''
   if (!/^PB-\d{6}$/.test(id)) return json(404, { error: 'no' })

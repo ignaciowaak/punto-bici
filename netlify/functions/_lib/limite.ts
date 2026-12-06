@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { dbTx } from './db.ts'
 
 const golpes = new Map<string, number[]>()
 
@@ -16,6 +17,21 @@ export function limitar(clave: string, max: number, ventanaMs: number, ahora = D
   lista.push(ahora)
   golpes.set(clave, lista)
   return true
+}
+
+export async function limitarAccion(ip: string, accion: string, max = 20, ventanaMs = 60 * 60 * 1000): Promise<boolean> {
+  const hash = createHash('sha256').update(`${accion}:${ip}`).digest('hex').slice(0, 24)
+  const ventana = Math.floor(Date.now() / ventanaMs)
+  try {
+    const tx = await dbTx<number>(`meta/rate/${hash}/${ventana}`, (cur) => {
+      const n = Number(cur) || 0
+      if (n >= max) return undefined
+      return n + 1
+    })
+    return tx.committed
+  } catch {
+    return limitarIp(ip, accion, max, ventanaMs)
+  }
 }
 
 export function limitarIp(ip: string, accion: string, max = 20, ventanaMs = 60 * 60 * 1000): boolean {

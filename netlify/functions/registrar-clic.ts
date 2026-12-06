@@ -1,10 +1,10 @@
 import { dbGet, dbTx } from './_lib/db.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
-import { ipDe, limitarIp } from './_lib/limite.ts'
+import { ipDe, limitarAccion } from './_lib/limite.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
-  if (!limitarIp(ipDe(event.headers), 'clic', 40)) return json(429, { error: 'limite' })
+  if (!(await limitarAccion(ipDe(event.headers), 'clic', 40))) return json(429, { error: 'limite' })
   const id = String(leerJson(event).id || '').replace(/[.#$/[\]]/g, '')
   if (!id || id.length > 40) return json(400, { error: 'id' })
   const banner = await dbGet<unknown>(`banners/${id}`)

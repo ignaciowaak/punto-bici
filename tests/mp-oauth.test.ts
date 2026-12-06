@@ -6,7 +6,9 @@ import {
   aplicarRenovacion,
   challengeS256,
   checkoutHabilitado,
+  clasificarFalloRenovacion,
   cifrar,
+  estadoBotonPago,
   crearState,
   debeRenovar,
   descifrar,
@@ -66,6 +68,15 @@ describe('oauth de Mercado Pago', () => {
     assert.equal(tokenEfectivo({ cifrado: paquete, clave, env: 'TEST-respaldo', ahora }), 'APP-cuenta')
     assert.equal(tokenEfectivo({ cifrado: paquete, clave, reconectar: true, env: '', ahora }), null)
     assert.match(readFileSync('src/tienda.ts', 'utf8'), /Pagos no disponibles por el momento/)
+    assert.equal(estadoBotonPago(null), 'cortar')
+    assert.equal(estadoBotonPago({ ok: false, disponible: true }), 'cortar')
+    assert.equal(estadoBotonPago({ ok: true, disponible: false }), 'cortar')
+    assert.equal(estadoBotonPago({ ok: true, disponible: true }), 'cobrar')
+    const lejos = ahora + 40 * 24 * 60 * 60 * 1000
+    assert.equal(clasificarFalloRenovacion(503, '', lejos, ahora), 'reintentar')
+    assert.equal(clasificarFalloRenovacion(429, '', lejos, ahora), 'reintentar')
+    assert.equal(clasificarFalloRenovacion(0, 'red', lejos, ahora), 'reintentar')
+    assert.equal(clasificarFalloRenovacion(400, 'invalid_grant', lejos, ahora), 'reconectar')
     assert.match(readFileSync('netlify/functions/crear-pedido.ts', 'utf8'), /pagos_no_disponibles/)
   })
 })

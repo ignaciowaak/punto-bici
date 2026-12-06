@@ -1,10 +1,10 @@
 import { dbSet, dbTx } from './_lib/db.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
-import { ipDe, limitarIp } from './_lib/limite.ts'
+import { ipDe, limitarAccion } from './_lib/limite.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
-  if (!limitarIp(ipDe(event.headers), 'aviso', 8)) return json(429, { error: 'limite' })
+  if (!(await limitarAccion(ipDe(event.headers), 'aviso', 8))) return json(429, { error: 'limite' })
   const body = leerJson(event)
   if (body.empresa) return json(200, { ok: true })
   const productoId = String(body.productoId || '').slice(0, 40)

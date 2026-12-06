@@ -98,7 +98,7 @@ export function guardarConexion(datos: ConexionMp, secreto: string): string {
   return cifrar(JSON.stringify(datos), secreto)
 }
 
-/** Token de la cuenta conectada, si sigue vigente. Si no, el de entorno. */
+/** Token de la cuenta conectada, si sigue vigente. Una alerta de renovación no lo apaga. */
 export function tokenEfectivo(opts: {
   cifrado?: string | null
   reconectar?: boolean
@@ -112,6 +112,23 @@ export function tokenEfectivo(opts: {
   }
   const env = opts.env?.trim()
   return env || null
+}
+
+const SEMANA_MS = 7 * 24 * 60 * 60 * 1000
+
+/** 5xx, 429 o red: reintentar. invalid_grant, o un 4xx con menos de 7 días: reconectar. */
+export function clasificarFalloRenovacion(status: number, error: string, vence: number, ahora: number): 'reconectar' | 'reintentar' {
+  const txt = error.toLowerCase()
+  const grant = status === 401 || (status === 400 && (txt.includes('invalid_grant') || txt.includes('invalid_token')))
+  if (grant) return 'reconectar'
+  if (status === 0 || status === 429 || status >= 500) return 'reintentar'
+  if (status >= 400 && status < 500 && vence - ahora < SEMANA_MS) return 'reconectar'
+  return 'reintentar'
+}
+
+export function estadoBotonPago(entrada: { ok: boolean; disponible?: boolean } | null): 'cobrar' | 'cortar' {
+  if (entrada?.ok && entrada.disponible === true) return 'cobrar'
+  return 'cortar'
 }
 
 export function checkoutHabilitado(token: string | null | undefined): boolean {

@@ -3,6 +3,7 @@ export type EstadoPago = {
   estado?: string
   stockDescontado?: boolean
   stockDevuelto?: boolean
+  stockClaimId?: string
   total?: number
 }
 
@@ -18,6 +19,20 @@ export type DecisionPago =
   | { accion: 'devolver'; clave: string }
   | { accion: 'cancelar'; clave: string }
   | { accion: 'pendiente'; clave: string }
+  | { accion: 'ignorar'; clave: string }
+
+/** Línea de cuotas para la ficha y la tarjeta. Sin cantidad cargada, no se muestra. */
+export function cuotasParaMostrar(cuotas?: { activo?: boolean; cantidad?: number; sinInteres?: boolean } | null): { n: number; sinInteres: boolean } | null {
+  if (!cuotas?.activo) return null
+  const n = Number(cuotas.cantidad)
+  if (!Number.isFinite(n) || n < 1) return null
+  return { n: Math.min(24, Math.round(n)), sinInteres: Boolean(cuotas.sinInteres) }
+}
+
+function yaCobrado(prev: EstadoPago): boolean {
+  if (prev.stockDescontado) return true
+  return Object.keys(prev.payments ?? {}).some((k) => k.endsWith(':approved'))
+}
 
 /** Cuotas que se le piden a Checkout Pro. Sin la opción activa, el pago es en un solo cargo. */
 export function cuotasParaCheckout(cuotas?: { activo?: boolean; cantidad?: number } | null): number {
@@ -32,19 +47,26 @@ export function decidirPago(
   pago: { id: string; status: string; amount?: number; currency?: string },
 ): DecisionPago {
   const clave = clavePago(pago.id, pago.status)
-  if (pago.status !== 'approved' && prev.payments?.[clave]) return { accion: 'duplicado' }
+  if (prev.payments?.[clave]) return { accion: 'duplicado' }
+  const cobrado = yaCobrado(prev)
   if (pago.status === 'approved') {
     const monto = Math.round(Number(pago.amount ?? NaN))
     const total = Math.round(Number(prev.total ?? NaN))
     if (pago.currency !== 'ARS' || !Number.isFinite(monto) || monto !== total) {
-      if (prev.payments?.[clave]) return { accion: 'duplicado' }
+      if (cobrado) return { accion: 'ignorar', clave }
       return { accion: 'revisar_monto', clave }
     }
-    if (prev.payments?.[clave] && prev.stockDescontado) return { accion: 'duplicado' }
-    if (prev.stockDescontado) return { accion: 'ya', clave, estado: 'pagado' }
+    if (prev.stockDescontado) return { accion: 'ya', clave, estado: prev.estado || 'pagado' }
     return { accion: 'descontar', clave, estado: 'pagado' }
   }
-  if (pago.status === 'refunded' || pago.status === 'charged_back') return { accion: 'devolver', clave }
+  if (pago.status === 'refunded' || pago.status === 'charged_back') {
+    if (prev.stockClaimId && prev.stockClaimId !== pago.id) return { accion: 'ignorar', clave }
+    if (!prev.stockClaimId && cobrado && !prev.payments?.[`${pago.id}:approved`]) return { accion: 'ignorar', clave }
+    return { accion: 'devolver', clave }
+  }
+  if (cobrado && (pago.status === 'rejected' || pago.status === 'cancelled' || pago.status === 'in_process' || pago.status === 'pending')) {
+    return { accion: 'ignorar', clave }
+  }
   if (pago.status === 'rejected' || pago.status === 'cancelled') return { accion: 'cancelar', clave }
   return { accion: 'pendiente', clave }
 }

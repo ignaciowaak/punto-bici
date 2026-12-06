@@ -1,12 +1,12 @@
 import { limpiarTelefono, nombreValido, telefonoValido } from '../../shared/validar.ts'
 import { dbSet, dbTx } from './_lib/db.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
-import { ipDe, limitarIp, turnstileOk } from './_lib/limite.ts'
+import { ipDe, limitarAccion, turnstileOk } from './_lib/limite.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
   const ip = ipDe(event.headers)
-  if (!limitarIp(ip, 'turno', 8)) return json(429, { error: 'limite' })
+  if (!(await limitarAccion(ip, 'turno', 8))) return json(429, { error: 'limite' })
   const body = leerJson(event)
   if (body.empresa) return json(200, { ok: true, id: 'T-000000' })
   if (!(await turnstileOk(body.turnstile, ip))) return json(400, { error: 'verificacion' })

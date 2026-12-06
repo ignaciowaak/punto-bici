@@ -11,8 +11,7 @@
     "dev:admin": "vite --config vite.admin.config.ts --host 127.0.0.1 --port 5174",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "seed": "node --experimental-strip-types scripts/seed.ts",
-    "migrate:images": "node --experimental-strip-types scripts/migrate-images-to-cloudinary.ts",
-    "migrar:raiz": "node --experimental-strip-types scripts/copiar-a-puntobici.ts"
+    "migrate:images": "node --experimental-strip-types scripts/migrate-images-to-cloudinary.ts"
   },
   "repository": {
     "type": "git",

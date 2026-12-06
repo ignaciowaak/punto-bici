@@ -1,7 +1,7 @@
 import { abrirConexion, guardarConexion, tokenEfectivo, type ConexionMp } from '../../../shared/mp-oauth.ts'
 import { dbGet, dbSet } from './db.ts'
 
-export type NodoConexion = { blob?: string; necesitaReconectar?: boolean; actualizado?: number }
+export type NodoConexion = { blob?: string; necesitaReconectar?: boolean; alertaRenovacion?: string | null; actualizado?: number }
 
 export async function leerConexion(): Promise<NodoConexion | null> {
   return dbGet<NodoConexion>('mpConexion')
@@ -29,6 +29,7 @@ export async function guardarTokens(datos: ConexionMp) {
   await dbSet('mpConexion', {
     blob: guardarConexion(datos, clave),
     necesitaReconectar: false,
+    alertaRenovacion: null,
     actualizado: Date.now(),
   })
 }

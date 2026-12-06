@@ -19,7 +19,10 @@ import {
   vaciarCarrito,
   type ItemCarrito,
 } from './estado.ts'
+import { resolverAlcance, urlSinAmbito } from '../shared/alcance.ts'
 import { listaCategorias, hijosDe, porId, visibleEnTienda, camino, descendientes, productoPublico } from '../shared/arbol.ts'
+import { estadoBotonPago } from '../shared/mp-oauth.ts'
+import { cuotasParaMostrar } from '../shared/pago-estado.ts'
 import { buscarIndice, stockTotal } from '../shared/buscar.ts'
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { formatPrecio, horaCorta, fechaCorta, tpl } from '../shared/formato.ts'
@@ -140,7 +143,13 @@ function onClick(e: MouseEvent) {
     } else {
       const sub = document.getElementById('sub-' + id)
       const abierto = sub?.hasAttribute('hidden')
-      document.querySelectorAll<HTMLElement>('[data-subde="' + (flecha.dataset.padre || '') + '"]').forEach((n) => n.setAttribute('hidden', ''))
+      const padre = flecha.dataset.padre || ''
+      document.querySelectorAll<HTMLElement>('[data-subde="' + padre + '"]').forEach((n) => n.setAttribute('hidden', ''))
+      document.querySelectorAll<HTMLButtonElement>(`[data-flecha][data-padre="${padre}"]`).forEach((b) => {
+        if (b === flecha) return
+        b.setAttribute('aria-expanded', 'false')
+        b.setAttribute('aria-label', tx('mostrarSub', { nombre: b.dataset.nombre || '' }))
+      })
       if (abierto) sub?.removeAttribute('hidden')
       const exp = !sub?.hasAttribute('hidden')
       flecha.setAttribute('aria-expanded', String(exp))
@@ -150,7 +159,9 @@ function onClick(e: MouseEvent) {
   if (target.closest('[data-sin-alcance]')) {
     e.preventDefault()
     sinAlcance = true
-    pintar()
+    const limpia = urlSinAmbito(location.pathname, location.search)
+    if (limpia !== location.pathname + location.search) navegar(limpia, true)
+    else pintar()
   }
   const sug = target.closest<HTMLElement>('[data-sug]')
   if (sug?.dataset.sug) {
@@ -325,7 +336,7 @@ function buscaBox(desk: boolean): HTMLElement {
     autocomplete: 'off',
     role: 'combobox',
     'aria-expanded': 'false',
-    'aria-controls': 'lista-sug',
+    'aria-controls': desk ? 'lista-sug' : 'lista-sug-m',
     'aria-autocomplete': 'list',
     placeholder: amb ? tx('buscarEn', { nombre: amb.nombreCorto || amb.nombre }) : t('buscarPlaceholder'),
     value: borrador,
@@ -370,7 +381,7 @@ function buscaBox(desk: boolean): HTMLElement {
       panel.append(b)
     })
     res.categorias.slice(0, 4).forEach((c) => {
-      panel.append(el('a', { class: 'sug-item', href: `/categoria/${c.ruta}` }, [`${c.nombre}${c.padre ? ' · ' + c.padre : ''}`]))
+      panel.append(el('a', { class: 'sug-item', href: `/categoria/${c.ruta}`, role: 'option' }, [`${c.nombre}${c.padre ? ' · ' + c.padre : ''}`]))
     })
     const hrefTodos = `/buscar?q=${encodeURIComponent(q)}${ambNow ? `&ambito=${ambNow.slug}` : ''}`
     const n = res.items.length
@@ -570,6 +581,11 @@ function pintarMega() {
   const der = el('div', { id: 'mega-der' })
   const hijos = hijosVisibles(dep.id)
   const mostrarDer = (id: string) => {
+    izq.querySelectorAll<HTMLButtonElement>('[data-mega]').forEach((b) => {
+      const on = b.dataset.mega === id
+      b.setAttribute('aria-expanded', String(on))
+      b.setAttribute('aria-label', tx(on ? 'ocultarSub' : 'mostrarSub', { nombre: b.dataset.nombre || '' }))
+    })
     vaciar(der)
     const cat = getDatos()!.categorias[id]
     der.append(el('a', { class: 'ver-todo', href: `/categoria/${cat.ruta}` }, [tx('verTodo', { nombre: cat.nombre })]))
@@ -585,6 +601,8 @@ function pintarMega() {
         el('button', {
           type: 'button',
           class: 'flecha',
+          'data-mega': h.id,
+          'data-nombre': h.nombre,
           'aria-label': tx('mostrarSub', { nombre: h.nombre }),
           'aria-expanded': 'false',
         }, [icono('chevron-right', 18)]),
@@ -679,8 +697,14 @@ function redesLinks(): Node[] {
 }
 
 function alcanceActual(): Categoria | null {
-  if (sinAlcance) return null
-  return categoriaActual()
+  const d = getDatos()
+  if (!d) return null
+  return resolverAlcance({
+    pathname: location.pathname,
+    search: location.search,
+    categorias: Object.values(d.categorias),
+    sinAlcance,
+  })
 }
 
 function categoriaActual(): Categoria | null {
@@ -753,6 +777,8 @@ function tarjeta(p: Producto, i: number): HTMLElement {
   precioEl.append(variantes.length ? `Desde ${formatPrecio(desde)}` : formatPrecio(precio.precio))
   if (!variantes.length && precio.precio < precio.lista) precioEl.append(el('span', { class: 'antes' }, [formatPrecio(precio.lista)]))
   card.append(precioEl)
+  const cuotas = cuotasParaMostrar(d.config.pagos?.cuotas)
+  if (cuotas) card.append(el('div', { class: 'dato' }, [cuotas.sinInteres ? tx('cuotasSin', { n: cuotas.n }) : tx('cuotas', { n: cuotas.n })]))
   if (precio.promo?.hasta && precio.precio < precio.lista) card.append(el('div', { class: 'hasta' }, [tx('hastaEl', { fecha: fechaCorta(precio.promo.hasta) })]))
   const umbral = d.config.stock?.umbralBajo ?? 3
   const stock = stockTotal(p)
@@ -1084,8 +1110,9 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
   }
   cont.append(barraF)
   if (!items.length) {
-    cont.append(el('p', {}, [qf || params.toString() ? t('sinFiltros') : cat?.nombre ? t('vacioCategoria') : t('sinFiltros')]))
-    if (params.toString()) cont.append(el('a', { class: 'btn btn-sec', href: location.pathname }, [t('quitarFiltros')]))
+    const texto = qf ? tx('sinResultados', { q: qf }) : params.toString() ? t('sinFiltros') : cat?.nombre ? t('vacioCategoria') : t('sinFiltros')
+    cont.append(el('p', {}, [texto]))
+    if (qf || params.toString()) cont.append(el('a', { class: 'btn btn-sec', href: location.pathname }, [t('limpiar') || 'Limpiar']))
   }
   const paginaSize = 24
   let mostrados = paginaSize
@@ -1183,10 +1210,8 @@ function paginaProducto(main: HTMLElement) {
   const badge = etiquetaPromo(precio)
   if (badge === 'oferta') info.append(el('div', { class: 'hasta' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
   if (precio.promo?.hasta && precio.precio < precio.lista) info.append(el('div', { class: 'hasta' }, [tx('hastaEl', { fecha: fechaCorta(precio.promo.hasta) })]))
-  if (d.config.pagos.cuotas?.activo) {
-    const n = d.config.pagos.cuotas.cantidad || 3
-    info.append(el('div', {}, [d.config.pagos.cuotas.sinInteres ? tx('cuotasSin', { n }) : tx('cuotas', { n })]))
-  }
+  const cuotas = cuotasParaMostrar(d.config.pagos?.cuotas)
+  if (cuotas) info.append(el('div', {}, [cuotas.sinInteres ? tx('cuotasSin', { n: cuotas.n }) : tx('cuotas', { n: cuotas.n })]))
   const stock = stockTotal(p)
   const umbral = d.config.stock?.umbralBajo ?? 3
   if (stock > 0 && stock <= umbral) info.append(el('div', { class: 'stock-bajo' }, [tx('ultimasQuedan', { n: stock })]))
@@ -1331,7 +1356,7 @@ function paginaBuscar(main: HTMLElement) {
   if (cat) {
     const chip = el('p')
     chip.append(tx('alcance', { nombre: cat.nombre }) + ' ')
-    chip.append(el('a', { href: `/buscar?q=${encodeURIComponent(q)}` }, [t('buscarEnToda')]))
+    chip.append(el('a', { href: `/buscar?q=${encodeURIComponent(q)}` }, [tx('buscarEnToda', { q })]))
     cont.append(chip)
   }
   if (!d.indice || !Object.keys(d.indice).length) cont.append(el('p', {}, [t('sinConexion')]))
@@ -1729,21 +1754,23 @@ function paginaCheckout(main: HTMLElement) {
   const err = el('div', { id: 'err-check', role: 'alert' })
   form.append(err)
   const pagar = el('button', { class: 'btn btn-rojo btn-lg btn-block', type: 'submit' }, [t('pagar')])
-  const avisoPagos = el('p', { class: 'alerta' })
-  form.append(avisoPagos, pagar)
+  form.append(pagar)
   pagar.disabled = true
+  const cortarPagos = () => {
+    if (form.querySelector('[data-pagos-off]')) return
+    const avisoPagos = el('p', { class: 'alerta', 'data-pagos-off': '1' })
+    avisoPagos.append(t('pagosNoDisponibles') || 'Pagos no disponibles por el momento', ' ')
+    avisoPagos.append(el('a', { href: wa('Hola, quiero consultar por un pedido.'), 'data-externo': '1' }, ['Escribinos para coordinar el pedido']))
+    pagar.before(avisoPagos)
+    pagar.disabled = true
+  }
   void fetch('/api/pagos-disponibles')
     .then(async (r) => {
       const data = (await r.json().catch(() => ({}))) as { disponible?: boolean }
-      if (data.disponible === false) {
-        avisoPagos.textContent = t('pagosNoDisponibles') || 'Pagos no disponibles por el momento'
-        return
-      }
-      pagar.disabled = false
+      if (estadoBotonPago({ ok: r.ok, disponible: data.disponible }) === 'cobrar') pagar.disabled = false
+      else cortarPagos()
     })
-    .catch(() => {
-      pagar.disabled = false
-    })
+    .catch(() => cortarPagos())
   form.append(el('label', { class: 'sr' }, [t('honeypot') || 'Sitio web', el('input', { name: 'empresa', tabindex: '-1', autocomplete: 'off' })]))
   widgetTurnstile(form)
   form.append(el('p', {}, [t('pagoSeguro')]))
@@ -1858,8 +1885,7 @@ function paginaCheckout(main: HTMLElement) {
       return
     }
     if (data.error === 'pagos_no_disponibles') {
-      avisoPagos.textContent = t('pagosNoDisponibles') || 'Pagos no disponibles por el momento'
-      pagar.disabled = true
+      cortarPagos()
       return
     }
     if (!res.ok || !data.initPoint) {
@@ -1987,7 +2013,7 @@ function abrirMenu() {
         }
         sub.append(f2)
         if (hijos2.length) {
-          const sub2 = el('div', { id: 'sub-' + h.id, hidden: 'true', class: 'subcat' })
+          const sub2 = el('div', { id: 'sub-' + h.id, 'data-subde': c.id, hidden: 'true', class: 'subcat' })
           sub2.append(el('a', { class: 'ver-todo', href: `/categoria/${h.ruta}` }, [tx('verTodo', { nombre: h.nombre })]))
           for (const n of hijos2) sub2.append(el('a', { href: `/categoria/${n.ruta}`, style: 'display:flex;min-height:44px;align-items:center' }, [n.nombre]))
           sub.append(sub2)

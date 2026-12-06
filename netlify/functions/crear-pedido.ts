@@ -1,23 +1,29 @@
 import { cotizar } from '../../shared/pedido.ts'
 import { cuotasParaCheckout } from '../../shared/pago-estado.ts'
 import { dniLimpio, dniValido, emailValido, limpiarTelefono, nombreValido, telefonoValido, textoCorto } from '../../shared/validar.ts'
+
+function campoEnvio(valor: unknown, max: number): string | null {
+  if (valor == null || valor === '') return ''
+  return textoCorto(valor, max)
+}
 import type { Config, Producto, Promo } from '../../shared/tipos.ts'
 import { dbGet, dbSet, dbTx } from './_lib/db.ts'
 import { baseUrl, json, leerJson, type Evento } from './_lib/http.ts'
-import { ipDe, limitarIp, turnstileOk } from './_lib/limite.ts'
+import { ipDe, limitarAccion, turnstileOk } from './_lib/limite.ts'
 import { tokenMercadoPago } from './_lib/mp.ts'
-import { rechazarOrigen } from './_lib/cors.ts'
+import { rechazarOrigenTienda } from './_lib/cors.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
-  const origen = rechazarOrigen(event)
+  const origen = rechazarOrigenTienda(event)
   if (origen) return origen
   const ip = ipDe(event.headers)
-  if (!limitarIp(ip, 'pedido', 8)) return json(429, { error: 'limite' })
+  if (!(await limitarAccion(ip, 'pedido', 8))) return json(429, { error: 'limite' })
   const body = leerJson(event)
   if (body.empresa) return json(200, { ok: true, ignorado: true })
   if (!(await turnstileOk(body.turnstile, ip))) return json(400, { error: 'verificacion' })
   const items = Array.isArray(body.items) ? body.items : []
+  if (items.length < 1 || items.length > 50) return json(400, { error: 'items' })
   const cliente = (body.cliente ?? {}) as { nombre?: unknown; email?: unknown; telefono?: unknown; dni?: unknown }
   const entrega = (body.entrega ?? {}) as { tipo?: string; calle?: string; piso?: string; barrio?: string; indicaciones?: string }
   const clave = String(body.clave || '')
@@ -42,12 +48,22 @@ export const handler = async (event: Evento) => {
   ])
   if (!config || !catalogo) return json(503, { error: 'catalogo' })
   const tipo = entrega.tipo === 'envio' ? 'envio' : 'retiro'
+  const calle = campoEnvio(entrega.calle, 80)
+  const piso = campoEnvio(entrega.piso, 20)
+  const barrio = campoEnvio(entrega.barrio, 60)
+  const indicaciones = campoEnvio(entrega.indicaciones, 200)
+  if (calle == null || piso == null || barrio == null || indicaciones == null) return json(400, { error: 'entrega' })
+  if (tipo === 'envio' && calle.length < 3) return json(400, { error: 'calle' })
+  if (tipo === 'envio') {
+    const zonas = Object.values(config.envio?.zonas ?? {})
+    if (!zonas.some((z) => z.barrios.includes(barrio))) return json(400, { error: 'barrio' })
+  }
   const cot = cotizar({
     items: items.map((it) => {
       const row = it as { id?: string; variante?: string; cantidad?: number; precioVisto?: number }
       return { id: String(row.id || ''), variante: row.variante ? String(row.variante) : undefined, cantidad: Number(row.cantidad), precioVisto: row.precioVisto == null ? undefined : Number(row.precioVisto) }
     }),
-    entrega: { tipo, barrio: entrega.barrio ? String(entrega.barrio) : undefined },
+    entrega: { tipo, barrio: barrio || undefined },
     productos: Object.values(catalogo),
     promos: Object.values(promociones ?? {}),
     config,
@@ -126,12 +142,12 @@ export const handler = async (event: Evento) => {
     actualizado: Date.now(),
     estado: 'pendiente_pago',
     cliente: { nombre, email, telefono, dni },
-    entrega: { tipo, calle: entrega.calle || '', piso: entrega.piso || '', barrio: entrega.barrio || '', costo: cot.envio, indicaciones: entrega.indicaciones || '' },
+    entrega: { tipo, calle, piso, barrio, costo: cot.envio, indicaciones },
     items: cot.lineas,
     subtotal: cot.subtotal,
     envio: cot.envio,
     total: cot.total,
-    nota: String(body.nota || '').slice(0, 500),
+    nota: textoCorto(body.nota, 500) ?? '',
     mp: { preferenceId: pref.id, initPoint },
     stockDescontado: false,
     historial: [{ t: Date.now(), texto: 'Pendiente de pago' }],

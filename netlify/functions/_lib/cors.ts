@@ -4,11 +4,35 @@ function origen(event: Evento): string {
   return (event.headers?.origin || event.headers?.Origin || '').replace(/\/$/, '')
 }
 
+function hostDe(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
+}
+
+/** El panel solo acepta ADMIN_ORIGIN. */
 export function origenPermitido(event: Evento): string {
   const pedido = origen(event)
   if (!pedido) return ''
-  const lista = [process.env.ADMIN_ORIGIN, process.env.URL].filter((v): v is string => Boolean(v)).map((v) => v.replace(/\/$/, ''))
-  return lista.includes(pedido) ? pedido : ''
+  const admin = (process.env.ADMIN_ORIGIN || '').replace(/\/$/, '')
+  return admin && pedido === admin ? admin : ''
+}
+
+/** La tienda acepta el mismo host de la petición, URL y los dominios de deploy. */
+export function mismoSitio(event: Evento): boolean {
+  const pedido = origen(event)
+  if (!pedido) return true
+  const host = hostDe(pedido)
+  if (!host) return false
+  const propio = (event.headers?.host || event.headers?.Host || '').split(',')[0].trim()
+  if (propio && host === propio) return true
+  for (const clave of ['URL', 'DEPLOY_PRIME_URL', 'DEPLOY_URL']) {
+    const valor = process.env[clave]
+    if (valor && hostDe(valor) === host) return true
+  }
+  return false
 }
 
 export function corsHeaders(event: Evento): Record<string, string> {
@@ -35,5 +59,10 @@ export function opciones(event: Evento) {
 
 export function rechazarOrigen(event: Evento) {
   if (origen(event) && !origenPermitido(event)) return json(403, { error: 'origen' })
+  return null
+}
+
+export function rechazarOrigenTienda(event: Evento) {
+  if (!mismoSitio(event)) return json(403, { error: 'origen' })
   return null
 }

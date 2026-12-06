@@ -35,5 +35,6 @@ export const handler = async (event: Evento) => {
     nickname,
     email,
     vence: datos.vence,
+    alerta: nodo?.alertaRenovacion || '',
   }))
 }

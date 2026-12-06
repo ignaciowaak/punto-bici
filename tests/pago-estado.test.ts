@@ -27,6 +27,17 @@ describe('webhook de pago', () => {
       { id: '9', status: 'refunded', amount: 34000, currency: 'ARS' },
     )
     assert.equal(reembolso.accion, 'devolver')
+  })
+  it('un intento posterior no cancela un pedido ya cobrado', () => {
+    const pagado = { ...base, estado: 'preparando', stockDescontado: true, stockClaimId: '111', payments: { '111:approved': 'approved' }, total: 34000 }
+    assert.equal(decidirPago(pagado, { id: '222', status: 'rejected', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
+    assert.equal(decidirPago(pagado, { id: '222', status: 'in_process', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
+    const segundo = decidirPago(pagado, { id: '222', status: 'approved', amount: 34000, currency: 'ARS' })
+    assert.equal(segundo.accion, 'ya')
+    if (segundo.accion === 'ya') assert.equal(segundo.estado, 'preparando')
+    assert.equal(decidirPago(pagado, { id: '222', status: 'refunded', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
+    const propio = decidirPago(pagado, { id: '111', status: 'refunded', amount: 34000, currency: 'ARS' })
+    assert.equal(propio.accion, 'devolver')
     const mal = decidirPago(base, { id: '9', status: 'approved', amount: 1, currency: 'ARS' })
     assert.equal(mal.accion, 'revisar_monto')
     const otraVez = decidirPago(
@@ -72,11 +83,9 @@ describe('reglas y proyecto', () => {
     assert.equal(ci.includes('npm run seed'), false)
     const firebase = readFileSync('firebase.json', 'utf8')
     assert.equal(firebase.includes('database'), false)
-    delete process.env.PB_DB_ROOT
     assert.equal(nodo('catalogo'), 'catalogo')
-    process.env.PB_DB_ROOT = 'puntobici'
-    assert.equal(nodo('catalogo'), 'puntobici/catalogo')
-    delete process.env.PB_DB_ROOT
+    assert.equal(readFileSync('admin/main.ts', 'utf8').includes('update(ref(db),'), false)
+    assert.equal(readFileSync('src/tienda.ts', 'utf8').includes("t('buscarEnToda')"), false)
   })
   it('el DNI son 7 u 8 números', () => {
     assert.equal(dniValido('30123456'), true)

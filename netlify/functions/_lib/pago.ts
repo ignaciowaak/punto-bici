@@ -71,7 +71,7 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
   const actual = await dbGet<Pedido>(`pedidos/${pedidoId}`)
   if (!actual) return
   const decision = decidirPago(
-    { payments: actual.mp?.payments, estado: actual.estado, stockDescontado: actual.stockDescontado, total: actual.total },
+    { payments: actual.mp?.payments, estado: actual.estado, stockDescontado: actual.stockDescontado, stockClaimId: actual.stockClaimId, total: actual.total },
     { id: pid, status: pago.status, amount: pago.transaction_amount, currency: pago.currency_id },
   )
   if (decision.accion === 'duplicado') return
@@ -79,7 +79,7 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
   const tx = await dbTx<Pedido>(`pedidos/${pedidoId}`, (cur) => {
     if (!cur) return undefined
     const otra = decidirPago(
-      { payments: cur.mp?.payments, estado: cur.estado, stockDescontado: cur.stockDescontado, total: cur.total },
+      { payments: cur.mp?.payments, estado: cur.estado, stockDescontado: cur.stockDescontado, stockClaimId: cur.stockClaimId, total: cur.total },
       { id: pid, status: pago.status, amount: pago.transaction_amount, currency: pago.currency_id },
     )
     accion = otra.accion
@@ -91,10 +91,10 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
       historial: [...(cur.historial ?? []), { t: Date.now(), texto: `Mercado Pago: ${pago.status}` }],
     }
     if (otra.accion === 'revisar_monto') next.estado = 'pagado_revisar_monto'
-    else if (otra.accion === 'descontar' || otra.accion === 'ya') next.estado = 'pagado'
+    else if (otra.accion === 'descontar') next.estado = 'pagado'
     else if (otra.accion === 'cancelar') next.estado = 'cancelado'
     else if (otra.accion === 'devolver') next.estado = 'reembolsado'
-    else next.estado = 'pendiente_pago'
+    else if (otra.accion === 'pendiente') next.estado = 'pendiente_pago'
     if (otra.accion === 'descontar') {
       next.stockDescontado = true
       next.stockClaimId = pid

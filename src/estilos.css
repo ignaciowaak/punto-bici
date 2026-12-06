@@ -139,6 +139,8 @@ main{min-height:50dvh}
 .footer details{border-top:1px solid #333}
 .footer summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#fff;font-weight:700}
 .btn-arrep{display:inline-flex;align-items:center;gap:8px;background:#fff;color:var(--pb-rojo);border:2px solid var(--pb-rojo);min-height:44px;padding:0 16px;border-radius:10px;text-decoration:none;font-weight:700}
+.barra .btn-arrep{position:relative;min-height:0;height:26px;padding:0 10px;font-size:13px;border-width:1px;line-height:1}
+.barra .btn-arrep::after{content:'';position:absolute;left:0;right:0;top:-9px;bottom:-9px}
 .migas{font-size:14px;color:var(--pb-gris-600);display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .migas a{color:var(--pb-tinta)}
 .filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
