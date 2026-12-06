@@ -69,6 +69,42 @@ export function visibleEnTienda(c: Categoria, cats: Categoria[], productos: Prod
   return ramaConProductos(cats, c.id, productos, mapa)
 }
 
+export function catPathDe(cats: Record<string, Categoria>, catId: string): string[] {
+  const out: string[] = []
+  let cur: string | null | undefined = catId
+  const guard = new Set<string>()
+  while (cur && cats[cur] && !guard.has(cur)) {
+    guard.add(cur)
+    out.unshift(cur)
+    cur = cats[cur].parentId
+  }
+  return out
+}
+
+export function siguienteOrden(hermanos: { orden?: number }[]): number {
+  return hermanos.reduce((m, h) => Math.max(m, Number(h.orden) || 0), 0) + 1
+}
+
+/** Renumera 1..n aunque todos tuvieran el mismo orden. */
+export function renumerarHermanos<T extends { id: string }>(hermanos: T[]): Record<string, number> {
+  const orden: Record<string, number> = {}
+  hermanos.forEach((h, i) => {
+    orden[h.id] = i + 1
+  })
+  return orden
+}
+
+export function puedeArchivar(
+  catId: string,
+  cats: Record<string, Categoria>,
+  productos: { catId?: string; catPath?: string[] }[],
+): { ok: true } | { ok: false; productos: number; hijas: number } {
+  const hijas = Object.values(cats).filter((c) => c.parentId === catId && !c.archivado).length
+  const n = productos.filter((p) => p.catId === catId || (p.catPath ?? []).includes(catId)).length
+  if (hijas || n) return { ok: false, productos: n, hijas }
+  return { ok: true }
+}
+
 /** Las claves de RTDB no admiten `/`. */
 export function claveRedireccion(ruta: string): string {
   return ruta.replaceAll('/', '__')

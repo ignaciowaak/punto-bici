@@ -1,8 +1,12 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { get, getDatabase, ref, set, update } from 'firebase/database'
-import { el, vaciar } from '../src/dom.ts'
-import { claveRedireccion, recalcularRutas } from '../shared/arbol.ts'
+import { el, foco, vaciar } from '../src/dom.ts'
+import { modal, toast } from './ui/dialogo.ts'
+import './css/tokens.css'
+import { catPathDe, claveRedireccion, puedeArchivar, recalcularRutas, renumerarHermanos, siguienteOrden } from '../shared/arbol.ts'
+import { accionesPanel, etiquetaPedido } from '../shared/pedidos.ts'
+import { validarCuotas } from '../shared/pago-estado.ts'
 import { regenerarIndice } from '../shared/buscar.ts'
 import { urlEntrega } from '../shared/cloudinary.ts'
 import { slugify } from '../shared/formato.ts'
@@ -33,35 +37,54 @@ onAuthStateChanged(auth, async (u) => {
   const flag = await get(ref(db, nodo(`admins/${u.uid}`)))
   if (flag.val() !== true) {
     await signOut(auth)
-    return pintarLogin('Esta cuenta no administra la tienda. El alta no se hace en este panel: admins/' + u.uid + ' tiene que valer true.')
+    return pintarLogin('sin-permiso', u.uid)
   }
   pintar()
 })
 
-function pintarLogin(error = '') {
+function pintarLogin(error = '', uid = '') {
   vaciar(root)
-  const box = el('form', { class: 'login' })
-  box.append(el('h1', {}, ['Panel de Punto Bici']))
-  box.append(el('p', {}, ['Ingresá con el usuario que creaste en Firebase Authentication. Desde acá no se pueden crear cuentas.']))
-  if (error) box.append(el('p', { class: 'aviso' }, [error]))
-  box.append(campo('Email', 'email', 'email'))
-  box.append(campo('Contraseña', 'pass', 'password'))
-  box.append(el('button', { class: 'btn', type: 'submit' }, ['Entrar']))
-  const reset = el('button', { class: 'btn sec', type: 'button', style: 'margin-top:8px' }, ['Olvidé mi contraseña'])
+  const box = el('form', { class: 'card login' })
+  box.append(el('p', { class: 'ad-marca' }, ['PUNTO BICI']))
+  box.append(el('h1', {}, ['Ingresar al panel']))
+  const aviso = el('p', { role: 'alert' })
+  if (error === 'sin-permiso') {
+    aviso.textContent = 'Esta cuenta no tiene permiso para administrar la tienda.'
+    const det = el('details')
+    det.append(el('summary', {}, ['Detalle técnico']))
+    det.append(el('p', {}, [`Falta admins/${uid} = true.`]))
+    box.append(aviso, det)
+  } else if (error) {
+    aviso.textContent = error
+    box.append(aviso)
+  }
+  const email = el('input', { name: 'email', type: 'email', autocomplete: 'username', required: 'true' }) as HTMLInputElement
+  const pass = el('input', { name: 'pass', type: 'password', autocomplete: 'current-password', required: 'true' }) as HTMLInputElement
+  box.append(el('label', { class: 'campo' }, [el('span', {}, ['Email']), email]))
+  box.append(el('label', { class: 'campo' }, [el('span', {}, ['Contraseña']), pass]))
+  box.append(el('button', { class: 'btn', type: 'submit' }, ['Ingresar']))
+  const reset = el('button', { class: 'btn sec', type: 'button' }, ['Olvidé mi contraseña'])
   reset.addEventListener('click', async () => {
-    const email = (box.querySelector('[name=email]') as HTMLInputElement).value
-    if (!email) return
-    await sendPasswordResetEmail(auth, email)
-    box.append(el('p', {}, ['Si el email existe, te llega un correo para cambiar la contraseña.']))
+    if (!email.value) {
+      aviso.textContent = 'Escribí tu email para mandarte el enlace.'
+      if (!aviso.parentElement) box.prepend(aviso)
+      return
+    }
+    await sendPasswordResetEmail(auth, email.value)
+    aviso.removeAttribute('role')
+    aviso.textContent = 'Si el email está registrado, te mandamos un correo para cambiar la contraseña.'
+    if (!aviso.parentElement) box.prepend(aviso)
   })
   box.append(reset)
+  box.append(el('p', {}, ['Las cuentas se crean en Firebase Authentication, no desde acá.']))
   box.addEventListener('submit', async (ev) => {
     ev.preventDefault()
-    const fd = new FormData(box)
     try {
-      await signInWithEmailAndPassword(auth, String(fd.get('email')), String(fd.get('pass')))
+      await signInWithEmailAndPassword(auth, email.value, pass.value)
     } catch {
-      box.append(el('p', { class: 'aviso' }, ['No pudimos entrar. Revisá email y contraseña.']))
+      aviso.setAttribute('role', 'alert')
+      aviso.textContent = 'Email o contraseña incorrectos. Revisalos y probá de nuevo.'
+      if (!aviso.parentElement) box.prepend(aviso)
     }
   })
   root.append(box)
@@ -109,35 +132,77 @@ async function leer() {
   }
 }
 
-function layout(activo: string, contenido: Node) {
+const SECCIONES: [string, [string, string][]][] = [
+  ['', [['/', 'Inicio']]],
+  ['Ventas', [['/pedidos', 'Pedidos'], ['/turnos', 'Turnos']]],
+  ['Catálogo', [['/productos', 'Productos'], ['/categorias', 'Categorías'], ['/promociones', 'Promociones']]],
+  ['Tienda', [['/banners', 'Publicidad'], ['/contenido', 'Contenido']]],
+]
+
+function asegurarShell() {
+  if (document.querySelector('.ad-nav')) return
   vaciar(root)
-  const side = el('aside', { class: 'side' })
-  side.append(el('strong', {}, ['Punto Bici']))
-  const links: [string, string][] = [
-    ['/', 'Inicio'],
-    ['/pedidos', 'Pedidos'],
-    ['/productos', 'Productos'],
-    ['/categorias', 'Categorías'],
-    ['/promociones', 'Promociones'],
-    ['/banners', 'Publicidad'],
-    ['/contenido', 'Contenido'],
-    ['/turnos', 'Turnos'],
-  ]
-  for (const [href, texto] of links) {
-    const a = el('a', { href, class: activo === href || (href !== '/' && activo.startsWith(href)) ? 'activo' : '' }, [texto])
+  const nav = el('nav', { class: 'ad-nav sobre-oscuro', 'aria-label': 'Principal' })
+  nav.append(el('p', { class: 'ad-marca' }, ['PUNTO BICI', el('small', {}, ['Panel'])]))
+  for (const [rotulo, links] of SECCIONES) {
+    if (rotulo) nav.append(el('div', { class: 'ad-rotulo' }, [rotulo.toUpperCase()]))
+    for (const [href, texto] of links) {
+      const a = el('a', { href }, [texto])
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        history.pushState({}, '', href)
+        void pintar()
+      })
+      nav.append(a)
+    }
+  }
+  const salir = el('button', { class: 'ad-salir', type: 'button' }, ['Salir'])
+  salir.addEventListener('click', () => signOut(auth))
+  nav.append(salir)
+  const header = el('header', { class: 'ad-header' })
+  header.append(el('strong', {}, ['Punto Bici']))
+  const tienda = String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '') || '/'
+  header.append(el('a', { href: tienda, target: '_blank', rel: 'noopener', 'aria-label': 'Ver tienda (se abre en una pestaña nueva)' }, ['Ver tienda']))
+  const main = el('main', { id: 'contenido', class: 'ad-contenido' })
+  const bottom = el('nav', { class: 'ad-bottom', 'aria-label': 'Secciones' })
+  for (const [href, texto] of [['/', 'Inicio'], ['/pedidos', 'Pedidos'], ['/productos', 'Productos'], ['/turnos', 'Turnos'], ['/categorias', 'Más']] as [string, string][]) {
+    const a = el('a', { href }, [texto])
     a.addEventListener('click', (ev) => {
       ev.preventDefault()
       history.pushState({}, '', href)
-      pintar()
+      void pintar()
     })
-    side.append(a)
+    bottom.append(a)
   }
-  const salir = el('button', { type: 'button' }, ['Salir'])
-  salir.addEventListener('click', () => signOut(auth))
-  side.append(salir)
-  const main = el('main')
-  main.append(contenido)
-  root.append(el('div', { class: 'layout' }, [side, main]))
+  root.append(el('div', { class: 'ad-app' }, [nav, el('div', { class: 'ad-main' }, [header, main])]), bottom)
+}
+
+function layout(activo: string, contenido: Node) {
+  asegurarShell()
+  document.querySelectorAll<HTMLAnchorElement>('.ad-nav a, .ad-bottom a').forEach((a) => {
+    const href = a.getAttribute('href') || ''
+    const on = href === '/' ? activo === '/' : activo === href || activo.startsWith(href + '/')
+    if (on) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  })
+  const main = document.getElementById('contenido')!
+  const y = main.scrollTop
+  vaciar(main)
+  const seccion = activo === '/' ? 'Inicio' : (activo.split('/').filter(Boolean)[0] || 'Inicio')
+  const titulo = seccion.charAt(0).toUpperCase() + seccion.slice(1)
+  document.title = `${titulo} · Panel Punto Bici`
+  const migas = el('nav', { class: 'ad-migas', 'aria-label': 'Miguitas' })
+  const inicio = el('a', { href: '/' }, ['Inicio'])
+  inicio.addEventListener('click', (ev) => {
+    ev.preventDefault()
+    history.pushState({}, '', '/')
+    void pintar()
+  })
+  migas.append(el('ol', {}, [el('li', {}, [inicio]), el('li', { 'aria-hidden': 'true' }, ['/']), el('li', { 'aria-current': 'page' }, [titulo])]))
+  main.append(migas, contenido)
+  main.scrollTop = y
+  const h = main.querySelector('h1')
+  if (h instanceof HTMLElement) foco(h)
 }
 
 function rutaAdmin() {
@@ -169,7 +234,20 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
   const pagados = pedidos.filter((p) => ['pagado', 'preparando', 'listo', 'entregado', 'pagado_revisar_stock'].includes(p.estado))
   const ingresos = pagados.reduce((a, p) => a + (p.total || 0), 0)
   const clientes = new Set(pagados.map((p) => p.cliente?.email).filter(Boolean))
-  box.append(el('h1', {}, ['Hoy']))
+  box.append(el('h1', {}, ['Inicio']))
+  const qMp = new URLSearchParams(location.search)
+  if (qMp.get('mp')) {
+    const motivo = qMp.get('motivo') || ''
+    const textos: Record<string, string> = {
+      state: 'El permiso venció o ya se usó. Empezá de nuevo con «Conectar Mercado Pago».',
+      token: 'Mercado Pago no nos devolvió la autorización. Probá de nuevo.',
+      guardar: 'Mercado Pago autorizó la cuenta, pero no pudimos guardar la conexión. Probá de nuevo.',
+      config: 'Falta configurar la integración con Mercado Pago en el servidor.',
+    }
+    if (qMp.get('mp') === 'conectado') toast('Mercado Pago quedó conectado. La tienda ya puede cobrar.')
+    else box.prepend(el('p', { class: 'aviso', role: 'alert' }, [textos[motivo] || 'No se pudo conectar Mercado Pago. Probá de nuevo desde esta pantalla.']))
+    history.replaceState({}, '', location.pathname)
+  }
   box.append(tarjetaMercadoPago())
   const grid = el('div', { class: 'grid' })
   for (const [n, lab] of [
@@ -237,14 +315,14 @@ function tarjetaMercadoPago() {
   const pintarEstado = (data: { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number; alerta?: string }) => {
     aviso.textContent = data.alerta || ''
     if (data.reconectar) {
-      estado.textContent = 'Hay que volver a autorizar la cuenta.'
+      estado.textContent = 'Mercado Pago pidió volver a autorizar la cuenta. Hasta que lo hagas, la tienda no puede cobrar.'
       conectar.hidden = true
       desconectar.hidden = true
       reconectar.hidden = false
       return
     }
     if (!data.conectado) {
-      estado.textContent = 'No conectado. El cobro usa la cuenta que autorices acá.'
+      estado.textContent = 'Todavía no conectaste Mercado Pago. Sin esto, la tienda no puede cobrar.'
       conectar.hidden = false
       reconectar.hidden = true
       desconectar.hidden = true
@@ -282,7 +360,13 @@ function tarjetaMercadoPago() {
   conectar.addEventListener('click', () => void irAMercadoPago(conectar))
   reconectar.addEventListener('click', () => void irAMercadoPago(reconectar))
   desconectar.addEventListener('click', async () => {
-    if (!confirm('Si desconectás, la tienda no va a poder cobrar hasta que vuelvas a conectar.')) return
+    const sigue = await modal({
+      titulo: '¿Desconectar Mercado Pago?',
+      cuerpo: 'La tienda va a dejar de cobrar: los clientes van a ver «Pagos no disponibles por el momento». Los carritos no se pierden y los pedidos ya pagados no cambian. Podés volver a conectar cuando quieras.',
+      confirmar: 'Desconectar',
+      peligro: true,
+    })
+    if (!sigue) return
     const token = await user?.getIdToken()
     const res = await fetch(apiUrl('/api/mp-desconectar'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
     if (!res.ok) {
@@ -311,16 +395,35 @@ async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
   table.append(el('tr', {}, [el('th', {}, ['Nombre']), el('th', {}, ['Precio']), el('th', {}, ['Stock']), el('th', {}, ['Visible'])]))
   for (const p of Object.values(data.catalogo)) {
     const tr = el('tr')
-    const precio = el('input', { value: String(p.precio), inputmode: 'numeric' }) as HTMLInputElement
-    const stock = el('input', { value: String(p.stock), inputmode: 'numeric' }) as HTMLInputElement
+    const precio = el('input', { value: String(p.precio), inputmode: 'numeric', 'aria-label': `Precio de ${p.nombre}` }) as HTMLInputElement
+    const sumar = el('input', { value: '1', inputmode: 'numeric', 'aria-label': `Unidades a sumar de ${p.nombre}` }) as HTMLInputElement
+    const reponer = el('button', { class: 'btn sec', type: 'button' }, ['+ Reponer'])
+    reponer.addEventListener('click', async () => {
+      const cantidad = Math.round(Number(sumar.value))
+      if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 999) {
+        toast('Poné un número de 1 a 999.')
+        return
+      }
+      const token = await user?.getIdToken()
+      const res = await fetch(apiUrl('/api/admin-accion'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ accion: 'reponer', id: p.id, cantidad }),
+      })
+      if (!res.ok) toast('No pudimos sumar el stock.')
+      else toast(`Sumaste ${cantidad} unidades a «${p.nombre}».`)
+      pintar()
+    })
+    const stockCelda = el('div', { class: 'fila' }, [String(p.stock), sumar, reponer])
     const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar'])
     guardar.addEventListener('click', async () => {
-      const antes = { precio: p.precio, stock: p.stock }
-      await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: Number(precio.value), stock: Number(stock.value) })
+      const antes = p.precio
+      await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: Number(precio.value) })
       await publicarIndice()
+      toast(`Precio de «${p.nombre}» guardado.`)
       const des = el('button', { class: 'btn sec', type: 'button' }, ['Deshacer'])
       des.addEventListener('click', async () => {
-        await update(ref(db, nodo(`catalogo/${p.id}`)), antes)
+        await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: antes })
         await publicarIndice()
         pintar()
       })
@@ -332,7 +435,7 @@ async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
       history.pushState({}, '', `/productos/${p.id}`)
       pintar()
     })
-    tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stock]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
+    tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stockCelda]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
     table.append(tr)
   }
   box.append(table)
@@ -364,6 +467,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
   if (p?.destacado) dest.checked = true
   box.append(el('label', {}, [dest, ' Destacado']))
   box.append(el('p', { class: 'aviso' }, ['Las fotos se comprimen en el navegador y se suben a Cloudinary. En la base solo se guarda el enlace (secure_url) y el public_id.']))
+  const fotosQuitadas: string[] = []
   const fotosActuales: { publicId?: string; url?: string; alt?: string; orden?: number }[] = (p?.fotos ?? []).map((f) => ({
     publicId: f.publicId,
     url: f.url,
@@ -391,23 +495,18 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
           const subida = await subirCloudinary(archivo, foto.publicId)
           const anterior = foto.publicId
           fotosActuales[index] = { publicId: subida.publicId, url: subida.url, alt: alt.value || p?.nombre || '', orden: index }
-          if (anterior && anterior !== subida.publicId) await borrarCloudinary(anterior)
-          if (p) await set(ref(db, nodo(`catalogo/${p.id}/fotos`)), fotosActuales)
+          if (anterior && anterior !== subida.publicId) fotosQuitadas.push(anterior)
           pintarFotos()
         } catch (err) {
           estado.textContent = err instanceof Error ? err.message : 'No se pudo reemplazar la foto.'
         }
       })
       const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
-      quitar.addEventListener('click', async () => {
-        try {
-          if (foto.publicId) await borrarCloudinary(foto.publicId)
-          fotosActuales.splice(index, 1)
-          if (p) await set(ref(db, nodo(`catalogo/${p.id}/fotos`)), fotosActuales)
-          pintarFotos()
-        } catch (err) {
-          estado.textContent = err instanceof Error ? err.message : 'No se pudo borrar la foto.'
-        }
+      quitar.addEventListener('click', () => {
+        if (foto.publicId) fotosQuitadas.push(foto.publicId)
+        fotosActuales.splice(index, 1)
+        pintarFotos()
+        toast('Foto quitada. Se borra de Cloudinary cuando guardes el producto.')
       })
       fila.append(alt, reemplazar, quitar)
       listaFotos.append(fila)
@@ -463,8 +562,16 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
       actualizado: Date.now(),
     }
     await set(ref(db, nodo(`catalogo/${nuevoId}`)), producto)
+    for (const publicId of fotosQuitadas) {
+      try {
+        await borrarCloudinary(publicId)
+      } catch {
+        toast('La foto ya no está en el producto, pero no pudimos borrarla de Cloudinary. Queda sin usar.')
+      }
+    }
     await publicarIndice()
-    history.pushState({}, '', '/productos')
+    toast('Producto guardado.')
+    history.pushState({}, '', `/productos/${nuevoId}`)
     pintar()
   })
   return box
@@ -598,10 +705,12 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
           pintar()
           return
         }
-        const dlg = el('div', { class: 'card' })
-        dlg.append(el('p', {}, [`Ocultar «${c.nombre}».`]))
-        const solo = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar la categoría'])
-        const ambos = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar también los productos'])
+        const dlg = el('div', { class: 'card', role: 'group', 'aria-label': `Ocultar ${c.nombre}` })
+        dlg.append(el('p', {}, [`¿Cómo querés ocultar «${c.nombre}»?`]))
+        dlg.append(el('p', {}, ['Solo ocultar del menú: la categoría deja de verse. Sus productos siguen en la tienda.']))
+        dlg.append(el('p', {}, ['Ocultar también sus productos: dejan de verse en la tienda y en la búsqueda.']))
+        const solo = el('button', { class: 'btn sec', type: 'button' }, ['Solo ocultar del menú'])
+        const ambos = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar también sus productos'])
         solo.addEventListener('click', async () => {
           await update(ref(db, nodo(`categorias/${c.id}`)), { visible: false, ocultarProductos: false })
           await publicarIndice()
@@ -617,9 +726,9 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
       })
       const archivar = el('button', { class: 'btn sec', type: 'button' }, ['Archivar'])
       archivar.addEventListener('click', async () => {
-        const hijosN = Object.values(data.categorias).filter((h) => h.parentId === c.id && !h.archivado).length
-        if (productos || hijosN) {
-          alert(`Esta categoría tiene ${productos} productos y ${hijosN} subcategorías. Movelos antes de archivar.`)
+        const puede = puedeArchivar(c.id, data.categorias, Object.values(data.catalogo))
+        if (!puede.ok) {
+          void modal({ titulo: `No se puede archivar «${c.nombre}»`, cuerpo: `Tiene ${puede.productos} productos y ${puede.hijas} subcategorías. Movelos antes de seguir.`, confirmar: 'Entendido' })
           return
         }
         await update(ref(db, nodo(`categorias/${c.id}`)), { archivado: true, visible: false })
@@ -671,13 +780,13 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
     const parent = parentId ? data.categorias[parentId] : null
     const profundidad = parent ? parent.profundidad + 1 : 1
     if (profundidad + extra > 3) {
-      alert('El menú admite hasta 3 niveles. Para afinar (talle, rodado), usá un filtro.')
+      toast('El menú admite hasta 3 niveles. Para afinar (talle, rodado), usá un filtro.')
       return
     }
     const slug = slugify(String(fd.get('slug') || nombre))
     const id = editando?.id || slug
     if (!slug || Object.values(data.categorias).some((c) => c.slug === slug && c.id !== id)) {
-      alert('El slug tiene que ser único.')
+      toast('Esa dirección ya la usa otra categoría. Probá con otra.')
       return
     }
     const cat: Categoria = {
@@ -688,22 +797,43 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
       slug,
       parentId,
       ruta: parent ? `${parent.ruta}/${slug}` : slug,
-      orden: editando?.orden ?? 99,
+      orden: editando?.orden ?? siguienteOrden(Object.values(data.categorias).filter((h) => (h.parentId || null) === parentId && !h.archivado)),
       visible: editando?.visible !== false,
-      tipo: 'arbol',
+      tipo: editando?.tipo === 'enlace' ? 'enlace' : 'arbol',
+      href: editando?.tipo === 'enlace' ? editando.href : undefined,
       icono: String(fd.get('icono') || ''),
       filtros: editando?.filtros ?? [],
       profundidad,
       archivado: false,
     }
-    const todas = recalcularRutas({ ...data.categorias, [id]: cat })
+    const baseCats = editando?.tipo === 'enlace'
+      ? { ...data.categorias, [id]: { ...editando, nombre: cat.nombre, nombreCorto: cat.nombreCorto, visible: cat.visible } }
+      : { ...data.categorias, [id]: cat }
+    const todas = recalcularRutas(baseCats)
+    const cambiosCat: Record<string, Categoria> = {}
+    for (const [cid, nueva] of Object.entries(todas)) {
+      const vieja = data.categorias[cid]
+      if (!vieja || vieja.ruta !== nueva.ruta || vieja.parentId !== nueva.parentId || vieja.nombre !== nueva.nombre || vieja.orden !== nueva.orden || vieja.profundidad !== nueva.profundidad || vieja.slug !== nueva.slug || vieja.visible !== nueva.visible || cid === id) {
+        cambiosCat[cid] = JSON.parse(JSON.stringify(nueva)) as Categoria
+      }
+    }
+    if (Object.keys(cambiosCat).length) await update(ref(db, nodo('categorias')), cambiosCat)
     const redirs = { ...data.redirecciones }
+    let huboRedir = false
     for (const vieja of Object.values(data.categorias)) {
       const nueva = todas[vieja.id]
-      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) redirs[claveRedireccion(vieja.ruta)] = `/categoria/${nueva.ruta}`
+      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) {
+        redirs[claveRedireccion(vieja.ruta)] = `/categoria/${nueva.ruta}`
+        huboRedir = true
+      }
     }
-    await update(ref(db, nodo('categorias')), todas)
-    await set(ref(db, nodo('redirecciones')), redirs)
+    if (huboRedir) await update(ref(db, nodo('redirecciones')), redirs)
+    const paths: Record<string, string[]> = {}
+    for (const p of Object.values(data.catalogo)) {
+      const caminoIds = catPathDe(todas, p.catId)
+      if (JSON.stringify(caminoIds) !== JSON.stringify(p.catPath ?? [])) paths[`${p.id}/catPath`] = caminoIds
+    }
+    if (Object.keys(paths).length) await update(ref(db, nodo('catalogo')), paths)
     categoriaEnEdicion = null
     await publicarIndice()
     pintar()
@@ -721,8 +851,14 @@ async function moverOrden(data: Awaited<ReturnType<typeof leer>>, c: Categoria, 
   if (j < 0 || j >= hermanos.length) return
   const a = hermanos[i]
   const b = hermanos[j]
-  await update(ref(db, nodo(`categorias/${a.id}`)), { orden: b.orden })
-  await update(ref(db, nodo(`categorias/${b.id}`)), { orden: a.orden })
+  const ordenados = hermanos.slice()
+  const tmp = ordenados[i]
+  ordenados[i] = ordenados[j]
+  ordenados[j] = tmp
+  const numeros = renumerarHermanos(ordenados)
+  const cambios: Record<string, number> = {}
+  for (const [id, n] of Object.entries(numeros)) cambios[`${id}/orden`] = n
+  await update(ref(db, nodo('categorias')), cambios)
   pintar()
 }
 
@@ -876,6 +1012,9 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.append(campo('Domingo abre', 'doA', 'text', data.config.horarios.dom.abre))
   form.append(campo('Domingo cierra', 'doC', 'text', data.config.horarios.dom.cierra))
   form.append(el('h2', {}, ['Aviso superior']))
+  const avisoOn = el('input', { type: 'checkbox', name: 'avisoActivo' }) as HTMLInputElement
+  avisoOn.checked = data.config.aviso?.activo !== false && Boolean(data.config.aviso?.texto)
+  form.append(el('label', {}, [avisoOn, ' Mostrar el aviso']))
   form.append(campo('Texto', 'aviso', 'text', data.config.aviso?.texto || ''))
   form.append(el('h2', {}, ['Nota de envío']))
   form.append(campo('Nota', 'notaEnvio', 'text', data.config.envio?.nota || ''))
@@ -892,6 +1031,13 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
+    const cuotasActivas = fd.get('cuotasActivo') === 'on'
+    const cuotasN = fd.get('cuotasCantidad') === '' || fd.get('cuotasCantidad') == null ? null : Math.round(Number(fd.get('cuotasCantidad')))
+    const errorCuotas = validarCuotas(cuotasActivas, cuotasN)
+    if (errorCuotas) {
+      form.append(el('p', { role: 'alert' }, [errorCuotas]))
+      return
+    }
     await update(ref(db, nodo('config')), {
       version: Date.now(),
       negocio: {
@@ -910,12 +1056,12 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
         sab: { abre: String(fd.get('saA')), cierra: String(fd.get('saC')) },
         dom: { abre: String(fd.get('doA')), cierra: String(fd.get('doC')) },
       },
-      aviso: { activo: true, texto: String(fd.get('aviso')) },
+      aviso: { activo: fd.get('avisoActivo') === 'on', texto: String(fd.get('aviso')) },
       envio: { ...data.config.envio, nota: String(fd.get('notaEnvio')) },
       pagos: {
         cuotas: {
-          activo: fd.get('cuotasActivo') === 'on' && Number(fd.get('cuotasCantidad')) >= 1,
-          cantidad: Number(fd.get('cuotasCantidad')) >= 1 ? Math.min(24, Math.round(Number(fd.get('cuotasCantidad')))) : null,
+          activo: cuotasActivas,
+          cantidad: cuotasActivas ? cuotasN : null,
           sinInteres: fd.get('cuotasSin') === 'on',
         },
       },
@@ -955,25 +1101,46 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Pedidos']))
   const table = el('table')
+  table.append(el('caption', { class: 'sr' }, ['Pedidos']))
+  const head = el('thead')
+  head.append(el('tr', {}, [el('th', { scope: 'col' }, ['N°']), el('th', { scope: 'col' }, ['Fecha']), el('th', { scope: 'col' }, ['Cliente']), el('th', { scope: 'col' }, ['Estado']), el('th', { scope: 'col' }, ['Total']), el('th', { scope: 'col' }, ['Acción'])]))
+  table.append(head)
+  const body = el('tbody')
   for (const p of Object.values(data.pedidos).sort((a, b) => (b.creado || 0) - (a.creado || 0))) {
     const tr = el('tr')
     const acc = el('div', { class: 'fila' })
-    for (const est of ['preparando', 'listo', 'entregado', 'cancelado']) {
-      const b = el('button', { class: 'btn sec', type: 'button' }, [est])
+    for (const est of accionesPanel(p.estado)) {
+      const b = el('button', { class: est === 'cancelado' || est === 'reembolsado' ? 'btn sec' : 'btn', type: 'button' }, [etiquetaPedido(est)])
       b.addEventListener('click', async () => {
+        if (est === 'cancelado' || est === 'reembolsado') {
+          const ok = await modal({
+            titulo: est === 'cancelado' ? `¿Cancelar el pedido ${p.id}?` : `¿Marcar ${p.id} como reembolsado?`,
+            cuerpo: est === 'cancelado'
+              ? 'El pedido pasa a “Cancelado”. Si ya se había descontado el stock, se devuelve solo. Esto no devuelve la plata: hacelo desde tu cuenta de Mercado Pago.'
+              : 'Solo marca el pedido y devuelve el stock. No mueve plata: primero devolvé el pago desde Mercado Pago.',
+            confirmar: est === 'cancelado' ? 'Cancelar pedido' : 'Marcar reembolsado',
+            peligro: true,
+          })
+          if (!ok) return
+        }
         const token = await user?.getIdToken()
-        await fetch(apiUrl('/api/admin-accion'), {
+        const res = await fetch(apiUrl('/api/admin-accion'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ accion: 'pedido', id: p.id, estado: est }),
         })
+        if (res.status === 409) toast('El pedido ya cambió de estado. Actualizamos la lista.')
+        else if (res.ok && est === 'preparando') toast(`Pedido ${p.id}: ahora está en preparación.`)
         pintar()
       })
       acc.append(b)
     }
-    tr.append(el('td', {}, [p.id]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [p.estado]), el('td', {}, [String(p.total || '')]), el('td', {}, [acc]))
-    table.append(tr)
+    const cuando = p.creado ? new Date(p.creado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+    const total = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(p.total || 0)
+    tr.append(el('th', { scope: 'row' }, [p.id]), el('td', {}, [cuando]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [etiquetaPedido(p.estado)]), el('td', {}, [total]), el('td', {}, [acc]))
+    body.append(tr)
   }
+  table.append(body)
   if (!Object.keys(data.pedidos).length) box.append(el('p', {}, ['No hay pedidos todavía.']))
   box.append(table)
   return box
@@ -981,10 +1148,37 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
 
 function vistaTurnos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
-  box.append(el('h1', {}, ['Turnos, avisos y arrepentimientos']))
-  for (const t of Object.values(data.turnos)) box.append(el('div', { class: 'card' }, [`${t.id} · ${t.nombre} · ${t.servicio} · ${t.estado}`]))
-  for (const a of Object.values(data.avisos)) box.append(el('div', {}, [`Stock: ${a.productoId} · ${a.contacto}`]))
+  box.append(el('h1', {}, ['Turnos de service']))
+  const siguiente: Record<string, string> = { nuevo: 'contactado', contactado: 'hecho' }
+  const etiqueta: Record<string, string> = { nuevo: 'Marcar contactado', contactado: 'Marcar hecho' }
+  if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos nuevos. Cuando alguien pida uno desde la tienda, aparece acá.']))
+  for (const t of Object.values(data.turnos)) {
+    const fila = el('div', { class: 'card' })
+    fila.append(el('p', {}, [`${t.id} · ${t.nombre || ''} · ${t.servicio || ''} · ${t.estado || 'nuevo'}`]))
+    const paso = siguiente[t.estado || 'nuevo']
+    if (paso) {
+      const b = el('button', { class: 'btn', type: 'button' }, [etiqueta[t.estado || 'nuevo']])
+      b.addEventListener('click', async () => {
+        const token = await user?.getIdToken()
+        const res = await fetch(apiUrl('/api/admin-accion'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ accion: 'turno', id: t.id, estado: paso }),
+        })
+        if (res.ok) toast(`Turno ${t.id}: marcado como ${paso}.`)
+        else toast('No pudimos actualizar el turno.')
+        pintar()
+      })
+      fila.append(b)
+    }
+    box.append(fila)
+  }
+  box.append(el('h2', {}, ['Avisos de stock']))
+  if (!Object.keys(data.avisos).length) box.append(el('p', {}, ['Nadie pidió que le avisemos todavía.']))
+  for (const a of Object.values(data.avisos)) box.append(el('div', {}, [`${a.productoId} · ${a.contacto}`]))
+  box.append(el('h2', {}, ['Arrepentimientos']))
+  box.append(el('p', { class: 'aviso' }, ['Por ahora el estado se gestiona fuera del panel.']))
+  if (!Object.keys(data.arrepentimientos).length) box.append(el('p', {}, ['No hay arrepentimientos. Si un cliente usa el botón de arrepentimiento, lo ves acá.']))
   for (const a of Object.values(data.arrepentimientos)) box.append(el('div', {}, [`${a.codigo} · ${a.pedido} · ${a.email}`]))
-  if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos todavía.']))
   return box
 }

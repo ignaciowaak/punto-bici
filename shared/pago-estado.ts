@@ -21,6 +21,14 @@ export type DecisionPago =
   | { accion: 'pendiente'; clave: string }
   | { accion: 'ignorar'; clave: string }
 
+export function validarCuotas(activo: boolean, cantidad: number | null): string | null {
+  if (!activo) return null
+  if (cantidad == null || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 24) {
+    return 'Poné la cantidad de cuotas (de 1 a 24) o apagá la opción.'
+  }
+  return null
+}
+
 /** Línea de cuotas para la ficha y la tarjeta. Sin cantidad cargada, no se muestra. */
 export function cuotasParaMostrar(cuotas?: { activo?: boolean; cantidad?: number; sinInteres?: boolean } | null): { n: number; sinInteres: boolean } | null {
   if (!cuotas?.activo) return null
