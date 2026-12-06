@@ -164,12 +164,22 @@ function asegurarShell() {
   const tienda = String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '') || '/'
   header.append(el('a', { href: tienda, target: '_blank', rel: 'noopener', 'aria-label': 'Ver tienda (se abre en una pestaña nueva)' }, ['Ver tienda']))
   const main = el('main', { id: 'contenido', class: 'ad-contenido' })
-  root.append(el('div', { class: 'ad-app' }, [nav, el('div', { class: 'ad-main' }, [header, main])]))
+  const bottom = el('nav', { class: 'ad-bottom', 'aria-label': 'Secciones' })
+  for (const [href, texto] of [['/', 'Inicio'], ['/pedidos', 'Pedidos'], ['/productos', 'Productos'], ['/turnos', 'Turnos'], ['/categorias', 'Más']] as [string, string][]) {
+    const a = el('a', { href }, [texto])
+    a.addEventListener('click', (ev) => {
+      ev.preventDefault()
+      history.pushState({}, '', href)
+      void pintar()
+    })
+    bottom.append(a)
+  }
+  root.append(el('div', { class: 'ad-app' }, [nav, el('div', { class: 'ad-main' }, [header, main])]), bottom)
 }
 
 function layout(activo: string, contenido: Node) {
   asegurarShell()
-  document.querySelectorAll<HTMLAnchorElement>('.ad-nav a').forEach((a) => {
+  document.querySelectorAll<HTMLAnchorElement>('.ad-nav a, .ad-bottom a').forEach((a) => {
     const href = a.getAttribute('href') || ''
     const on = href === '/' ? activo === '/' : activo === href || activo.startsWith(href + '/')
     if (on) a.setAttribute('aria-current', 'page')
