@@ -1,21 +1,20 @@
 /** Entrega de fotos. No conoce secretos: solo reescribe una URL ya pública. */
 
-export const ANCHO_MAXIMO = 1600
+export type TamanoFoto = 'mini' | 'grande' | 'zoom' | 'borrosa'
+
+/** Miniatura, ficha, zoom y fondo borroso. Siempre f_auto,q_auto. */
+export const TRANSFORMACIONES: Record<TamanoFoto, string> = {
+  mini: 'f_auto,q_auto,c_limit,w_400',
+  grande: 'f_auto,q_auto,c_limit,w_900',
+  zoom: 'f_auto,q_auto,c_limit,w_1200',
+  borrosa: 'f_auto,q_auto,c_limit,w_32,e_blur:1000',
+}
 
 export type FotoEntrega = {
   url?: string
   publicId?: string
   cloud?: string
-  ancho: number
-}
-
-export function anchoSeguro(ancho: number): number {
-  const n = Math.round(Number(ancho) || 400)
-  return Math.max(64, Math.min(ANCHO_MAXIMO, n))
-}
-
-export function transformacion(ancho: number): string {
-  return `f_auto,q_auto,c_limit,w_${anchoSeguro(ancho)}`
+  tamano?: TamanoFoto
 }
 
 /** Una URL de Cloudinary ya guardada, sin datos de imagen. */
@@ -28,7 +27,7 @@ export function esImagenEmbebida(valor: unknown): valor is string {
 }
 
 /** Inserta f_auto,q_auto y el ancho. Si la URL ya trae transformaciones, las reemplaza. */
-export function reescribirEntrega(url: string, ancho: number): string {
+export function reescribirEntrega(url: string, tamano: TamanoFoto = 'mini'): string {
   const marca = '/image/upload/'
   const i = url.indexOf(marca)
   if (i < 0) return url
@@ -38,15 +37,15 @@ export function reescribirEntrega(url: string, ancho: number): string {
     if (/^v\d+$/.test(partes[0])) break
     partes.shift()
   }
-  return `${url.slice(0, i + marca.length)}${transformacion(ancho)}/${partes.join('/')}`
+  return `${url.slice(0, i + marca.length)}${TRANSFORMACIONES[tamano]}/${partes.join('/')}`
 }
 
 export function urlEntrega(foto: FotoEntrega): string {
-  const ancho = anchoSeguro(foto.ancho)
-  if (esUrlCloudinary(foto.url)) return reescribirEntrega(foto.url as string, ancho)
+  const tamano = foto.tamano ?? 'mini'
+  if (esUrlCloudinary(foto.url)) return reescribirEntrega(foto.url as string, tamano)
   if (foto.publicId && foto.cloud) {
     const id = foto.publicId.replace(/^\//, '')
-    return `https://res.cloudinary.com/${foto.cloud}/image/upload/${transformacion(ancho)}/${id}`
+    return `https://res.cloudinary.com/${foto.cloud}/image/upload/${TRANSFORMACIONES[tamano]}/${id}`
   }
   if (foto.url && foto.url.startsWith('https://') && !foto.url.includes('data:')) return foto.url
   return ''

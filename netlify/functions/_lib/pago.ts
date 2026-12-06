@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto'
 import type { Producto } from '../../../shared/tipos.ts'
+import { decidirPago } from '../../../shared/pago-estado.ts'
 import { dbGet, dbSet, dbTx } from './db.ts'
+import { enviarCorreo } from './correo.ts'
+import { tokenMercadoPago } from './mp.ts'
 
 type PagoMP = {
   id?: number | string
@@ -7,23 +11,53 @@ type PagoMP = {
   status_detail?: string
   external_reference?: string
   transaction_amount?: number
+  currency_id?: string
 }
 
+type Item = { id: string; variante?: string; cantidad: number; nombre?: string; precio?: number }
 type Pedido = {
   id: string
   estado: string
-  email?: string
-  cliente?: { nombre?: string; email?: string }
-  items?: { id: string; variante?: string; cantidad: number; nombre: string; precio: number }[]
+  cliente?: { nombre?: string; email?: string; dni?: string }
+  items?: Item[]
   total?: number
   stockDescontado?: boolean
+  stockDevuelto?: boolean
   stockClaimId?: string
   mp?: { payments?: Record<string, string>; preferenceId?: string; status?: string; statusDetail?: string }
   historial?: { t: number; texto: string }[]
 }
 
-export async function aplicarPago(paymentId: string) {
-  const token = process.env.MP_ACCESS_TOKEN
+export async function ajustarItem(item: Item, delta: number): Promise<boolean> {
+  return moverStock(item, delta)
+}
+
+async function moverStock(item: Item, delta: number): Promise<boolean> {
+  const tx = await dbTx<Producto>(`catalogo/${item.id}`, (p) => {
+    if (!p) return undefined
+    if (item.variante && p.variantes?.[item.variante]) {
+      const queda = (p.variantes[item.variante].stock || 0) + delta
+      if (queda < 0) return undefined
+      p.variantes[item.variante].stock = queda
+      p.stock = Object.values(p.variantes).reduce((a, v) => a + (v.stock || 0), 0)
+      return p
+    }
+    if ((p.stock || 0) + delta < 0) return undefined
+    p.stock = (p.stock || 0) + delta
+    return p
+  })
+  if (!tx.committed) return false
+  await dbSet(`stockMov/${item.id}-${Date.now()}`, {
+    t: Date.now(),
+    productoId: item.id,
+    variante: item.variante || '',
+    delta,
+  })
+  return true
+}
+
+export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
+  const token = await tokenMercadoPago()
   if (!token) throw new Error('mp')
   const res = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -32,71 +66,95 @@ export async function aplicarPago(paymentId: string) {
   const pago = (await res.json()) as PagoMP
   const pedidoId = pago.external_reference
   if (!pedidoId || !pago.status) return
+  if (pedidoEsperado && pedidoEsperado !== pedidoId) return
   const pid = String(pago.id || paymentId)
-  let descontar = false
+  const actual = await dbGet<Pedido>(`pedidos/${pedidoId}`)
+  if (!actual) return
+  const decision = decidirPago(
+    { payments: actual.mp?.payments, estado: actual.estado, stockDescontado: actual.stockDescontado, stockClaimId: actual.stockClaimId, total: actual.total },
+    { id: pid, status: pago.status, amount: pago.transaction_amount, currency: pago.currency_id },
+  )
+  if (decision.accion === 'duplicado') return
+  let accion = decision.accion
   const tx = await dbTx<Pedido>(`pedidos/${pedidoId}`, (cur) => {
-    if (!cur) return cur ?? undefined
-    const payments = { ...(cur.mp?.payments ?? {}) }
-    if (payments[pid]) return undefined
-    payments[pid] = pago.status || ''
+    if (!cur) return undefined
+    const otra = decidirPago(
+      { payments: cur.mp?.payments, estado: cur.estado, stockDescontado: cur.stockDescontado, stockClaimId: cur.stockClaimId, total: cur.total },
+      { id: pid, status: pago.status, amount: pago.transaction_amount, currency: pago.currency_id },
+    )
+    accion = otra.accion
+    if (otra.accion === 'duplicado') return undefined
+    const payments = { ...(cur.mp?.payments ?? {}), [otra.clave]: pago.status || '' }
     const next: Pedido = {
       ...cur,
-      actualizado: Date.now(),
       mp: { ...(cur.mp ?? {}), payments, status: pago.status, statusDetail: pago.status_detail },
       historial: [...(cur.historial ?? []), { t: Date.now(), texto: `Mercado Pago: ${pago.status}` }],
-    } as Pedido & { actualizado: number }
-    if (pago.status === 'approved' && !cur.stockDescontado) {
-      next.estado = 'pagado'
+    }
+    if (otra.accion === 'revisar_monto') next.estado = 'pagado_revisar_monto'
+    else if (otra.accion === 'descontar') next.estado = 'pagado'
+    else if (otra.accion === 'cancelar') next.estado = 'cancelado'
+    else if (otra.accion === 'devolver') next.estado = 'reembolsado'
+    else if (otra.accion === 'pendiente') next.estado = 'pendiente_pago'
+    if (otra.accion === 'descontar') {
       next.stockDescontado = true
       next.stockClaimId = pid
-      descontar = true
-    } else if (pago.status === 'approved') {
-      next.estado = cur.estado === 'pendiente_pago' ? 'pagado' : cur.estado
-    } else if (pago.status === 'rejected' || pago.status === 'cancelled') {
-      next.estado = 'cancelado'
-    } else if (pago.status === 'refunded' || pago.status === 'charged_back') {
-      next.estado = 'reembolsado'
-    } else if (pago.status === 'pending' || pago.status === 'in_process' || pago.status === 'authorized') {
-      next.estado = 'pendiente_pago'
     }
     return next
   })
-  if (!tx.committed || !descontar) return
-  const pedido = tx.value
-  if (!pedido?.items) return
-  let revisar = false
-  for (const item of pedido.items) {
-    const ok = await dbTx<Producto>(`catalogo/${item.id}`, (p) => {
-      if (!p) return undefined
-      if (item.variante && p.variantes?.[item.variante]) {
-        if ((p.variantes[item.variante].stock || 0) < item.cantidad) return undefined
-        p.variantes[item.variante].stock -= item.cantidad
-        p.stock = Object.values(p.variantes).reduce((a, v) => a + (v.stock || 0), 0)
-        return p
+  if (!tx.committed || (accion !== 'descontar' && accion !== 'devolver')) return
+  const pedido = tx.value || actual
+  const items = pedido.items ?? []
+  if (accion === 'descontar') {
+    const hechos: Item[] = []
+    let revisar = false
+    for (const item of items) {
+      const ok = await moverStock(item, -item.cantidad)
+      if (!ok) {
+        revisar = true
+        break
       }
-      if ((p.stock || 0) < item.cantidad) return undefined
-      p.stock -= item.cantidad
-      return p
-    })
-    if (!ok.committed) revisar = true
+      hechos.push(item)
+    }
+    if (revisar) {
+      for (const item of hechos) await moverStock(item, item.cantidad)
+      const ahora = await dbGet<Pedido>(`pedidos/${pedidoId}`)
+      if (ahora) await dbSet(`pedidos/${pedidoId}`, { ...ahora, estado: 'pagado_revisar_stock', stockDescontado: false })
+    } else {
+      await sumarCliente(pedido, 1)
+    }
+    await avisar(pedido, 'pago-aprobado')
   }
-  if (revisar) {
-    const actual = await dbGet<Pedido>(`pedidos/${pedidoId}`)
-    if (actual) await dbSet(`pedidos/${pedidoId}`, { ...actual, estado: 'pagado_revisar_stock', actualizado: Date.now() })
+  if (accion === 'devolver' && pedido.stockDescontado && !pedido.stockDevuelto) {
+    for (const item of items) await moverStock(item, item.cantidad)
+    const ahora = await dbGet<Pedido>(`pedidos/${pedidoId}`)
+    if (ahora) await dbSet(`pedidos/${pedidoId}`, { ...ahora, stockDevuelto: true })
+    await sumarCliente(pedido, -1)
+    await avisar(pedido, 'reembolso')
   }
+}
+
+async function sumarCliente(pedido: Pedido, signo: number) {
   const email = (pedido.cliente?.email || '').toLowerCase()
-  if (email && pago.status === 'approved') {
-    const clave = email.replace(/\./g, ',')
-    await dbTx<{ email: string; nombre?: string; pedidos: number; total: number }>(`customers/${clave}`, (cur) => ({
-      email,
-      nombre: pedido.cliente?.nombre,
-      pedidos: (cur?.pedidos || 0) + 1,
-      total: (cur?.total || 0) + (pedido.total || 0),
-    }))
-  }
+  if (!email) return
+  const clave = createHash('sha256').update(email).digest('hex').slice(0, 32)
+  await dbTx<{ email: string; nombre?: string; pedidos: number; total: number }>(`customers/${clave}`, (cur) => ({
+    email,
+    nombre: pedido.cliente?.nombre,
+    pedidos: Math.max(0, (cur?.pedidos || 0) + signo),
+    total: (cur?.total || 0) + signo * (pedido.total || 0),
+  }))
   const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
   await dbTx<{ pedidos: number; ingresos: number }>(`metrics/dias/${dia}`, (cur) => ({
-    pedidos: (cur?.pedidos || 0) + 1,
-    ingresos: (cur?.ingresos || 0) + (revisar ? 0 : pedido.total || pago.transaction_amount || 0),
+    pedidos: Math.max(0, (cur?.pedidos || 0) + signo),
+    ingresos: (cur?.ingresos || 0) + signo * (pedido.total || 0),
   }))
+}
+
+async function avisar(pedido: Pedido, tipo: string) {
+  await enviarCorreo({
+    tipo,
+    para: pedido.cliente?.email,
+    asunto: `Pedido ${pedido.id}`,
+    texto: `Estado ${pedido.estado}`,
+  })
 }

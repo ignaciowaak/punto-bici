@@ -1,6 +1,9 @@
 /** Manifiesto de la firma x-signature de Mercado Pago. El HMAC vive en la función. */
-export function manifiestoFirma(dataId: string, requestId: string, ts: string): string {
-  return `id:${dataId};request-id:${requestId};ts:${ts};`
+export function manifiestoFirma(dataId: string, requestId: string | undefined, ts: string): string {
+  const id = /^[A-Za-z0-9]+$/.test(dataId) ? dataId.toLowerCase() : dataId
+  let texto = `id:${id};`
+  if (requestId) texto += `request-id:${requestId};`
+  return `${texto}ts:${ts};`
 }
 
 export function partesFirma(header: string): { ts?: string; v1?: string } {

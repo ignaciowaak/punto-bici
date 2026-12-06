@@ -6,15 +6,16 @@ import { recalcularRutas } from '../shared/arbol.ts'
 import { regenerarIndice } from '../shared/buscar.ts'
 import { urlEntrega } from '../shared/cloudinary.ts'
 import { slugify } from '../shared/formato.ts'
+import { nodo } from '../shared/raiz.ts'
 import type { Categoria, Config, Producto, Promo } from '../shared/tipos.ts'
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyA_USvfSXAqZf7hQhJCon0WulnrrINB7cI',
-  authDomain: 'the-pic-c437e.firebaseapp.com',
-  databaseURL: 'https://the-pic-c437e-default-rtdb.firebaseio.com',
-  projectId: 'the-pic-c437e',
-  messagingSenderId: '750954597180',
-  appId: '1:750954597180:web:d7b67c6b60f4d3bb17ec39',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
 const app = initializeApp(firebaseConfig)
@@ -23,14 +24,16 @@ const db = getDatabase(app)
 const root = document.getElementById('app')!
 
 let user: User | null = null
+let categoriaEnEdicion: string | null = null
+let promoEnEdicion: string | null = null
 
 onAuthStateChanged(auth, async (u) => {
   user = u
   if (!u) return pintarLogin()
-  const flag = await get(ref(db, `admins/${u.uid}`))
+  const flag = await get(ref(db, nodo(`admins/${u.uid}`)))
   if (flag.val() !== true) {
     await signOut(auth)
-    return pintarLogin('Esta cuenta no está autorizada. Pedile al dueño del proyecto que cargue admins/' + u.uid)
+    return pintarLogin('Esta cuenta no administra la tienda. El alta no se hace en este panel: admins/' + u.uid + ' tiene que valer true.')
   }
   pintar()
 })
@@ -64,24 +67,30 @@ function pintarLogin(error = '') {
   root.append(box)
 }
 
+function apiUrl(path: string) {
+  const base = String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '')
+  return `${base}${path}`
+}
+
 function campo(label: string, name: string, type = 'text', value = '') {
   return el('label', { class: 'campo' }, [el('span', {}, [label]), el('input', { name, type, value })])
 }
 
 async function leer() {
-  const [config, categorias, catalogo, promociones, banners, pedidos, turnos, avisos, arrepentimientos, visitas, dias, customers] = await Promise.all([
-    get(ref(db, 'config')),
-    get(ref(db, 'categorias')),
-    get(ref(db, 'catalogo')),
-    get(ref(db, 'promociones')),
-    get(ref(db, 'banners')),
-    get(ref(db, 'pedidos')),
-    get(ref(db, 'turnos')),
-    get(ref(db, 'avisos')),
-    get(ref(db, 'arrepentimientos')),
-    get(ref(db, 'metrics/visitas')),
-    get(ref(db, 'metrics/dias')),
-    get(ref(db, 'customers')),
+  const [config, categorias, catalogo, promociones, banners, pedidos, turnos, avisos, arrepentimientos, visitas, dias, customers, redirecciones] = await Promise.all([
+    get(ref(db, nodo('config'))),
+    get(ref(db, nodo('categorias'))),
+    get(ref(db, nodo('catalogo'))),
+    get(ref(db, nodo('promociones'))),
+    get(ref(db, nodo('banners'))),
+    get(ref(db, nodo('pedidos'))),
+    get(ref(db, nodo('turnos'))),
+    get(ref(db, nodo('avisos'))),
+    get(ref(db, nodo('arrepentimientos'))),
+    get(ref(db, nodo('metrics/visitas'))),
+    get(ref(db, nodo('metrics/dias'))),
+    get(ref(db, nodo('customers'))),
+    get(ref(db, nodo('redirecciones'))),
   ])
   return {
     config: (config.val() || {}) as Config,
@@ -96,6 +105,7 @@ async function leer() {
     visitas: (visitas.val() || {}) as Record<string, number>,
     dias: (dias.val() || {}) as Record<string, { pedidos?: number; ingresos?: number }>,
     customers: (customers.val() || {}) as Record<string, { email?: string }>,
+    redirecciones: (redirecciones.val() || {}) as Record<string, string>,
   }
 }
 
@@ -104,18 +114,17 @@ function layout(activo: string, contenido: Node) {
   const side = el('aside', { class: 'side' })
   side.append(el('strong', {}, ['Punto Bici']))
   const links: [string, string][] = [
-    ['/admin/', 'Inicio'],
-    ['/admin/pedidos', 'Pedidos'],
-    ['/admin/productos', 'Productos'],
-    ['/admin/categorias', 'Categorías'],
-    ['/admin/promociones', 'Promociones'],
-    ['/admin/banners', 'Publicidad'],
-    ['/admin/contenido', 'Contenido'],
-    ['/admin/turnos', 'Turnos'],
+    ['/', 'Inicio'],
+    ['/pedidos', 'Pedidos'],
+    ['/productos', 'Productos'],
+    ['/categorias', 'Categorías'],
+    ['/promociones', 'Promociones'],
+    ['/banners', 'Publicidad'],
+    ['/contenido', 'Contenido'],
+    ['/turnos', 'Turnos'],
   ]
   for (const [href, texto] of links) {
-    const hrefNorm = href.replace(/\/$/, '') || '/admin'
-    const a = el('a', { href, class: activo === hrefNorm || (hrefNorm !== '/admin' && activo.startsWith(hrefNorm)) ? 'activo' : '' }, [texto])
+    const a = el('a', { href, class: activo === href || (href !== '/' && activo.startsWith(href)) ? 'activo' : '' }, [texto])
     a.addEventListener('click', (ev) => {
       ev.preventDefault()
       history.pushState({}, '', href)
@@ -135,19 +144,19 @@ function rutaAdmin() {
   let path = location.pathname
   if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length)
   if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
-  return path || '/admin'
+  return path || '/'
 }
 
 async function pintar() {
   const path = rutaAdmin()
   const data = await leer()
-  if (path.startsWith('/admin/productos')) return layout(path, await vistaProductos(data))
-  if (path.startsWith('/admin/categorias')) return layout(path, vistaCategorias(data))
-  if (path.startsWith('/admin/promociones')) return layout(path, vistaPromos(data))
-  if (path.startsWith('/admin/banners')) return layout(path, vistaBanners(data))
-  if (path.startsWith('/admin/contenido')) return layout(path, vistaContenido(data))
-  if (path.startsWith('/admin/pedidos')) return layout(path, vistaPedidos(data))
-  if (path.startsWith('/admin/turnos')) return layout(path, vistaTurnos(data))
+  if (path.startsWith('/productos')) return layout(path, await vistaProductos(data))
+  if (path.startsWith('/categorias')) return layout(path, vistaCategorias(data))
+  if (path.startsWith('/promociones')) return layout(path, vistaPromos(data))
+  if (path.startsWith('/banners')) return layout(path, vistaBanners(data))
+  if (path.startsWith('/contenido')) return layout(path, vistaContenido(data))
+  if (path.startsWith('/pedidos')) return layout(path, vistaPedidos(data))
+  if (path.startsWith('/turnos')) return layout(path, vistaTurnos(data))
   layout(path, vistaInicio(data))
 }
 
@@ -161,6 +170,7 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
   const ingresos = pagados.reduce((a, p) => a + (p.total || 0), 0)
   const clientes = new Set(pagados.map((p) => p.cliente?.email).filter(Boolean))
   box.append(el('h1', {}, ['Hoy']))
+  box.append(tarjetaMercadoPago())
   const grid = el('div', { class: 'grid' })
   for (const [n, lab] of [
     [String(visitas), 'Visitas'],
@@ -205,15 +215,95 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
   return box
 }
 
+function tarjetaMercadoPago() {
+  const card = el('div', { class: 'card' })
+  card.append(el('h2', {}, ['Mercado Pago']))
+  const q = new URLSearchParams(location.search)
+  if (q.get('mp') === 'conectado') card.append(el('p', {}, ['La cuenta quedó conectada.']))
+  if (q.get('mp') === 'error') card.append(el('p', { class: 'aviso' }, ['No se pudo conectar. Probá de nuevo desde este panel.']))
+  const estado = el('p', {}, ['Consultando la conexión…'])
+  card.append(estado)
+  const fila = el('div', { class: 'fila' })
+  const conectar = el('button', { class: 'btn', type: 'button' }, ['Conectar Mercado Pago'])
+  const reconectar = el('button', { class: 'btn', type: 'button' }, ['Reconectar'])
+  const desconectar = el('button', { class: 'btn sec', type: 'button' }, ['Desconectar'])
+  fila.append(conectar, reconectar, desconectar)
+  card.append(fila)
+  const aviso = el('p')
+  card.append(aviso)
+  conectar.hidden = true
+  reconectar.hidden = true
+  desconectar.hidden = true
+  const pintarEstado = (data: { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number; alerta?: string }) => {
+    aviso.textContent = data.alerta || ''
+    if (data.reconectar) {
+      estado.textContent = 'Hay que volver a autorizar la cuenta.'
+      conectar.hidden = true
+      desconectar.hidden = true
+      reconectar.hidden = false
+      return
+    }
+    if (!data.conectado) {
+      estado.textContent = 'No conectado. El cobro usa la cuenta que autorices acá.'
+      conectar.hidden = false
+      reconectar.hidden = true
+      desconectar.hidden = true
+      return
+    }
+    const cuando = data.vence ? new Date(data.vence).toLocaleDateString('es-AR') : ''
+    const cuenta = [data.nickname, data.email].filter(Boolean).join(' · ')
+    estado.textContent = `Conectado${data.userId ? ` · cuenta ${data.userId}` : ''}${cuenta ? ` · ${cuenta}` : ''}${cuando ? ` · vence ${cuando}` : ''}`
+    conectar.hidden = true
+    reconectar.hidden = true
+    desconectar.hidden = false
+  }
+  const cargar = async () => {
+    const token = await user?.getIdToken()
+    const res = await fetch(apiUrl('/api/mp-conexion'), { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) {
+      estado.textContent = 'No pudimos leer el estado de Mercado Pago.'
+      conectar.hidden = false
+      return
+    }
+    pintarEstado((await res.json()) as { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number })
+  }
+  const irAMercadoPago = async (boton: HTMLButtonElement) => {
+    boton.disabled = true
+    const token = await user?.getIdToken()
+    const res = await fetch(apiUrl('/api/mp-oauth-start'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+    const data = (await res.json().catch(() => ({}))) as { url?: string }
+    if (!res.ok || !data.url) {
+      estado.textContent = 'No se pudo iniciar la conexión.'
+      boton.disabled = false
+      return
+    }
+    location.href = data.url
+  }
+  conectar.addEventListener('click', () => void irAMercadoPago(conectar))
+  reconectar.addEventListener('click', () => void irAMercadoPago(reconectar))
+  desconectar.addEventListener('click', async () => {
+    if (!confirm('Si desconectás, la tienda no va a poder cobrar hasta que vuelvas a conectar.')) return
+    const token = await user?.getIdToken()
+    const res = await fetch(apiUrl('/api/mp-desconectar'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) {
+      estado.textContent = 'No se pudo desconectar.'
+      return
+    }
+    await cargar()
+  })
+  void cargar()
+  return card
+}
+
 async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
-  const id = rutaAdmin().split('/')[3]
+  const id = rutaAdmin().split('/')[2]
   if (id) return editorProducto(data, id === 'nuevo' ? null : id)
   const box = el('div')
   box.append(el('h1', {}, ['Productos']))
-  const nuevo = el('a', { class: 'btn', href: '/admin/productos/nuevo' }, ['Nuevo'])
+  const nuevo = el('a', { class: 'btn', href: '/productos/nuevo' }, ['Nuevo'])
   nuevo.addEventListener('click', (ev) => {
     ev.preventDefault()
-    history.pushState({}, '', '/admin/productos/nuevo')
+    history.pushState({}, '', '/productos/nuevo')
     pintar()
   })
   box.append(nuevo)
@@ -226,20 +316,20 @@ async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
     const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar'])
     guardar.addEventListener('click', async () => {
       const antes = { precio: p.precio, stock: p.stock }
-      await update(ref(db, `catalogo/${p.id}`), { precio: Number(precio.value), stock: Number(stock.value) })
+      await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: Number(precio.value), stock: Number(stock.value) })
       await publicarIndice()
       const des = el('button', { class: 'btn sec', type: 'button' }, ['Deshacer'])
       des.addEventListener('click', async () => {
-        await update(ref(db, `catalogo/${p.id}`), antes)
+        await update(ref(db, nodo(`catalogo/${p.id}`)), antes)
         await publicarIndice()
         pintar()
       })
       tr.append(el('td', {}, [des]))
     })
-    const ed = el('a', { href: `/admin/productos/${p.id}` }, [p.nombre])
+    const ed = el('a', { href: `/productos/${p.id}` }, [p.nombre])
     ed.addEventListener('click', (ev) => {
       ev.preventDefault()
-      history.pushState({}, '', `/admin/productos/${p.id}`)
+      history.pushState({}, '', `/productos/${p.id}`)
       pintar()
     })
     tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stock]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
@@ -287,7 +377,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
     if (!fotosActuales.length) listaFotos.append(el('p', {}, ['Sin foto. En la tienda se ve «Foto próximamente».']))
     fotosActuales.forEach((foto, index) => {
       const fila = el('div', { class: 'fila' })
-      const src = urlEntrega({ url: foto.url, publicId: foto.publicId, cloud: data.config.cloudinary?.cloudName, ancho: 160 })
+      const src = urlEntrega({ url: foto.url, publicId: foto.publicId, cloud: data.config.cloudinary?.cloudName, tamano: 'mini' })
       if (src) fila.append(el('img', { src, alt: foto.alt || p?.nombre || '', width: '72', height: '72' }))
       const alt = el('input', { value: foto.alt || '', 'aria-label': 'Texto alternativo' }) as HTMLInputElement
       alt.addEventListener('change', () => {
@@ -302,7 +392,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
           const anterior = foto.publicId
           fotosActuales[index] = { publicId: subida.publicId, url: subida.url, alt: alt.value || p?.nombre || '', orden: index }
           if (anterior && anterior !== subida.publicId) await borrarCloudinary(anterior)
-          if (p) await set(ref(db, `catalogo/${p.id}/fotos`), fotosActuales)
+          if (p) await set(ref(db, nodo(`catalogo/${p.id}/fotos`)), fotosActuales)
           pintarFotos()
         } catch (err) {
           estado.textContent = err instanceof Error ? err.message : 'No se pudo reemplazar la foto.'
@@ -313,7 +403,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
         try {
           if (foto.publicId) await borrarCloudinary(foto.publicId)
           fotosActuales.splice(index, 1)
-          if (p) await set(ref(db, `catalogo/${p.id}/fotos`), fotosActuales)
+          if (p) await set(ref(db, nodo(`catalogo/${p.id}/fotos`)), fotosActuales)
           pintarFotos()
         } catch (err) {
           estado.textContent = err instanceof Error ? err.message : 'No se pudo borrar la foto.'
@@ -349,7 +439,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
       try {
         const subida = await subirCloudinary(file.files[0])
         fotos.push({ publicId: subida.publicId, url: subida.url, alt: nombre, orden: fotos.length })
-        if (subida.cloudName) await update(ref(db, 'config/cloudinary'), { cloudName: subida.cloudName })
+        if (subida.cloudName) await update(ref(db, nodo('config/cloudinary')), { cloudName: subida.cloudName })
       } catch (err) {
         estado.textContent = err instanceof Error ? err.message : 'No se pudo subir la foto.'
         return
@@ -372,9 +462,9 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
       fotos,
       actualizado: Date.now(),
     }
-    await set(ref(db, `catalogo/${nuevoId}`), producto)
+    await set(ref(db, nodo(`catalogo/${nuevoId}`)), producto)
     await publicarIndice()
-    history.pushState({}, '', '/admin/productos')
+    history.pushState({}, '', '/productos')
     pintar()
   })
   return box
@@ -382,7 +472,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
 
 async function subirCloudinary(file: File, publicId?: string): Promise<{ publicId: string; url: string; cloudName: string }> {
   const token = await user?.getIdToken()
-  const firma = await fetch('/api/cloudinary-sign', {
+  const firma = await fetch(apiUrl('/api/cloudinary-sign'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(publicId ? { publicId } : {}),
@@ -409,7 +499,7 @@ async function subirCloudinary(file: File, publicId?: string): Promise<{ publicI
 
 async function borrarCloudinary(publicId: string) {
   const token = await user?.getIdToken()
-  const res = await fetch('/api/cloudinary-borrar', {
+  const res = await fetch(apiUrl('/api/cloudinary-borrar'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ publicId }),
@@ -447,8 +537,33 @@ async function publicarIndice() {
     return { ...p, catPath }
   })
   const indice = regenerarIndice(productos, cats, data.config.sinonimos, Object.values(data.promociones))
-  await set(ref(db, 'indiceBusqueda'), indice)
-  await update(ref(db, 'config'), { version: Date.now() })
+  await set(ref(db, nodo('indiceBusqueda')), indice)
+  await update(ref(db, nodo('config')), { version: Date.now() })
+}
+
+function idsBajo(cats: Record<string, Categoria>, id: string): Set<string> {
+  const ids = new Set<string>([id])
+  let sumo = true
+  while (sumo) {
+    sumo = false
+    for (const c of Object.values(cats)) {
+      if (c.parentId && ids.has(c.parentId) && !ids.has(c.id)) {
+        ids.add(c.id)
+        sumo = true
+      }
+    }
+  }
+  return ids
+}
+
+function nivelesExtra(cats: Record<string, Categoria>, id: string): number {
+  let max = 0
+  const bajar = (pid: string, n: number) => {
+    if (n > max) max = n
+    for (const c of Object.values(cats)) if (c.parentId === pid && !c.archivado) bajar(c.id, n + 1)
+  }
+  bajar(id, 0)
+  return max
 }
 
 function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
@@ -470,10 +585,35 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
       subir.addEventListener('click', () => moverOrden(data, c, -1))
       const bajar = el('button', { class: 'btn sec', type: 'button' }, ['Bajar'])
       bajar.addEventListener('click', () => moverOrden(data, c, 1))
+      const editar = el('button', { class: 'btn sec', type: 'button' }, ['Editar'])
+      editar.addEventListener('click', () => {
+        categoriaEnEdicion = c.id
+        pintar()
+      })
       const ocultar = el('button', { class: 'btn sec', type: 'button' }, [c.visible === false ? 'Mostrar' : 'Ocultar'])
       ocultar.addEventListener('click', async () => {
-        await update(ref(db, `categorias/${c.id}`), { visible: c.visible === false })
-        pintar()
+        if (c.visible === false) {
+          await update(ref(db, nodo(`categorias/${c.id}`)), { visible: true, ocultarProductos: false })
+          await publicarIndice()
+          pintar()
+          return
+        }
+        const dlg = el('div', { class: 'card' })
+        dlg.append(el('p', {}, [`Ocultar «${c.nombre}».`]))
+        const solo = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar la categoría'])
+        const ambos = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar también los productos'])
+        solo.addEventListener('click', async () => {
+          await update(ref(db, nodo(`categorias/${c.id}`)), { visible: false, ocultarProductos: false })
+          await publicarIndice()
+          pintar()
+        })
+        ambos.addEventListener('click', async () => {
+          await update(ref(db, nodo(`categorias/${c.id}`)), { visible: false, ocultarProductos: true })
+          await publicarIndice()
+          pintar()
+        })
+        dlg.append(solo, ambos)
+        fila.append(dlg)
       })
       const archivar = el('button', { class: 'btn sec', type: 'button' }, ['Archivar'])
       archivar.addEventListener('click', async () => {
@@ -482,63 +622,89 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
           alert(`Esta categoría tiene ${productos} productos y ${hijosN} subcategorías. Movelos antes de archivar.`)
           return
         }
-        await update(ref(db, `categorias/${c.id}`), { archivado: true, visible: false })
+        await update(ref(db, nodo(`categorias/${c.id}`)), { archivado: true, visible: false })
         await publicarIndice()
         pintar()
       })
-      fila.append(subir, bajar, ocultar, archivar)
+      fila.append(subir, bajar, editar, ocultar, archivar)
       lista.append(fila)
       if (nivel < 2) dibujar(c.id, nivel + 1)
     }
   }
   dibujar(null, 0)
   box.append(lista)
+  const editando = categoriaEnEdicion ? data.categorias[categoriaEnEdicion] : null
   const form = el('form', { class: 'card' })
-  form.append(el('h2', {}, ['Nueva o renombrar']))
-  form.append(campo('Nombre', 'nombre'))
-  form.append(campo('Slug (vacío = desde el nombre)', 'slug'))
+  form.append(el('h2', {}, [editando ? `Editar ${editando.nombre}` : 'Nueva categoría']))
+  form.append(campo('Nombre', 'nombre', 'text', editando?.nombre || ''))
+  form.append(campo('Slug (vacío = desde el nombre)', 'slug', 'text', editando?.slug || ''))
   const padre = el('select', { name: 'parentId' })
-  padre.append(el('option', { value: '' }, ['Nivel superior']))
-  for (const c of Object.values(data.categorias).filter((c) => !c.archivado && c.tipo !== 'enlace' && c.profundidad < 3)) {
-    padre.append(el('option', { value: c.id }, [c.ruta]))
+  const optRaiz = el('option', { value: '' }, ['Nivel superior'])
+  if (!editando?.parentId) optRaiz.setAttribute('selected', '')
+  padre.append(optRaiz)
+  const extra = editando ? nivelesExtra(data.categorias, editando.id) : 0
+  const prohibidos = editando ? idsBajo(data.categorias, editando.id) : new Set<string>()
+  for (const c of Object.values(data.categorias).filter((c) => !c.archivado && c.tipo !== 'enlace')) {
+    if (prohibidos.has(c.id)) continue
+    if (c.profundidad + 1 + extra > 3) continue
+    const o = el('option', { value: c.id }, [c.ruta])
+    if (editando?.parentId === c.id) o.setAttribute('selected', '')
+    padre.append(o)
   }
   form.append(el('label', { class: 'campo' }, [el('span', {}, ['Padre']), padre]))
-  form.append(campo('Ícono (nombre Lucide)', 'icono', 'text', 'bike'))
-  form.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar categoría']))
+  form.append(campo('Ícono (nombre Lucide)', 'icono', 'text', editando?.icono || 'bike'))
+  form.append(el('button', { class: 'btn', type: 'submit' }, [editando ? 'Guardar cambios' : 'Guardar categoría']))
+  if (editando) {
+    const cancelar = el('button', { class: 'btn sec', type: 'button' }, ['Cancelar'])
+    cancelar.addEventListener('click', () => {
+      categoriaEnEdicion = null
+      pintar()
+    })
+    form.append(cancelar)
+  }
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
     const nombre = String(fd.get('nombre') || '').trim()
+    if (nombre.length < 2) return
     const parentId = String(fd.get('parentId') || '') || null
     const parent = parentId ? data.categorias[parentId] : null
-    if (parent && parent.profundidad >= 3) {
+    const profundidad = parent ? parent.profundidad + 1 : 1
+    if (profundidad + extra > 3) {
       alert('El menú admite hasta 3 niveles. Para afinar (talle, rodado), usá un filtro.')
       return
     }
     const slug = slugify(String(fd.get('slug') || nombre))
-    if (!slug || Object.values(data.categorias).some((c) => c.slug === slug)) {
+    const id = editando?.id || slug
+    if (!slug || Object.values(data.categorias).some((c) => c.slug === slug && c.id !== id)) {
       alert('El slug tiene que ser único.')
       return
     }
-    const id = slug
-    const profundidad = parent ? parent.profundidad + 1 : 1
     const cat: Categoria = {
+      ...(editando ?? {}),
       id,
       nombre,
-      nombreCorto: nombre,
+      nombreCorto: editando?.nombreCorto && editando.nombreCorto !== editando.nombre ? editando.nombreCorto : nombre,
       slug,
       parentId,
       ruta: parent ? `${parent.ruta}/${slug}` : slug,
-      orden: 99,
-      visible: true,
+      orden: editando?.orden ?? 99,
+      visible: editando?.visible !== false,
       tipo: 'arbol',
       icono: String(fd.get('icono') || ''),
-      filtros: [],
+      filtros: editando?.filtros ?? [],
       profundidad,
       archivado: false,
     }
     const todas = recalcularRutas({ ...data.categorias, [id]: cat })
-    await set(ref(db, 'categorias'), todas)
+    const redirs = { ...data.redirecciones }
+    for (const vieja of Object.values(data.categorias)) {
+      const nueva = todas[vieja.id]
+      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) redirs[vieja.ruta] = `/categoria/${nueva.ruta}`
+    }
+    await set(ref(db, nodo('categorias')), todas)
+    await set(ref(db, nodo('redirecciones')), redirs)
+    categoriaEnEdicion = null
     await publicarIndice()
     pintar()
   })
@@ -555,7 +721,8 @@ async function moverOrden(data: Awaited<ReturnType<typeof leer>>, c: Categoria, 
   if (j < 0 || j >= hermanos.length) return
   const a = hermanos[i]
   const b = hermanos[j]
-  await update(ref(db), { [`categorias/${a.id}/orden`]: b.orden, [`categorias/${b.id}/orden`]: a.orden })
+  await update(ref(db, nodo(`categorias/${a.id}`)), { orden: b.orden })
+  await update(ref(db, nodo(`categorias/${b.id}`)), { orden: a.orden })
   pintar()
 }
 
@@ -564,25 +731,68 @@ function vistaPromos(data: Awaited<ReturnType<typeof leer>>) {
   box.append(el('h1', {}, ['Promociones']))
   box.append(el('p', {}, ['Si dos promociones aplican al mismo producto, en la tienda queda la que deja el precio más bajo. No se acumulan.']))
   const table = el('table')
-  for (const p of Object.values(data.promociones)) {
-    table.append(el('tr', {}, [el('td', {}, [p.nombre]), el('td', {}, [p.tipo]), el('td', {}, [String(p.valor)]), el('td', {}, [p.activa ? 'Activa' : 'Inactiva'])]))
+  for (const p of Object.values(data.promociones).filter((p) => !p.archivada)) {
+    const tr = el('tr')
+    const editar = el('button', { class: 'btn sec', type: 'button' }, ['Editar'])
+    editar.addEventListener('click', () => {
+      promoEnEdicion = p.id
+      pintar()
+    })
+    const pausa = el('button', { class: 'btn sec', type: 'button' }, [p.activa ? 'Desactivar' : 'Activar'])
+    pausa.addEventListener('click', async () => {
+      await update(ref(db, nodo(`promociones/${p.id}`)), { activa: !p.activa, actualizado: Date.now() })
+      await publicarIndice()
+      pintar()
+    })
+    const archivar = el('button', { class: 'btn sec', type: 'button' }, ['Archivar'])
+    archivar.addEventListener('click', async () => {
+      await update(ref(db, nodo(`promociones/${p.id}`)), { archivada: true, activa: false, actualizado: Date.now() })
+      if (promoEnEdicion === p.id) promoEnEdicion = null
+      await publicarIndice()
+      pintar()
+    })
+    tr.append(el('td', {}, [p.nombre]), el('td', {}, [p.tipo]), el('td', {}, [String(p.valor)]), el('td', {}, [p.activa ? 'Activa' : 'Inactiva']), el('td', {}, [editar, pausa, archivar]))
+    table.append(tr)
   }
   box.append(table)
+  const edit = promoEnEdicion ? data.promociones[promoEnEdicion] : null
   const form = el('form', { class: 'card' })
-  form.append(campo('Nombre interno', 'nombre'))
-  form.append(campo('Nombre visible', 'nombreVisible'))
+  form.append(el('h2', {}, [edit ? `Editar ${edit.nombre}` : 'Nueva promoción']))
+  form.append(campo('Nombre interno', 'nombre', 'text', edit?.nombre || ''))
+  form.append(campo('Nombre visible', 'nombreVisible', 'text', edit?.nombreVisible || ''))
   const tipo = el('select', { name: 'tipo' })
-  tipo.append(el('option', { value: 'porcentaje' }, ['Porcentaje']), el('option', { value: 'precio_fijo' }, ['Precio fijo']), el('option', { value: 'combo' }, ['Combo']))
+  for (const [val, lab] of [['porcentaje', 'Porcentaje'], ['precio_fijo', 'Precio fijo'], ['combo', 'Combo']] as const) {
+    const o = el('option', { value: val }, [lab])
+    if ((edit?.tipo || 'porcentaje') === val) o.setAttribute('selected', '')
+    tipo.append(o)
+  }
   form.append(el('label', { class: 'campo' }, [el('span', {}, ['Tipo']), tipo]))
-  form.append(campo('Valor (porcentaje o precio)', 'valor', 'number', '10'))
-  form.append(campo('Hasta (AAAA-MM-DD, vacío = sin fin)', 'hasta'))
-  form.append(campo('IDs de productos, separados por coma', 'productos'))
-  form.append(campo('IDs de categorías (incluye la rama)', 'categorias'))
-  form.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar promoción']))
+  form.append(campo('Valor (porcentaje o precio)', 'valor', 'number', edit ? String(edit.valor) : '10'))
+  const hastaValor = edit?.hasta ? new Date(edit.hasta).toISOString().slice(0, 10) : ''
+  form.append(campo('Hasta (AAAA-MM-DD, vacío = sin fin)', 'hasta', 'text', hastaValor))
+  const cats = el('fieldset', { class: 'card' })
+  cats.append(el('legend', {}, ['Categorías']))
+  for (const c of Object.values(data.categorias).filter((c) => !c.archivado && c.tipo !== 'enlace')) {
+    const input = el('input', { type: 'checkbox', name: 'categorias', value: c.id }) as HTMLInputElement
+    input.checked = Boolean(edit?.alcance.categorias?.includes(c.id))
+    cats.append(el('label', {}, [input, ` ${c.nombre}`]))
+  }
+  const prods = el('fieldset', { class: 'card' })
+  prods.append(el('legend', {}, ['Productos']))
+  for (const p of Object.values(data.catalogo)) {
+    const input = el('input', { type: 'checkbox', name: 'productos', value: p.id }) as HTMLInputElement
+    input.checked = Boolean(edit?.alcance.productos?.includes(p.id))
+    prods.append(el('label', {}, [input, ` ${p.nombre}`]))
+  }
+  form.append(cats, prods)
+  const activa = el('input', { type: 'checkbox', name: 'activa' }) as HTMLInputElement
+  activa.checked = edit ? edit.activa : true
+  form.append(el('label', {}, [activa, ' Activa']))
+  form.append(el('button', { class: 'btn', type: 'submit' }, [edit ? 'Guardar cambios' : 'Guardar promoción']))
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
-    const id = 'promo' + Date.now().toString().slice(-6)
+    const id = edit?.id || 'promo' + Date.now().toString().slice(-6)
     const hasta = String(fd.get('hasta') || '')
     const promo: Promo = {
       id,
@@ -590,18 +800,19 @@ function vistaPromos(data: Awaited<ReturnType<typeof leer>>) {
       nombreVisible: String(fd.get('nombreVisible') || ''),
       tipo: String(fd.get('tipo')) as Promo['tipo'],
       valor: Number(fd.get('valor') || 0),
-      desde: null,
+      desde: edit?.desde ?? null,
       hasta: hasta ? Date.parse(hasta + 'T23:59:00-03:00') : null,
       alcance: {
-        productos: String(fd.get('productos') || '').split(',').map((s) => s.trim()).filter(Boolean),
-        categorias: String(fd.get('categorias') || '').split(',').map((s) => s.trim()).filter(Boolean),
+        productos: fd.getAll('productos').map(String),
+        categorias: fd.getAll('categorias').map(String),
       },
-      activa: true,
-      prioridad: 1,
+      activa: activa.checked,
+      prioridad: edit?.prioridad ?? 1,
       archivada: false,
       actualizado: Date.now(),
     }
-    await set(ref(db, `promociones/${id}`), promo)
+    await set(ref(db, nodo(`promociones/${id}`)), promo)
+    promoEnEdicion = null
     await publicarIndice()
     pintar()
   })
@@ -626,7 +837,7 @@ function vistaBanners(data: Awaited<ReturnType<typeof leer>>) {
     ev.preventDefault()
     const fd = new FormData(form)
     const id = 'b' + Date.now().toString().slice(-6)
-    await set(ref(db, `banners/${id}`), {
+    await set(ref(db, nodo(`banners/${id}`)), {
       id,
       titulo: String(fd.get('titulo') || ''),
       texto: String(fd.get('texto') || ''),
@@ -668,11 +879,20 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.append(campo('Texto', 'aviso', 'text', data.config.aviso?.texto || ''))
   form.append(el('h2', {}, ['Nota de envío']))
   form.append(campo('Nota', 'notaEnvio', 'text', data.config.envio?.nota || ''))
+  form.append(el('h2', {}, ['Cuotas en la ficha']))
+  form.append(el('p', {}, ['Si lo activás, el producto dice «Hasta N cuotas…» con Mercado Pago. No se calcula el monto de cada cuota. El pago sigue siendo online.']))
+  const cuotasOn = el('input', { type: 'checkbox', name: 'cuotasActivo' }) as HTMLInputElement
+  cuotasOn.checked = Boolean(data.config.pagos?.cuotas?.activo)
+  form.append(el('label', { class: 'campo' }, [cuotasOn, ' Mostrar la línea de cuotas']))
+  form.append(campo('Cantidad de cuotas', 'cuotasCantidad', 'number', data.config.pagos?.cuotas?.cantidad ? String(data.config.pagos?.cuotas?.cantidad) : ''))
+  const sinInteres = el('input', { type: 'checkbox', name: 'cuotasSin' }) as HTMLInputElement
+  sinInteres.checked = Boolean(data.config.pagos?.cuotas?.sinInteres)
+  form.append(el('label', { class: 'campo' }, [sinInteres, ' Sin interés']))
   form.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar contenido']))
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
-    await update(ref(db, 'config'), {
+    await update(ref(db, nodo('config')), {
       version: Date.now(),
       negocio: {
         ...n,
@@ -692,6 +912,13 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
       },
       aviso: { activo: true, texto: String(fd.get('aviso')) },
       envio: { ...data.config.envio, nota: String(fd.get('notaEnvio')) },
+      pagos: {
+        cuotas: {
+          activo: fd.get('cuotasActivo') === 'on' && Number(fd.get('cuotasCantidad')) >= 1,
+          cantidad: Number(fd.get('cuotasCantidad')) >= 1 ? Math.min(24, Math.round(Number(fd.get('cuotasCantidad')))) : null,
+          sinInteres: fd.get('cuotasSin') === 'on',
+        },
+      },
     })
     pintar()
   })
@@ -704,8 +931,16 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   textos.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar textos']))
   textos.addEventListener('submit', async (ev) => {
     ev.preventDefault()
-    const parsed = JSON.parse(area.value) as Record<string, string>
-    await update(ref(db, 'config'), { textos: parsed, version: Date.now() })
+    let parsed: Record<string, string>
+    try {
+      const valor = JSON.parse(area.value) as unknown
+      if (!valor || typeof valor !== 'object' || Array.isArray(valor)) throw new Error('forma')
+      parsed = valor as Record<string, string>
+    } catch {
+      textos.append(el('p', { class: 'alerta' }, ['Esos textos no se pudieron leer. Revisá que sea un objeto JSON.']))
+      return
+    }
+    await update(ref(db, nodo('config')), { textos: parsed, version: Date.now() })
     pintar()
   })
   box.append(textos)
@@ -727,7 +962,7 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
       const b = el('button', { class: 'btn sec', type: 'button' }, [est])
       b.addEventListener('click', async () => {
         const token = await user?.getIdToken()
-        await fetch('/api/admin-accion', {
+        await fetch(apiUrl('/api/admin-accion'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ accion: 'pedido', id: p.id, estado: est }),

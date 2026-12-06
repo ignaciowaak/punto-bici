@@ -1,95 +1,69 @@
 import admin from 'firebase-admin'
+import { nodo } from '../../../shared/raiz.ts'
 
-const DBURL = process.env.FIREBASE_DATABASE_URL || 'https://the-pic-c437e-default-rtdb.firebaseio.com'
+function databaseURL(): string {
+  const url = process.env.FIREBASE_DATABASE_URL
+  if (!url) throw new Error('Falta FIREBASE_DATABASE_URL')
+  return url.replace(/\/$/, '')
+}
 
 function appAdmin() {
   if (admin.apps.length) return admin.app()
   const key = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n')
-  if (!process.env.FIREBASE_CLIENT_EMAIL || !key) return null
+  const email = process.env.FIREBASE_CLIENT_EMAIL
+  const projectId = process.env.FIREBASE_PROJECT_ID
+  if (!email || !key || !projectId) return null
   return admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID || 'the-pic-c437e',
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: key,
-    }),
-    databaseURL: DBURL,
+    credential: admin.credential.cert({ projectId, clientEmail: email, privateKey: key }),
+    databaseURL: databaseURL(),
   })
 }
 
-export function tieneAdmin() {
-  return Boolean(appAdmin())
+function ruta(path: string) {
+  return nodo(path)
 }
 
 export async function dbGet<T = unknown>(path: string): Promise<T | null> {
   const app = appAdmin()
-  if (app) {
-    const snap = await app.database().ref(path).get()
-    return (snap.val() as T) ?? null
-  }
-  const res = await fetch(`${DBURL}/${path}.json`)
-  if (!res.ok) throw new Error('lectura')
-  return (await res.json()) as T | null
+  if (!app) throw new Error('sin-credenciales')
+  const snap = await app.database().ref(ruta(path)).get()
+  return (snap.val() as T) ?? null
 }
 
 export async function dbSet(path: string, value: unknown) {
   const app = appAdmin()
-  if (app) {
-    await app.database().ref(path).set(value)
-    return
-  }
-  if (process.env.PB_ALLOW_OPEN_DB !== '1') throw new Error('sin-credenciales')
-  const res = await fetch(`${DBURL}/${path}.json`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(value),
-  })
-  if (!res.ok) throw new Error('escritura')
+  if (!app) throw new Error('sin-credenciales')
+  await app.database().ref(ruta(path)).set(value)
 }
 
+/**
+ * Lee el nodo antes de transaccionar. La primera pasada de RTDB puede ver null
+ * aunque el dato exista; en ese caso se usa el valor ya leído en vez de abortar.
+ */
 export async function dbTx<T>(path: string, fn: (cur: T | null) => T | undefined): Promise<{ committed: boolean; value: T | null }> {
   const app = appAdmin()
-  if (app) {
-    const result = await app.database().ref(path).transaction((cur: T | null) => {
-      const next = fn(cur ?? null)
-      return next as T
-    })
-    return { committed: result.committed, value: result.snapshot.val() as T | null }
-  }
-  if (process.env.PB_ALLOW_OPEN_DB !== '1') throw new Error('sin-credenciales')
-  const url = `${DBURL}/${path}.json`
-  for (let i = 0; i < 5; i++) {
-    const res = await fetch(url, { headers: { 'X-Firebase-ETag': 'true' } })
-    const etag = res.headers.get('etag') || ''
-    const cur = (await res.json()) as T | null
-    const next = fn(cur)
-    if (next === undefined) return { committed: false, value: cur }
-    const put = await fetch(url, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'if-match': etag },
-      body: JSON.stringify(next),
-    })
-    if (put.status === 412) continue
-    if (!put.ok) throw new Error('tx')
-    return { committed: true, value: next }
-  }
-  throw new Error('tx')
+  if (!app) throw new Error('sin-credenciales')
+  const ref = app.database().ref(ruta(path))
+  const previo = (await ref.get()).val() as T | null
+  let usoPrevio = false
+  const result = await ref.transaction((cur: T | null) => {
+    const base = cur == null && previo != null && !usoPrevio ? ((usoPrevio = true), previo) : cur
+    const next = fn(base ?? null)
+    if (next === undefined) return undefined
+    return next
+  })
+  return { committed: result.committed, value: (result.snapshot.val() as T | null) ?? null }
 }
-
-const API = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyA_USvfSXAqZf7hQhJCon0WulnrrINB7cI'
 
 export async function uidSiAdmin(authorization?: string): Promise<string | null> {
   const token = authorization?.replace(/^Bearer\s+/i, '')
-  if (!token) return null
-  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${API}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken: token }),
-  })
-  if (!res.ok) return null
-  const data = (await res.json()) as { users?: { localId?: string }[] }
-  const uid = data.users?.[0]?.localId
-  if (!uid) return null
-  const flag = await fetch(`${DBURL}/admins/${uid}.json?auth=${encodeURIComponent(token)}`)
-  if (!flag.ok) return null
-  return (await flag.json()) === true ? uid : null
+  const app = appAdmin()
+  if (!token || !app) return null
+  try {
+    const decodificado = await app.auth().verifyIdToken(token)
+    const flag = await app.database().ref(ruta(`admins/${decodificado.uid}`)).get()
+    return flag.val() === true ? decodificado.uid : null
+  } catch {
+    return null
+  }
 }

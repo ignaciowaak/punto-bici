@@ -7,19 +7,21 @@ import { esUrlCloudinary, planificarMigracion, reescribirEntrega, tieneFotoCloud
 describe('entrega Cloudinary', () => {
   it('inserta f_auto, q_auto y un ancho con tope', () => {
     const url = 'https://res.cloudinary.com/demo/image/upload/v7/punto-bici/productos/pb00001.webp'
-    const out = reescribirEntrega(url, 4000)
-    assert.equal(out, 'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,c_limit,w_1600/v7/punto-bici/productos/pb00001.webp')
+    assert.equal(reescribirEntrega(url, 'mini'), 'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,c_limit,w_400/v7/punto-bici/productos/pb00001.webp')
+    assert.equal(reescribirEntrega(url, 'grande'), 'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,c_limit,w_900/v7/punto-bici/productos/pb00001.webp')
+    assert.equal(reescribirEntrega(url, 'zoom'), 'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,c_limit,w_1200/v7/punto-bici/productos/pb00001.webp')
+    assert.match(reescribirEntrega(url, 'borrosa'), /f_auto,q_auto,c_limit,w_32,e_blur:1000/)
     assert.equal(esUrlCloudinary(url), true)
   })
 
   it('reemplaza una transformación vieja y no usa datos embebidos', () => {
     const url = 'https://res.cloudinary.com/demo/image/upload/c_fill,w_200/v3/foto.webp'
-    assert.match(reescribirEntrega(url, 480), /\/f_auto,q_auto,c_limit,w_480\/v3\/foto\.webp$/)
-    assert.equal(urlEntrega({ url: 'data:image/webp;base64,AAAA', ancho: 400 }), '')
+    assert.match(reescribirEntrega(url, 'grande'), /\/f_auto,q_auto,c_limit,w_900\/v3\/foto\.webp$/)
+    assert.equal(urlEntrega({ url: 'data:image/webp;base64,AAAA', tamano: 'mini' }), '')
   })
 
   it('arma la URL con public_id si todavía no hay secure_url', () => {
-    const out = urlEntrega({ publicId: 'punto-bici/productos/pb00001', cloud: 'demo', ancho: 400 })
+    const out = urlEntrega({ publicId: 'punto-bici/productos/pb00001', cloud: 'demo', tamano: 'mini' })
     assert.equal(out, 'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,c_limit,w_400/punto-bici/productos/pb00001')
   })
 })

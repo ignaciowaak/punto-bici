@@ -19,7 +19,10 @@ import {
   vaciarCarrito,
   type ItemCarrito,
 } from './estado.ts'
+import { resolverAlcance, urlSinAmbito } from '../shared/alcance.ts'
 import { listaCategorias, hijosDe, porId, visibleEnTienda, camino, descendientes, productoPublico } from '../shared/arbol.ts'
+import { estadoBotonPago } from '../shared/mp-oauth.ts'
+import { cuotasParaMostrar } from '../shared/pago-estado.ts'
 import { buscarIndice, stockTotal } from '../shared/buscar.ts'
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { formatPrecio, horaCorta, fechaCorta, tpl } from '../shared/formato.ts'
@@ -140,7 +143,13 @@ function onClick(e: MouseEvent) {
     } else {
       const sub = document.getElementById('sub-' + id)
       const abierto = sub?.hasAttribute('hidden')
-      document.querySelectorAll<HTMLElement>('[data-subde="' + (flecha.dataset.padre || '') + '"]').forEach((n) => n.setAttribute('hidden', ''))
+      const padre = flecha.dataset.padre || ''
+      document.querySelectorAll<HTMLElement>('[data-subde="' + padre + '"]').forEach((n) => n.setAttribute('hidden', ''))
+      document.querySelectorAll<HTMLButtonElement>(`[data-flecha][data-padre="${padre}"]`).forEach((b) => {
+        if (b === flecha) return
+        b.setAttribute('aria-expanded', 'false')
+        b.setAttribute('aria-label', tx('mostrarSub', { nombre: b.dataset.nombre || '' }))
+      })
       if (abierto) sub?.removeAttribute('hidden')
       const exp = !sub?.hasAttribute('hidden')
       flecha.setAttribute('aria-expanded', String(exp))
@@ -150,7 +159,9 @@ function onClick(e: MouseEvent) {
   if (target.closest('[data-sin-alcance]')) {
     e.preventDefault()
     sinAlcance = true
-    pintar()
+    const limpia = urlSinAmbito(location.pathname, location.search)
+    if (limpia !== location.pathname + location.search) navegar(limpia, true)
+    else pintar()
   }
   const sug = target.closest<HTMLElement>('[data-sug]')
   if (sug?.dataset.sug) {
@@ -290,7 +301,7 @@ function textoAbierto(): { texto: string; clase: string } {
 function logo(): HTMLElement {
   const d = getDatos()!
   const a = el('a', { class: 'logo', href: '/', 'aria-label': d.config.negocio.nombre })
-  const foto = urlFoto(d.config.logo, cloud(), 240)
+  const foto = urlFoto(d.config.logo, cloud(), 'mini')
   if (foto) {
     const img = el('img', { src: foto, alt: d.config.logo?.alt || d.config.negocio.nombre, width: '160', height: '44' })
     a.append(img)
@@ -308,7 +319,7 @@ function logo(): HTMLElement {
 
 function buscaBox(desk: boolean): HTMLElement {
   const amb = alcanceActual()
-  const wrap = el('form', { class: desk ? 'busca busca-desk' : 'busca', id: desk ? 'busca' : 'busca', role: 'search' })
+  const wrap = el('form', { class: 'busca', id: desk ? 'busca' : 'busca-movil', role: 'search' })
   if (!desk) wrap.id = 'busca-movil'
   if (desk) wrap.id = 'busca'
   const inputId = desk ? 'q' : 'q-movil'
@@ -325,13 +336,13 @@ function buscaBox(desk: boolean): HTMLElement {
     autocomplete: 'off',
     role: 'combobox',
     'aria-expanded': 'false',
-    'aria-controls': 'lista-sug',
+    'aria-controls': desk ? 'lista-sug' : 'lista-sug-m',
     'aria-autocomplete': 'list',
     placeholder: amb ? tx('buscarEn', { nombre: amb.nombreCorto || amb.nombre }) : t('buscarPlaceholder'),
     value: borrador,
   }) as HTMLInputElement
   wrap.append(input)
-  wrap.append(el('button', { class: 'icono-btn', type: 'submit', 'aria-label': t('buscar'), style: 'color:#1A1A1A' }, [icono('search', 22)]))
+  wrap.append(el('button', { class: 'icono-btn', type: 'submit', 'aria-label': t('buscar') }, [icono('search', 22)]))
   const panel = el('div', { class: 'sugerencias oculto', id: desk ? 'lista-sug' : 'lista-sug-m', role: 'listbox' })
   wrap.append(panel)
   let timer = 0
@@ -370,7 +381,7 @@ function buscaBox(desk: boolean): HTMLElement {
       panel.append(b)
     })
     res.categorias.slice(0, 4).forEach((c) => {
-      panel.append(el('a', { class: 'sug-item', href: `/categoria/${c.ruta}` }, [`${c.nombre}${c.padre ? ' · ' + c.padre : ''}`]))
+      panel.append(el('a', { class: 'sug-item', href: `/categoria/${c.ruta}`, role: 'option' }, [`${c.nombre}${c.padre ? ' · ' + c.padre : ''}`]))
     })
     const hrefTodos = `/buscar?q=${encodeURIComponent(q)}${ambNow ? `&ambito=${ambNow.slug}` : ''}`
     const n = res.items.length
@@ -424,6 +435,7 @@ function shell(): HTMLElement {
   estTxt.append(est.texto)
   barra.append(estTxt)
   barra.append(el('span', { class: 'resto' }, [d.config.negocio.direccion]))
+  barra.append(el('a', { class: 'btn-arrep', href: '/arrepentimiento', style: 'margin-left:auto' }, [t('arrepentimiento')]))
   const redes = el('span', { class: 'resto', style: 'margin-left:auto;display:flex;gap:8px' })
   redes.append(...redesLinks())
   barra.append(redes)
@@ -569,6 +581,11 @@ function pintarMega() {
   const der = el('div', { id: 'mega-der' })
   const hijos = hijosVisibles(dep.id)
   const mostrarDer = (id: string) => {
+    izq.querySelectorAll<HTMLButtonElement>('[data-mega]').forEach((b) => {
+      const on = b.dataset.mega === id
+      b.setAttribute('aria-expanded', String(on))
+      b.setAttribute('aria-label', tx(on ? 'ocultarSub' : 'mostrarSub', { nombre: b.dataset.nombre || '' }))
+    })
     vaciar(der)
     const cat = getDatos()!.categorias[id]
     der.append(el('a', { class: 'ver-todo', href: `/categoria/${cat.ruta}` }, [tx('verTodo', { nombre: cat.nombre })]))
@@ -584,6 +601,8 @@ function pintarMega() {
         el('button', {
           type: 'button',
           class: 'flecha',
+          'data-mega': h.id,
+          'data-nombre': h.nombre,
           'aria-label': tx('mostrarSub', { nombre: h.nombre }),
           'aria-expanded': 'false',
         }, [icono('chevron-right', 18)]),
@@ -678,8 +697,14 @@ function redesLinks(): Node[] {
 }
 
 function alcanceActual(): Categoria | null {
-  if (sinAlcance) return null
-  return categoriaActual()
+  const d = getDatos()
+  if (!d) return null
+  return resolverAlcance({
+    pathname: location.pathname,
+    search: location.search,
+    categorias: Object.values(d.categorias),
+    sinAlcance,
+  })
 }
 
 function categoriaActual(): Categoria | null {
@@ -699,24 +724,33 @@ function redireccion(): string | null {
   return map[ruta] || map[ruta.split('/').pop() || ''] || null
 }
 
-function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, ancho: number, prioridad = false): HTMLElement {
+function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false): HTMLElement {
   const box = el('div', { class: 'foto' })
   const foto = (p.fotos ?? []).slice().sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))[0]
-  const url = urlFoto(foto, cloud(), ancho)
+  const url = urlFoto(foto, cloud(), tamano)
+  const borrosa = urlFoto(foto, cloud(), 'borrosa')
   if (!url) {
     const ph = el('div', { class: 'ph-foto' })
     ph.append(icono('bike', 32), el('span', {}, [t('fotoPronto')]))
     box.append(ph)
     return box
   }
+  if (borrosa) {
+    const fondo = el('img', { src: borrosa, alt: '', width: '32', height: '32', 'aria-hidden': 'true', style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(0)' })
+    box.append(fondo)
+  }
   const img = el('img', {
     src: url,
     alt: foto?.alt || p.nombre,
-    width: String(ancho),
-    height: String(ancho),
+    width: tamano === 'grande' ? '900' : '400',
+    height: tamano === 'grande' ? '900' : '400',
     decoding: 'async',
-    srcset: srcsetFoto(foto, cloud(), [320, 640, 960]),
-    sizes: '(min-width:1024px) 200px, 45vw',
+    srcset: srcsetFoto(foto, cloud()),
+    sizes: tamano === 'grande' ? '(min-width:1024px) 50vw, 100vw' : '(min-width:1024px) 200px, 45vw',
+  })
+  img.addEventListener('click', () => {
+    const zoom = urlFoto(foto, cloud(), 'zoom')
+    if (zoom) img.setAttribute('src', zoom)
   })
   if (!prioridad) img.setAttribute('loading', 'lazy')
   else img.setAttribute('fetchpriority', 'high')
@@ -730,7 +764,7 @@ function tarjeta(p: Producto, i: number): HTMLElement {
   const badge = etiquetaPromo(precio)
   const card = el('article', { class: 'card' })
   const linkFoto = el('a', { href: `/producto/${p.slug}` })
-  linkFoto.append(fotoBox(p, 400, i < 4))
+  linkFoto.append(fotoBox(p, 'mini', i < 4))
   card.append(linkFoto)
   if (badge === 'oferta') card.append(el('span', { class: 'badge' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
   else if (badge === 'combo' || p.combo) card.append(el('span', { class: 'badge' }, [t('comboBadge')]))
@@ -743,6 +777,8 @@ function tarjeta(p: Producto, i: number): HTMLElement {
   precioEl.append(variantes.length ? `Desde ${formatPrecio(desde)}` : formatPrecio(precio.precio))
   if (!variantes.length && precio.precio < precio.lista) precioEl.append(el('span', { class: 'antes' }, [formatPrecio(precio.lista)]))
   card.append(precioEl)
+  const cuotas = cuotasParaMostrar(d.config.pagos?.cuotas)
+  if (cuotas) card.append(el('div', { class: 'dato' }, [cuotas.sinInteres ? tx('cuotasSin', { n: cuotas.n }) : tx('cuotas', { n: cuotas.n })]))
   if (precio.promo?.hasta && precio.precio < precio.lista) card.append(el('div', { class: 'hasta' }, [tx('hastaEl', { fecha: fechaCorta(precio.promo.hasta) })]))
   const umbral = d.config.stock?.umbralBajo ?? 3
   const stock = stockTotal(p)
@@ -791,8 +827,9 @@ function paginaInicio(main: HTMLElement) {
   slides.forEach((s, i) => {
     const slide = el('article', { class: 'slide', role: 'group', 'aria-roledescription': 'diapositiva', 'aria-label': `${i + 1} de ${slides.length}` })
     if (i > 0) slide.setAttribute('inert', '')
-    const img = urlFoto(s.imagen, cloud(), 1200)
+    const img = urlFoto(s.imagen, cloud(), 'zoom')
     if (img) {
+      slide.classList.add('slide-foto')
       slide.style.backgroundImage = `linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.35)),url("${img}")`
       slide.style.backgroundSize = 'cover'
       slide.style.backgroundPosition = 'center'
@@ -950,7 +987,7 @@ function bannersEn(parent: HTMLElement, ubicacion: string) {
   for (const b of items) {
     const href = linkSeguro(b.href || '') || ''
     const box = el(href ? 'a' : 'aside', { class: 'aviso-top', href: href || undefined, style: 'margin-top:16px;border-radius:14px;text-decoration:none' })
-    const img = urlFoto(b.imagen, cloud(), 1200)
+    const img = urlFoto(b.imagen, cloud(), 'zoom')
     if (img) box.append(el('img', { src: img, alt: b.imagen?.alt || b.titulo || '', width: '640', height: '200' }))
     const txt = el('div')
     if (b.titulo) txt.append(el('strong', {}, [b.titulo]))
@@ -1073,8 +1110,9 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
   }
   cont.append(barraF)
   if (!items.length) {
-    cont.append(el('p', {}, [qf || params.toString() ? t('sinFiltros') : cat?.nombre ? t('vacioCategoria') : t('sinFiltros')]))
-    if (params.toString()) cont.append(el('a', { class: 'btn btn-sec', href: location.pathname }, [t('quitarFiltros')]))
+    const texto = qf ? tx('sinResultados', { q: qf }) : params.toString() ? t('sinFiltros') : cat?.nombre ? t('vacioCategoria') : t('sinFiltros')
+    cont.append(el('p', {}, [texto]))
+    if (qf || params.toString()) cont.append(el('a', { class: 'btn btn-sec', href: location.pathname }, [t('limpiar') || 'Limpiar']))
   }
   const paginaSize = 24
   let mostrados = paginaSize
@@ -1160,7 +1198,7 @@ function paginaProducto(main: HTMLElement) {
     cont.append(m)
   }
   const ficha = el('div', { class: 'ficha' })
-  ficha.append(fotoBox(p, 900, true))
+  ficha.append(fotoBox(p, 'grande', true))
   const info = el('div')
   if (p.marca) info.append(el('div', { class: 'dato' }, [p.marca]))
   info.append(el('h1', { class: 'h1' }, [p.nombre]))
@@ -1172,11 +1210,8 @@ function paginaProducto(main: HTMLElement) {
   const badge = etiquetaPromo(precio)
   if (badge === 'oferta') info.append(el('div', { class: 'hasta' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
   if (precio.promo?.hasta && precio.precio < precio.lista) info.append(el('div', { class: 'hasta' }, [tx('hastaEl', { fecha: fechaCorta(precio.promo.hasta) })]))
-  if (d.config.pagos.cuotas?.activo) {
-    const n = d.config.pagos.cuotas.cantidad || 3
-    const importe = formatPrecio(precio.precio / n)
-    info.append(el('div', {}, [d.config.pagos.cuotas.sinInteres ? tx('cuotasSin', { n, importe }) : tx('cuotas', { n, importe })]))
-  }
+  const cuotas = cuotasParaMostrar(d.config.pagos?.cuotas)
+  if (cuotas) info.append(el('div', {}, [cuotas.sinInteres ? tx('cuotasSin', { n: cuotas.n }) : tx('cuotas', { n: cuotas.n })]))
   const stock = stockTotal(p)
   const umbral = d.config.stock?.umbralBajo ?? 3
   if (stock > 0 && stock <= umbral) info.append(el('div', { class: 'stock-bajo' }, [tx('ultimasQuedan', { n: stock })]))
@@ -1321,7 +1356,7 @@ function paginaBuscar(main: HTMLElement) {
   if (cat) {
     const chip = el('p')
     chip.append(tx('alcance', { nombre: cat.nombre }) + ' ')
-    chip.append(el('a', { href: `/buscar?q=${encodeURIComponent(q)}` }, [t('buscarEnToda')]))
+    chip.append(el('a', { href: `/buscar?q=${encodeURIComponent(q)}` }, [tx('buscarEnToda', { q })]))
     cont.append(chip)
   }
   if (!d.indice || !Object.keys(d.indice).length) cont.append(el('p', {}, [t('sinConexion')]))
@@ -1604,12 +1639,13 @@ function paginaPedido(main: HTMLElement) {
   const form = el('form')
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('numeroPedido')]), el('input', { name: 'pedido', required: 'true' })]))
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('email')]), el('input', { name: 'email', type: 'email', required: 'true' })]))
+  form.append(el('label', { class: 'campo' }, [el('span', {}, [t('ultimosDni') || 'Últimos 3 números del DNI']), el('input', { name: 'dni', inputmode: 'numeric', maxlength: '3', required: 'true' })]))
   form.append(el('button', { class: 'btn btn-rojo', type: 'submit' }, [t('verPedido')]))
   const out = el('div')
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
-    const res = await fetch(`/api/estado-pedido?pedido=${encodeURIComponent(String(fd.get('pedido')))}&email=${encodeURIComponent(String(fd.get('email')))}`)
+    const res = await fetch(`/api/estado-pedido?pedido=${encodeURIComponent(String(fd.get('pedido')))}&email=${encodeURIComponent(String(fd.get('email')))}&dni=${encodeURIComponent(String(fd.get('dni') || ''))}`)
     const data = await res.json().catch(() => ({}))
     vaciar(out)
     if (!res.ok) out.append(el('p', { class: 'alerta' }, [t('noEncontramosPedido')]))
@@ -1631,6 +1667,26 @@ function etiquetaEstado(estado: string): string {
     reembolsado: t('estadoReembolso'),
   }
   return map[estado] || estado
+}
+
+function claveCheckout(): string {
+  const previa = sessionStorage.getItem('pb_clave_checkout')
+  if (previa && previa.length >= 16 && previa.length <= 80) return previa
+  const clave = crypto.randomUUID()
+  sessionStorage.setItem('pb_clave_checkout', clave)
+  return clave
+}
+
+function widgetTurnstile(form: HTMLElement) {
+  const site = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+  if (!site) return
+  form.append(el('div', { class: 'cf-turnstile', 'data-sitekey': site }))
+  if (document.querySelector('script[data-turnstile]')) return
+  const s = document.createElement('script')
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'
+  s.async = true
+  s.dataset.turnstile = '1'
+  document.head.append(s)
 }
 
 function paginaCheckout(main: HTMLElement) {
@@ -1666,6 +1722,8 @@ function paginaCheckout(main: HTMLElement) {
   form.append(campoInput(t('nombre'), 'nombre', 'text', 'name'))
   form.append(campoInput(t('email'), 'email', 'email', 'email'))
   form.append(campoInput(t('celular'), 'telefono', 'tel', 'tel'))
+  form.append(campoInput(t('dni') || 'DNI', 'dni', 'text', 'off'))
+  form.append(el('p', { class: 'dato' }, [t('consentimientoDni') || 'El DNI se usa solo para identificar el pedido (Ley 25.326).']))
   const recuerda = el('label', { class: 'campo' })
   const chk = el('input', { type: 'checkbox', name: 'recordar' }) as HTMLInputElement
   recuerda.append(chk, ' ', t('recordar'))
@@ -1697,6 +1755,24 @@ function paginaCheckout(main: HTMLElement) {
   form.append(err)
   const pagar = el('button', { class: 'btn btn-rojo btn-lg btn-block', type: 'submit' }, [t('pagar')])
   form.append(pagar)
+  pagar.disabled = true
+  const cortarPagos = () => {
+    if (form.querySelector('[data-pagos-off]')) return
+    const avisoPagos = el('p', { class: 'alerta', 'data-pagos-off': '1' })
+    avisoPagos.append(t('pagosNoDisponibles') || 'Pagos no disponibles por el momento', ' ')
+    avisoPagos.append(el('a', { href: wa('Hola, quiero consultar por un pedido.'), 'data-externo': '1' }, ['Escribinos para coordinar el pedido']))
+    pagar.before(avisoPagos)
+    pagar.disabled = true
+  }
+  void fetch('/api/pagos-disponibles')
+    .then(async (r) => {
+      const data = (await r.json().catch(() => ({}))) as { disponible?: boolean }
+      if (estadoBotonPago({ ok: r.ok, disponible: data.disponible }) === 'cobrar') pagar.disabled = false
+      else cortarPagos()
+    })
+    .catch(() => cortarPagos())
+  form.append(el('label', { class: 'sr' }, [t('honeypot') || 'Sitio web', el('input', { name: 'empresa', tabindex: '-1', autocomplete: 'off' })]))
+  widgetTurnstile(form)
   form.append(el('p', {}, [t('pagoSeguro')]))
   form.append(el('p', {}, [t('aceptas') + ' ', el('a', { href: '/terminos' }, ['Términos']), ' · ', el('a', { href: '/privacidad' }, ['Privacidad'])]))
   const resumen = el('aside', { class: 'resumen' })
@@ -1713,7 +1789,7 @@ function paginaCheckout(main: HTMLElement) {
     for (const l of cot.lineas) {
       const row = el('div', { class: 'mini' })
       const p = productoPorId(l.id)
-      if (p) row.append(fotoBox(p, 96))
+      if (p) row.append(fotoBox(p, 'mini'))
       row.append(el('div', {}, [`${l.nombre} × ${l.cantidad}`, el('div', {}, [formatPrecio(l.precio * l.cantidad)])]))
       resumen.append(row)
     }
@@ -1754,6 +1830,8 @@ function paginaCheckout(main: HTMLElement) {
     if (!emailValido(email)) problemas.push({ id: 'email', msg: t('errorEmail') })
     else if (sugerirEmail(email)) problemas.push({ id: 'email', msg: tx('quisoDecirEmail', { email: sugerirEmail(email)! }) })
     if (!telefonoValido(tel)) problemas.push({ id: 'telefono', msg: t('errorCelular') })
+    const dni = String(fd.get('dni') || '').replace(/\D/g, '')
+    if (!/^\d{7,8}$/.test(dni)) problemas.push({ id: 'dni', msg: t('errorDni') || 'Escribí el DNI, de 7 u 8 números, sin puntos.' })
     if (eIn.checked && !sel.value) problemas.push({ id: 'barrio', msg: t('errorBarrio') })
     if (eIn.checked && String(fd.get('calle') || '').trim().length < 3) problemas.push({ id: 'calle', msg: t('errorCalle') })
     vaciar(err)
@@ -1784,18 +1862,30 @@ function paginaCheckout(main: HTMLElement) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items: getCarrito().map((it) => ({ ...it, precioVisto: precioVisto(it) })),
-        cliente: { nombre, email, telefono: tel },
+        cliente: { nombre, email, telefono: tel, dni },
         entrega: { tipo: eIn.checked ? 'envio' : 'retiro', calle: fd.get('calle'), piso: fd.get('piso'), barrio: sel.value, indicaciones: '' },
         nota: fd.get('nota'),
-        clave: crypto.randomUUID(),
+        clave: claveCheckout(),
+        empresa: String(fd.get('empresa') || ''),
+        turnstile: String(fd.get('cf-turnstile-response') || ''),
         envioVisto: cot.envio,
       }),
     })
     window.clearTimeout(lento)
     const data = await res.json().catch(() => ({}))
     if (res.status === 409) {
+      sessionStorage.removeItem('pb_clave_checkout')
       err.textContent = t('cambiosCheckout')
       pagar.disabled = false
+      return
+    }
+    if (data.ignorado) {
+      pagar.disabled = false
+      pagar.textContent = t('pagar')
+      return
+    }
+    if (data.error === 'pagos_no_disponibles') {
+      cortarPagos()
       return
     }
     if (!res.ok || !data.initPoint) {
@@ -1923,7 +2013,7 @@ function abrirMenu() {
         }
         sub.append(f2)
         if (hijos2.length) {
-          const sub2 = el('div', { id: 'sub-' + h.id, hidden: 'true', class: 'subcat' })
+          const sub2 = el('div', { id: 'sub-' + h.id, 'data-subde': c.id, hidden: 'true', class: 'subcat' })
           sub2.append(el('a', { class: 'ver-todo', href: `/categoria/${h.ruta}` }, [tx('verTodo', { nombre: h.nombre })]))
           for (const n of hijos2) sub2.append(el('a', { href: `/categoria/${n.ruta}`, style: 'display:flex;min-height:44px;align-items:center' }, [n.nombre]))
           sub.append(sub2)
@@ -1979,7 +2069,7 @@ function abrirCarrito(focoAlAbrir: boolean) {
       if (!p) continue
       vistos.set(it.id + (it.variante || ''), precioVisto(it))
       const row = el('div', { class: 'linea' })
-      row.append(fotoBox(p, 144))
+      row.append(fotoBox(p, 'mini'))
       const info = el('div')
       info.append(el('strong', {}, [p.nombre]))
       if (it.variante) info.append(el('div', { class: 'dato' }, [p.variantes?.[it.variante]?.nombre || '']))

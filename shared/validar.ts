@@ -59,3 +59,23 @@ export function nombreValido(s: string): boolean {
   const t = s.trim()
   return t.length >= 2 && t.length <= 60 && /^[\p{L}\s'.-]+$/u.test(t)
 }
+
+export function dniLimpio(s: string): string {
+  return s.replace(/\D/g, '')
+}
+
+export function dniValido(s: string): boolean {
+  return /^\d{7,8}$/.test(dniLimpio(s))
+}
+
+export function enmascararDni(s: string): string {
+  const d = dniLimpio(s)
+  return d.length < 3 ? '***' : `***${d.slice(-3)}`
+}
+
+export function textoCorto(valor: unknown, max: number): string | null {
+  if (typeof valor !== 'string') return null
+  const t = valor.trim()
+  if (t.length > max) return null
+  return t
+}

@@ -6,7 +6,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
-        admin: resolve(__dirname, 'admin/index.html'),
       },
     },
   },
@@ -28,8 +27,13 @@ export default defineConfig({
           ) {
             return next()
           }
-          if (url.startsWith('/admin')) req.url = '/admin/index.html'
-          else if (url !== '/') req.url = '/index.html'
+          if (url === '/admin' || url.startsWith('/admin/')) {
+            _res.statusCode = 404
+            _res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+            _res.end('No encontrada')
+            return
+          }
+          if (url !== '/') req.url = '/index.html'
           next()
         })
       },
