@@ -1066,28 +1066,46 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Pedidos']))
   const table = el('table')
+  table.append(el('caption', { class: 'sr' }, ['Pedidos']))
+  const head = el('thead')
+  head.append(el('tr', {}, [el('th', { scope: 'col' }, ['N°']), el('th', { scope: 'col' }, ['Fecha']), el('th', { scope: 'col' }, ['Cliente']), el('th', { scope: 'col' }, ['Estado']), el('th', { scope: 'col' }, ['Total']), el('th', { scope: 'col' }, ['Acción'])]))
+  table.append(head)
+  const body = el('tbody')
   for (const p of Object.values(data.pedidos).sort((a, b) => (b.creado || 0) - (a.creado || 0))) {
     const tr = el('tr')
     const acc = el('div', { class: 'fila' })
     for (const est of accionesPanel(p.estado)) {
-      const b = el('button', { class: 'btn sec', type: 'button' }, [etiquetaPedido(est)])
+      const b = el('button', { class: est === 'cancelado' || est === 'reembolsado' ? 'btn sec' : 'btn', type: 'button' }, [etiquetaPedido(est)])
       b.addEventListener('click', async () => {
+        if (est === 'cancelado' || est === 'reembolsado') {
+          const ok = await modal({
+            titulo: est === 'cancelado' ? `¿Cancelar el pedido ${p.id}?` : `¿Marcar ${p.id} como reembolsado?`,
+            cuerpo: est === 'cancelado'
+              ? 'El pedido pasa a “Cancelado”. Si ya se había descontado el stock, se devuelve solo. Esto no devuelve la plata: hacelo desde tu cuenta de Mercado Pago.'
+              : 'Solo marca el pedido y devuelve el stock. No mueve plata: primero devolvé el pago desde Mercado Pago.',
+            confirmar: est === 'cancelado' ? 'Cancelar pedido' : 'Marcar reembolsado',
+            peligro: true,
+          })
+          if (!ok) return
+        }
         const token = await user?.getIdToken()
         const res = await fetch(apiUrl('/api/admin-accion'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ accion: 'pedido', id: p.id, estado: est }),
         })
-        if (res.status === 409) {
-          box.prepend(el('p', { role: 'alert' }, ['El pedido ya cambió de estado. Actualizamos la lista.']))
-        }
+        if (res.status === 409) toast('El pedido ya cambió de estado. Actualizamos la lista.')
+        else if (res.ok && est === 'preparando') toast(`Pedido ${p.id}: ahora está en preparación.`)
         pintar()
       })
       acc.append(b)
     }
-    tr.append(el('td', {}, [p.id]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [etiquetaPedido(p.estado)]), el('td', {}, [String(p.total || '')]), el('td', {}, [acc]))
-    table.append(tr)
+    const cuando = p.creado ? new Date(p.creado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+    const total = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(p.total || 0)
+    tr.append(el('th', { scope: 'row' }, [p.id]), el('td', {}, [cuando]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [etiquetaPedido(p.estado)]), el('td', {}, [total]), el('td', {}, [acc]))
+    body.append(tr)
   }
+  table.append(body)
   if (!Object.keys(data.pedidos).length) box.append(el('p', {}, ['No hay pedidos todavía.']))
   box.append(table)
   return box
