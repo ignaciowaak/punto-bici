@@ -15,8 +15,8 @@ import { rechazarOrigenTienda } from './_lib/cors.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
-  const origen = rechazarOrigenTienda(event)
-  if (origen) return origen
+  const rechazo = rechazarOrigenTienda(event)
+  if (rechazo) return rechazo
   const ip = ipDe(event.headers)
   if (!(await limitarAccion(ip, 'pedido', 8))) return json(429, { error: 'limite' })
   const body = leerJson(event)
