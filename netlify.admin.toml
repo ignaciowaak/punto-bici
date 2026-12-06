@@ -1,0 +1,22 @@
+# Sitio del panel, separado de la tienda.
+# En Netlify: archivo de configuración = netlify.admin.toml
+[build]
+  command = "npm run build:admin"
+  publish = "dist-admin"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' https://res.cloudinary.com data:; connect-src 'self' https:; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self' https://auth.mercadopago.com"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
