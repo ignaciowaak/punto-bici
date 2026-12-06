@@ -37,35 +37,54 @@ onAuthStateChanged(auth, async (u) => {
   const flag = await get(ref(db, nodo(`admins/${u.uid}`)))
   if (flag.val() !== true) {
     await signOut(auth)
-    return pintarLogin('Esta cuenta no administra la tienda. El alta no se hace en este panel: admins/' + u.uid + ' tiene que valer true.')
+    return pintarLogin('sin-permiso', u.uid)
   }
   pintar()
 })
 
-function pintarLogin(error = '') {
+function pintarLogin(error = '', uid = '') {
   vaciar(root)
-  const box = el('form', { class: 'login' })
-  box.append(el('h1', {}, ['Panel de Punto Bici']))
-  box.append(el('p', {}, ['Ingresá con el usuario que creaste en Firebase Authentication. Desde acá no se pueden crear cuentas.']))
-  if (error) box.append(el('p', { class: 'aviso' }, [error]))
-  box.append(campo('Email', 'email', 'email'))
-  box.append(campo('Contraseña', 'pass', 'password'))
-  box.append(el('button', { class: 'btn', type: 'submit' }, ['Entrar']))
-  const reset = el('button', { class: 'btn sec', type: 'button', style: 'margin-top:8px' }, ['Olvidé mi contraseña'])
+  const box = el('form', { class: 'card login' })
+  box.append(el('p', { class: 'ad-marca' }, ['PUNTO BICI']))
+  box.append(el('h1', {}, ['Ingresar al panel']))
+  const aviso = el('p', { role: 'alert' })
+  if (error === 'sin-permiso') {
+    aviso.textContent = 'Esta cuenta no tiene permiso para administrar la tienda.'
+    const det = el('details')
+    det.append(el('summary', {}, ['Detalle técnico']))
+    det.append(el('p', {}, [`Falta admins/${uid} = true.`]))
+    box.append(aviso, det)
+  } else if (error) {
+    aviso.textContent = error
+    box.append(aviso)
+  }
+  const email = el('input', { name: 'email', type: 'email', autocomplete: 'username', required: 'true' }) as HTMLInputElement
+  const pass = el('input', { name: 'pass', type: 'password', autocomplete: 'current-password', required: 'true' }) as HTMLInputElement
+  box.append(el('label', { class: 'campo' }, [el('span', {}, ['Email']), email]))
+  box.append(el('label', { class: 'campo' }, [el('span', {}, ['Contraseña']), pass]))
+  box.append(el('button', { class: 'btn', type: 'submit' }, ['Ingresar']))
+  const reset = el('button', { class: 'btn sec', type: 'button' }, ['Olvidé mi contraseña'])
   reset.addEventListener('click', async () => {
-    const email = (box.querySelector('[name=email]') as HTMLInputElement).value
-    if (!email) return
-    await sendPasswordResetEmail(auth, email)
-    box.append(el('p', {}, ['Si el email existe, te llega un correo para cambiar la contraseña.']))
+    if (!email.value) {
+      aviso.textContent = 'Escribí tu email para mandarte el enlace.'
+      if (!aviso.parentElement) box.prepend(aviso)
+      return
+    }
+    await sendPasswordResetEmail(auth, email.value)
+    aviso.removeAttribute('role')
+    aviso.textContent = 'Si el email está registrado, te mandamos un correo para cambiar la contraseña.'
+    if (!aviso.parentElement) box.prepend(aviso)
   })
   box.append(reset)
+  box.append(el('p', {}, ['Las cuentas se crean en Firebase Authentication, no desde acá.']))
   box.addEventListener('submit', async (ev) => {
     ev.preventDefault()
-    const fd = new FormData(box)
     try {
-      await signInWithEmailAndPassword(auth, String(fd.get('email')), String(fd.get('pass')))
+      await signInWithEmailAndPassword(auth, email.value, pass.value)
     } catch {
-      box.append(el('p', { class: 'aviso' }, ['No pudimos entrar. Revisá email y contraseña.']))
+      aviso.setAttribute('role', 'alert')
+      aviso.textContent = 'Email o contraseña incorrectos. Revisalos y probá de nuevo.'
+      if (!aviso.parentElement) box.prepend(aviso)
     }
   })
   root.append(box)
@@ -205,7 +224,20 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
   const pagados = pedidos.filter((p) => ['pagado', 'preparando', 'listo', 'entregado', 'pagado_revisar_stock'].includes(p.estado))
   const ingresos = pagados.reduce((a, p) => a + (p.total || 0), 0)
   const clientes = new Set(pagados.map((p) => p.cliente?.email).filter(Boolean))
-  box.append(el('h1', {}, ['Hoy']))
+  box.append(el('h1', {}, ['Inicio']))
+  const qMp = new URLSearchParams(location.search)
+  if (qMp.get('mp')) {
+    const motivo = qMp.get('motivo') || ''
+    const textos: Record<string, string> = {
+      state: 'El permiso venció o ya se usó. Empezá de nuevo con «Conectar Mercado Pago».',
+      token: 'Mercado Pago no nos devolvió la autorización. Probá de nuevo.',
+      guardar: 'Mercado Pago autorizó la cuenta, pero no pudimos guardar la conexión. Probá de nuevo.',
+      config: 'Falta configurar la integración con Mercado Pago en el servidor.',
+    }
+    if (qMp.get('mp') === 'conectado') toast('Mercado Pago quedó conectado. La tienda ya puede cobrar.')
+    else box.prepend(el('p', { class: 'aviso', role: 'alert' }, [textos[motivo] || 'No se pudo conectar Mercado Pago. Probá de nuevo desde esta pantalla.']))
+    history.replaceState({}, '', location.pathname)
+  }
   box.append(tarjetaMercadoPago())
   const grid = el('div', { class: 'grid' })
   for (const [n, lab] of [
@@ -273,14 +305,14 @@ function tarjetaMercadoPago() {
   const pintarEstado = (data: { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number; alerta?: string }) => {
     aviso.textContent = data.alerta || ''
     if (data.reconectar) {
-      estado.textContent = 'Hay que volver a autorizar la cuenta.'
+      estado.textContent = 'Mercado Pago pidió volver a autorizar la cuenta. Hasta que lo hagas, la tienda no puede cobrar.'
       conectar.hidden = true
       desconectar.hidden = true
       reconectar.hidden = false
       return
     }
     if (!data.conectado) {
-      estado.textContent = 'No conectado. El cobro usa la cuenta que autorices acá.'
+      estado.textContent = 'Todavía no conectaste Mercado Pago. Sin esto, la tienda no puede cobrar.'
       conectar.hidden = false
       reconectar.hidden = true
       desconectar.hidden = true
