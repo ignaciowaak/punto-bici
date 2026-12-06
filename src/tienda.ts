@@ -21,7 +21,7 @@ import {
 } from './estado.ts'
 import { resolverAlcance, urlSinAmbito } from '../shared/alcance.ts'
 import { listaCategorias, hijosDe, porId, visibleEnTienda, camino, descendientes, productoPublico } from '../shared/arbol.ts'
-import { estadoBotonPago } from '../shared/mp-oauth.ts'
+import { estadoBotonPago } from '../shared/estado-pago.ts'
 import { cuotasParaMostrar } from '../shared/pago-estado.ts'
 import { buscarIndice, stockTotal } from '../shared/buscar.ts'
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'

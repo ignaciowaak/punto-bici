@@ -126,10 +126,7 @@ export function clasificarFalloRenovacion(status: number, error: string, vence: 
   return 'reintentar'
 }
 
-export function estadoBotonPago(entrada: { ok: boolean; disponible?: boolean } | null): 'cobrar' | 'cortar' {
-  if (entrada?.ok && entrada.disponible === true) return 'cobrar'
-  return 'cortar'
-}
+export { estadoBotonPago } from './estado-pago.ts'
 
 export function checkoutHabilitado(token: string | null | undefined): boolean {
   return Boolean(token)
