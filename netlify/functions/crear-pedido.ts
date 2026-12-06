@@ -1,4 +1,4 @@
-import { cotizar } from '../../shared/pedido.ts'
+import { cotizar, leerItemsPedido } from '../../shared/pedido.ts'
 import { cuotasParaCheckout } from '../../shared/pago-estado.ts'
 import { dniLimpio, dniValido, emailValido, limpiarTelefono, nombreValido, telefonoValido, textoCorto } from '../../shared/validar.ts'
 
@@ -22,8 +22,9 @@ export const handler = async (event: Evento) => {
   const body = leerJson(event)
   if (body.empresa) return json(200, { ok: true, ignorado: true })
   if (!(await turnstileOk(body.turnstile, ip))) return json(400, { error: 'verificacion' })
-  const items = Array.isArray(body.items) ? body.items : []
-  if (items.length < 1 || items.length > 50) return json(400, { error: 'items' })
+  const leidos = leerItemsPedido(body.items)
+  if ('error' in leidos) return json(400, { error: leidos.error })
+  const items = leidos.items
   const cliente = (body.cliente ?? {}) as { nombre?: unknown; email?: unknown; telefono?: unknown; dni?: unknown }
   const entrega = (body.entrega ?? {}) as { tipo?: string; calle?: string; piso?: string; barrio?: string; indicaciones?: string }
   const clave = String(body.clave || '')
@@ -59,10 +60,7 @@ export const handler = async (event: Evento) => {
     if (!zonas.some((z) => z.barrios.includes(barrio))) return json(400, { error: 'barrio' })
   }
   const cot = cotizar({
-    items: items.map((it) => {
-      const row = it as { id?: string; variante?: string; cantidad?: number; precioVisto?: number }
-      return { id: String(row.id || ''), variante: row.variante ? String(row.variante) : undefined, cantidad: Number(row.cantidad), precioVisto: row.precioVisto == null ? undefined : Number(row.precioVisto) }
-    }),
+    items,
     entrega: { tipo, barrio: barrio || undefined },
     productos: Object.values(catalogo),
     promos: Object.values(promociones ?? {}),
@@ -87,7 +85,7 @@ export const handler = async (event: Evento) => {
     if (reserva.value?.pedidoId && reserva.value.pedidoId !== pedidoId) pedidoId = reserva.value.pedidoId
   }
   const acceso = crypto.randomUUID().replace(/-/g, '')
-  const origen = baseUrl(event)
+  const urlBase = baseUrl(event)
   const preference = {
     items: [
       ...cot.lineas.map((l) => ({
@@ -108,13 +106,13 @@ export const handler = async (event: Evento) => {
       identification: { type: 'DNI', number: dni },
     },
     back_urls: {
-      success: `${origen}/pago/exito?pedido=${pedidoId}&t=${acceso}`,
-      pending: `${origen}/pago/pendiente?pedido=${pedidoId}&t=${acceso}`,
-      failure: `${origen}/pago/error?pedido=${pedidoId}&t=${acceso}`,
+      success: `${urlBase}/pago/exito?pedido=${pedidoId}&t=${acceso}`,
+      pending: `${urlBase}/pago/pendiente?pedido=${pedidoId}&t=${acceso}`,
+      failure: `${urlBase}/pago/error?pedido=${pedidoId}&t=${acceso}`,
     },
     auto_return: 'approved',
     external_reference: pedidoId,
-    notification_url: `${origen}/api/mp-webhook`,
+    notification_url: `${urlBase}/api/mp-webhook`,
     binary_mode: false,
     expires: true,
     expiration_date_from: new Date().toISOString(),

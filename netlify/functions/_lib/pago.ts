@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Producto } from '../../../shared/tipos.ts'
-import { decidirPago } from '../../../shared/pago-estado.ts'
+import { decidirPago, type DecisionPago } from '../../../shared/pago-estado.ts'
 import { dbGet, dbSet, dbTx } from './db.ts'
 import { enviarCorreo } from './correo.ts'
 import { tokenMercadoPago } from './mp.ts'
@@ -68,26 +68,33 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
   if (!pedidoId || !pago.status) return
   if (pedidoEsperado && pedidoEsperado !== pedidoId) return
   const pid = String(pago.id || paymentId)
+  const status = pago.status
+  if (!status) return
   const actual = await dbGet<Pedido>(`pedidos/${pedidoId}`)
   if (!actual) return
   const decision = decidirPago(
     { payments: actual.mp?.payments, estado: actual.estado, stockDescontado: actual.stockDescontado, stockClaimId: actual.stockClaimId, total: actual.total },
-    { id: pid, status: pago.status, amount: pago.transaction_amount, currency: pago.currency_id },
+    { id: pid, status, amount: pago.transaction_amount, currency: pago.currency_id },
   )
   if (decision.accion === 'duplicado') return
-  let accion = decision.accion
+  let accion: DecisionPago['accion'] = decision.accion
   const tx = await dbTx<Pedido>(`pedidos/${pedidoId}`, (cur) => {
     if (!cur) return undefined
     const otra = decidirPago(
       { payments: cur.mp?.payments, estado: cur.estado, stockDescontado: cur.stockDescontado, stockClaimId: cur.stockClaimId, total: cur.total },
-      { id: pid, status: pago.status, amount: pago.transaction_amount, currency: pago.currency_id },
+      { id: pid, status, amount: pago.transaction_amount, currency: pago.currency_id },
     )
     accion = otra.accion
     if (otra.accion === 'duplicado') return undefined
-    const payments = { ...(cur.mp?.payments ?? {}), [otra.clave]: pago.status || '' }
+    const payments = { ...(cur.mp?.payments ?? {}), [otra.clave]: status }
     const next: Pedido = {
       ...cur,
-      mp: { ...(cur.mp ?? {}), payments, status: pago.status, statusDetail: pago.status_detail },
+      mp: {
+        ...(cur.mp ?? {}),
+        payments,
+        status: otra.accion === 'ignorar' ? cur.mp?.status : status,
+        statusDetail: otra.accion === 'ignorar' ? cur.mp?.statusDetail : pago.status_detail,
+      },
       historial: [...(cur.historial ?? []), { t: Date.now(), texto: `Mercado Pago: ${pago.status}` }],
     }
     if (otra.accion === 'revisar_monto') next.estado = 'pagado_revisar_monto'

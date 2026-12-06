@@ -64,9 +64,7 @@ export function decidirPago(
     if (!prev.stockClaimId && cobrado && !prev.payments?.[`${pago.id}:approved`]) return { accion: 'ignorar', clave }
     return { accion: 'devolver', clave }
   }
-  if (cobrado && (pago.status === 'rejected' || pago.status === 'cancelled' || pago.status === 'in_process' || pago.status === 'pending')) {
-    return { accion: 'ignorar', clave }
-  }
+  if (cobrado) return { accion: 'ignorar', clave }
   if (pago.status === 'rejected' || pago.status === 'cancelled') return { accion: 'cancelar', clave }
   return { accion: 'pendiente', clave }
 }

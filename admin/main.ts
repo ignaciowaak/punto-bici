@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { get, getDatabase, ref, set, update } from 'firebase/database'
 import { el, vaciar } from '../src/dom.ts'
-import { recalcularRutas } from '../shared/arbol.ts'
+import { claveRedireccion, recalcularRutas } from '../shared/arbol.ts'
 import { regenerarIndice } from '../shared/buscar.ts'
 import { urlEntrega } from '../shared/cloudinary.ts'
 import { slugify } from '../shared/formato.ts'
@@ -700,9 +700,9 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
     const redirs = { ...data.redirecciones }
     for (const vieja of Object.values(data.categorias)) {
       const nueva = todas[vieja.id]
-      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) redirs[vieja.ruta] = `/categoria/${nueva.ruta}`
+      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) redirs[claveRedireccion(vieja.ruta)] = `/categoria/${nueva.ruta}`
     }
-    await set(ref(db, nodo('categorias')), todas)
+    await update(ref(db, nodo('categorias')), todas)
     await set(ref(db, nodo('redirecciones')), redirs)
     categoriaEnEdicion = null
     await publicarIndice()

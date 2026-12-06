@@ -56,7 +56,7 @@ export const handler = async (event: Evento) => {
   if (fallo === 'reintentar') {
     await dbSet('mpConexion', {
       blob: nodo?.blob,
-      necesitaReconectar: false,
+      necesitaReconectar: nodo?.necesitaReconectar === true,
       alertaRenovacion: 'Mercado Pago no respondió. Se reintenta en la próxima corrida.',
       actualizado: Date.now(),
     })
