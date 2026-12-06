@@ -5,8 +5,13 @@
  */
 import { writeFileSync } from 'node:fs'
 import { construirSemilla } from '../data/semilla.ts'
+import { nodo } from '../shared/raiz.ts'
 
-const DB = process.env.FIREBASE_DATABASE_URL || 'https://the-pic-c437e-default-rtdb.firebaseio.com'
+const DB = process.env.FIREBASE_DATABASE_URL?.replace(/\/$/, '')
+if (!DB) {
+  console.error('Falta FIREBASE_DATABASE_URL')
+  process.exit(1)
+}
 
 async function put(path: string, value: unknown) {
   const res = await fetch(`${DB}/${path}.json`, {
@@ -39,7 +44,7 @@ if (process.argv.includes('--dump')) {
 }
 
 for (const [path, value] of nodos) {
-  await put(path, value)
+  await put(nodo(path), value)
   console.log('ok', path)
 }
 console.log('Listo. No se escribieron fotos ni pedidos.')

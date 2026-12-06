@@ -1,7 +1,12 @@
 import type { Banner, Categoria, Config, IndiceItem, Producto, Promo } from '../shared/tipos.ts'
 import { stockTotal } from '../shared/buscar.ts'
+import { nodo } from '../shared/raiz.ts'
 
-const DB = 'https://the-pic-c437e-default-rtdb.firebaseio.com'
+function baseDatos(): string {
+  const url = import.meta.env.VITE_FIREBASE_DATABASE_URL as string | undefined
+  if (!url) throw new Error('Falta VITE_FIREBASE_DATABASE_URL')
+  return url.replace(/\/$/, '')
+}
 const CACHE = 'pb_datos_v1'
 
 export type Datos = {
@@ -46,7 +51,7 @@ function avisar() {
 }
 
 async function getJson<T>(path: string): Promise<T | null> {
-  const res = await fetch(`${DB}/${path}.json`)
+  const res = await fetch(`${baseDatos()}/${nodo(path)}.json`)
   if (!res.ok) throw new Error(String(res.status))
   return (await res.json()) as T | null
 }

@@ -12,12 +12,20 @@
       ".read": true,
       ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
       "negocio": {
-        "nombre": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
-        "whatsapp": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 20)" },
-        "email": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 120)" }
+        "nombre": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+        },
+        "whatsapp": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 20)"
+        },
+        "email": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 120)"
+        }
       },
       "textos": {
-        "$k": { ".validate": "newData.isString() && newData.val().length <= 2000" }
+        "$k": {
+          ".validate": "newData.isString() && newData.val().length <= 2000"
+        }
       }
     },
     "categorias": {
@@ -34,8 +42,12 @@
         ".validate": "newData.hasChildren(['nombre','precio','stock','slug']) && newData.child('nombre').isString() && newData.child('nombre').val().length >= 2 && newData.child('nombre').val().length <= 80 && newData.child('precio').isNumber() && newData.child('precio').val() > 0 && newData.child('precio').val() < 100000000 && newData.child('stock').isNumber() && newData.child('stock').val() >= 0 && newData.child('slug').isString() && newData.child('slug').val().length <= 90 && (!newData.child('descripcion').exists() || (newData.child('descripcion').isString() && newData.child('descripcion').val().length <= 5000))",
         "fotos": {
           "$i": {
-            "publicId": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))" },
-            "url": { ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || newData.val().beginsWith('https://')))" }
+            "publicId": {
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
+            },
+            "url": {
+              ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || newData.val().beginsWith('https://')))"
+            }
           }
         }
       }
@@ -60,7 +72,9 @@
     "redirecciones": {
       ".read": true,
       ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
-      "$k": { ".validate": "newData.isString() && newData.val().matches(/^\\/.{0,180}$/)" }
+      "$k": {
+        ".validate": "newData.isString() && newData.val().matches(/^\\/.{0,180}$/)"
+      }
     },
     "banners": {
       ".read": true,
@@ -71,9 +85,15 @@
     },
     "pedidos": {
       ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
+      ".write": false,
+      ".indexOn": [
+        "creado"
+      ]
+    },
+    "pedidosPorClave": {
+      ".read": false,
       ".write": false
     },
-    "pedidosPorClave": { ".read": false, ".write": false },
     "customers": {
       ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
       ".write": false
@@ -94,6 +114,25 @@
       ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
       ".write": false
     },
-    "meta": { ".read": false, ".write": false }
+    "meta": {
+      ".read": false,
+      ".write": false
+    },
+    "stockMov": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
+      ".write": false
+    },
+    "$other": {
+      ".read": false,
+      ".write": false
+    },
+    "mpConexion": {
+      ".read": false,
+      ".write": false
+    },
+    "oauthMp": {
+      ".read": false,
+      ".write": false
+    }
   }
 }
