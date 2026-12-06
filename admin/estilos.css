@@ -1,27 +1,235 @@
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/inter-latin.woff2') format('woff2')}
-:root{--rojo:#D00A0A;--tinta:#1A1A1A;--gris:#5C5C5C;--linea:#E5E5E5;--fondo:#F3F3F3}
-*{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--fondo);color:var(--tinta)}
-a{color:inherit}
-button,input,select,textarea{font:inherit}
-.login{max-width:420px;margin:48px auto;background:#fff;padding:24px;border-radius:14px}
-.layout{display:grid;grid-template-columns:220px 1fr;min-height:100dvh}
-.side{background:#0D0D0D;color:#fff;padding:16px;display:flex;flex-direction:column;gap:4px}
-.side a,.side button{color:#fff;background:transparent;border:0;text-align:left;padding:10px 8px;border-radius:8px;text-decoration:none;min-height:44px}
-.side a.activo,.side a:hover{background:#2a2a2a}
-main{padding:16px}
-.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-.num{font-size:28px;font-weight:800}
-table{width:100%;border-collapse:collapse;background:#fff}
-th,td{text-align:left;padding:8px;border-bottom:1px solid var(--linea);vertical-align:top}
-.btn{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--rojo);color:#fff;font-weight:600;cursor:pointer}
-.btn.sec{background:#fff;color:#1A1A1A;border:2px solid #1A1A1A}
-.campo{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
-.campo input,.campo select,.campo textarea{min-height:44px;border:1px solid #767676;border-radius:8px;padding:8px}
-.arbol{padding-left:16px}
-.fila{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}
-.bar{height:8px;background:#FDECEC;border-radius:99px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--rojo)}
-.aviso{background:#FFF3DC;padding:8px 12px;border-radius:8px}
-@media(max-width:800px){.layout{grid-template-columns:1fr}.side{flex-direction:row;overflow:auto}}
+/* Capa E1 de componentes y layout del panel.
+   Usa las variables de tokens.css y las clases del markup actual
+   (login, card, btn, campo, table, ad-nav, ad-bottom, ad-modal, etc.).
+   Los selectores viejos .layout/.side no aplican al shell nuevo. */
+
+/* —— Login (tarjeta centrada; el wordmark no puede ir blanco) —— */
+.login{
+  max-width:420px;
+  width:calc(100% - 32px);
+  margin:48px auto;
+  padding:32px 24px;
+}
+.login .ad-marca,
+.card .ad-marca{
+  color:var(--ad-texto);
+  text-align:center;
+}
+.login .ad-marca small,
+.card .ad-marca small{color:var(--ad-texto-3)}
+.login h1{text-align:center}
+.login .btn:not(.sec){width:100%}
+.login .btn.sec,
+.login .btn.sec:hover{
+  background:transparent;
+  border:0;
+  color:var(--ad-texto);
+  width:100%;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.login > p:last-child{
+  margin:16px 0 0;
+  font-size:13px;
+  line-height:18px;
+  color:var(--ad-texto-3);
+  text-align:center;
+}
+.login [role="alert"],
+.login .alerta{
+  background:var(--pb-rojo-tinte);
+  color:var(--pb-error);
+  padding:8px 12px;
+  border-radius:var(--ad-r2);
+  margin:0 0 16px;
+}
+
+/* —— Shell: barra, header, contenido, barra inferior —— */
+.ad-app{background:var(--ad-fondo)}
+.ad-nav{
+  scrollbar-width:thin;
+  scrollbar-color:var(--ad-nav-hover) transparent;
+}
+.ad-nav a{gap:8px}
+.ad-salir{
+  border-radius:var(--ad-r2);
+  width:100%;
+}
+.ad-salir:hover{background:var(--ad-nav-hover);color:#fff}
+.ad-header a{
+  color:var(--ad-acento);
+  text-decoration:none;
+  font-weight:600;
+  min-height:var(--ad-ctl);
+  display:inline-flex;
+  align-items:center;
+}
+.ad-header a:hover{text-decoration:underline}
+.ad-header strong{
+  font-family:var(--fuente-marca);
+  font-style:italic;
+  font-weight:800;
+  font-size:18px;
+}
+.ad-migas a{color:var(--ad-texto-3);text-decoration:none}
+.ad-migas a:hover{color:var(--ad-texto);text-decoration:underline}
+.ad-migas li + li::before{content:"/";margin-right:6px;color:var(--ad-texto-3)}
+.ad-bottom{padding-bottom:env(safe-area-inset-bottom,0)}
+
+/* —— Botones: carbón; rojo solo en el modal de peligro —— */
+.btn,
+.ad-btn,
+a.btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  text-decoration:none;
+  color:#fff;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.btn:active,
+.ad-btn:active{filter:brightness(.9)}
+.btn:disabled,
+.ad-btn:disabled{
+  opacity:.55;
+  cursor:not-allowed;
+  filter:none;
+}
+.btn.sec,
+.ad-btn--secundario{color:var(--ad-texto)}
+.ad-btn--peligro:active{background:var(--ad-peligro-activo)}
+.ad-btn--peligro-suave{
+  background:#fff;
+  color:var(--pb-error);
+  border:1px solid var(--pb-error);
+}
+.ad-btn--peligro-suave:hover{background:var(--pb-rojo-tinte)}
+.ad-btn--fantasma{
+  background:transparent;
+  color:var(--ad-texto);
+  border:0;
+}
+.ad-btn--fantasma:hover{background:var(--ad-hover)}
+
+/* —— Campos —— */
+.campo span{font-weight:500}
+.campo input,
+.campo select,
+.campo textarea{
+  width:100%;
+  appearance:none;
+}
+.campo select{
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231A1A1A' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  padding-right:36px;
+}
+.campo textarea{min-height:96px;resize:vertical}
+.campo input:disabled,
+.campo select:disabled,
+.campo textarea:disabled{background:var(--pb-gris-100);color:var(--ad-texto-3)}
+
+/* —— Tarjetas, métricas, grilla —— */
+.card,
+.ad-tarjeta{overflow:auto}
+@media(max-width:767px){
+  .card,.ad-tarjeta{padding:16px}
+}
+.grid{gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.grid > .card{min-height:112px;margin-bottom:0}
+.num{font-size:28px;line-height:32px;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* —— Tablas —— */
+table{min-width:100%}
+thead th{
+  position:sticky;
+  top:0;
+  background:#fff;
+  font-size:13px;
+  font-weight:600;
+  color:var(--ad-texto-2);
+  height:var(--ad-fila);
+  padding:0 12px;
+  border-bottom:1px solid var(--ad-borde);
+}
+th,td{padding:10px 12px;height:var(--ad-fila)}
+tbody tr:hover{background:var(--ad-hover)}
+caption{caption-side:top}
+
+/* —— Badges —— */
+.ad-badge{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  height:24px;
+  padding:0 8px;
+  border-radius:var(--ad-r1);
+  font-size:12px;
+  line-height:16px;
+  font-weight:600;
+  background:var(--pb-gris-200);
+  color:var(--ad-texto);
+}
+.ad-badge--exito{background:var(--pb-exito-tinte);color:var(--pb-exito)}
+.ad-badge--aviso{background:var(--pb-aviso-tinte);color:var(--pb-aviso)}
+.ad-badge--error{background:var(--pb-rojo-tinte);color:var(--pb-error)}
+.ad-badge--info{background:var(--ad-acento-tinte);color:var(--ad-acento)}
+.ad-badge--neutro{background:var(--pb-gris-200);color:var(--ad-texto-2)}
+
+/* —— Avisos, barras, alertas —— */
+.aviso{
+  border:1px solid var(--pb-aviso);
+  margin:0 0 12px;
+}
+.alerta{
+  background:var(--pb-rojo-tinte);
+  color:var(--pb-error);
+  padding:8px 12px;
+  border-radius:var(--ad-r2);
+  margin:0 0 12px;
+}
+.bar{
+  height:8px;
+  background:var(--pb-rojo-tinte);
+  border-radius:var(--ad-r4);
+  overflow:hidden;
+}
+.bar i{
+  display:block;
+  height:100%;
+  background:var(--ad-acento);
+  border-radius:var(--ad-r4);
+}
+
+/* —— Modales y toasts —— */
+.ad-dialogo h2{font-size:16px;line-height:24px;font-weight:600;margin:0 0 12px}
+.ad-dialogo p{margin:0 0 20px;line-height:20px}
+.ad-dialogo .fila{justify-content:flex-end;gap:8px}
+.ad-toast{
+  box-shadow:var(--ad-sombra-2);
+  font-size:14px;
+  line-height:20px;
+}
+
+@media(max-width:767px){
+  .ad-dialogo{
+    position:fixed;
+    left:0;right:0;bottom:0;top:auto;
+    max-width:none;
+    width:100%;
+    max-height:90dvh;
+    border-radius:12px 12px 0 0;
+    padding:24px 16px calc(16px + env(safe-area-inset-bottom,0));
+  }
+  .ad-modal{align-items:end;place-items:stretch;padding:0}
+  .ad-toast{
+    left:16px;
+    right:16px;
+    bottom:calc(80px + env(safe-area-inset-bottom,0));
+    max-width:none;
+  }
+  .login{margin:24px auto 32px}
+}
