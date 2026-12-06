@@ -695,10 +695,12 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
           pintar()
           return
         }
-        const dlg = el('div', { class: 'card' })
-        dlg.append(el('p', {}, [`Ocultar «${c.nombre}».`]))
-        const solo = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar la categoría'])
-        const ambos = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar también los productos'])
+        const dlg = el('div', { class: 'card', role: 'group', 'aria-label': `Ocultar ${c.nombre}` })
+        dlg.append(el('p', {}, [`¿Cómo querés ocultar «${c.nombre}»?`]))
+        dlg.append(el('p', {}, ['Solo ocultar del menú: la categoría deja de verse. Sus productos siguen en la tienda.']))
+        dlg.append(el('p', {}, ['Ocultar también sus productos: dejan de verse en la tienda y en la búsqueda.']))
+        const solo = el('button', { class: 'btn sec', type: 'button' }, ['Solo ocultar del menú'])
+        const ambos = el('button', { class: 'btn sec', type: 'button' }, ['Ocultar también sus productos'])
         solo.addEventListener('click', async () => {
           await update(ref(db, nodo(`categorias/${c.id}`)), { visible: false, ocultarProductos: false })
           await publicarIndice()
