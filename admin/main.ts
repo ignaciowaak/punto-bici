@@ -385,16 +385,35 @@ async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
   table.append(el('tr', {}, [el('th', {}, ['Nombre']), el('th', {}, ['Precio']), el('th', {}, ['Stock']), el('th', {}, ['Visible'])]))
   for (const p of Object.values(data.catalogo)) {
     const tr = el('tr')
-    const precio = el('input', { value: String(p.precio), inputmode: 'numeric' }) as HTMLInputElement
-    const stock = el('input', { value: String(p.stock), inputmode: 'numeric' }) as HTMLInputElement
+    const precio = el('input', { value: String(p.precio), inputmode: 'numeric', 'aria-label': `Precio de ${p.nombre}` }) as HTMLInputElement
+    const sumar = el('input', { value: '1', inputmode: 'numeric', 'aria-label': `Unidades a sumar de ${p.nombre}` }) as HTMLInputElement
+    const reponer = el('button', { class: 'btn sec', type: 'button' }, ['+ Reponer'])
+    reponer.addEventListener('click', async () => {
+      const cantidad = Math.round(Number(sumar.value))
+      if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 999) {
+        toast('Poné un número de 1 a 999.')
+        return
+      }
+      const token = await user?.getIdToken()
+      const res = await fetch(apiUrl('/api/admin-accion'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ accion: 'reponer', id: p.id, cantidad }),
+      })
+      if (!res.ok) toast('No pudimos sumar el stock.')
+      else toast(`Sumaste ${cantidad} unidades a «${p.nombre}».`)
+      pintar()
+    })
+    const stockCelda = el('div', { class: 'fila' }, [String(p.stock), sumar, reponer])
     const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar'])
     guardar.addEventListener('click', async () => {
-      const antes = { precio: p.precio, stock: p.stock }
-      await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: Number(precio.value), stock: Number(stock.value) })
+      const antes = p.precio
+      await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: Number(precio.value) })
       await publicarIndice()
+      toast(`Precio de «${p.nombre}» guardado.`)
       const des = el('button', { class: 'btn sec', type: 'button' }, ['Deshacer'])
       des.addEventListener('click', async () => {
-        await update(ref(db, nodo(`catalogo/${p.id}`)), antes)
+        await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: antes })
         await publicarIndice()
         pintar()
       })
@@ -406,7 +425,7 @@ async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
       history.pushState({}, '', `/productos/${p.id}`)
       pintar()
     })
-    tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stock]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
+    tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stockCelda]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
     table.append(tr)
   }
   box.append(table)
@@ -438,6 +457,7 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
   if (p?.destacado) dest.checked = true
   box.append(el('label', {}, [dest, ' Destacado']))
   box.append(el('p', { class: 'aviso' }, ['Las fotos se comprimen en el navegador y se suben a Cloudinary. En la base solo se guarda el enlace (secure_url) y el public_id.']))
+  const fotosQuitadas: string[] = []
   const fotosActuales: { publicId?: string; url?: string; alt?: string; orden?: number }[] = (p?.fotos ?? []).map((f) => ({
     publicId: f.publicId,
     url: f.url,
@@ -465,23 +485,18 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
           const subida = await subirCloudinary(archivo, foto.publicId)
           const anterior = foto.publicId
           fotosActuales[index] = { publicId: subida.publicId, url: subida.url, alt: alt.value || p?.nombre || '', orden: index }
-          if (anterior && anterior !== subida.publicId) await borrarCloudinary(anterior)
-          if (p) await set(ref(db, nodo(`catalogo/${p.id}/fotos`)), fotosActuales)
+          if (anterior && anterior !== subida.publicId) fotosQuitadas.push(anterior)
           pintarFotos()
         } catch (err) {
           estado.textContent = err instanceof Error ? err.message : 'No se pudo reemplazar la foto.'
         }
       })
       const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
-      quitar.addEventListener('click', async () => {
-        try {
-          if (foto.publicId) await borrarCloudinary(foto.publicId)
-          fotosActuales.splice(index, 1)
-          if (p) await set(ref(db, nodo(`catalogo/${p.id}/fotos`)), fotosActuales)
-          pintarFotos()
-        } catch (err) {
-          estado.textContent = err instanceof Error ? err.message : 'No se pudo borrar la foto.'
-        }
+      quitar.addEventListener('click', () => {
+        if (foto.publicId) fotosQuitadas.push(foto.publicId)
+        fotosActuales.splice(index, 1)
+        pintarFotos()
+        toast('Foto quitada. Se borra de Cloudinary cuando guardes el producto.')
       })
       fila.append(alt, reemplazar, quitar)
       listaFotos.append(fila)
@@ -537,8 +552,16 @@ function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | nul
       actualizado: Date.now(),
     }
     await set(ref(db, nodo(`catalogo/${nuevoId}`)), producto)
+    for (const publicId of fotosQuitadas) {
+      try {
+        await borrarCloudinary(publicId)
+      } catch {
+        toast('La foto ya no está en el producto, pero no pudimos borrarla de Cloudinary. Queda sin usar.')
+      }
+    }
     await publicarIndice()
-    history.pushState({}, '', '/productos')
+    toast('Producto guardado.')
+    history.pushState({}, '', `/productos/${nuevoId}`)
     pintar()
   })
   return box
