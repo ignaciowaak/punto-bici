@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { get, getDatabase, ref, set, update } from 'firebase/database'
-import { el, vaciar } from '../src/dom.ts'
+import { el, foco, vaciar } from '../src/dom.ts'
+import { modal, toast } from './ui/dialogo.ts'
+import './css/tokens.css'
 import { catPathDe, claveRedireccion, puedeArchivar, recalcularRutas, renumerarHermanos, siguienteOrden } from '../shared/arbol.ts'
 import { accionesPanel, etiquetaPedido } from '../shared/pedidos.ts'
 import { validarCuotas } from '../shared/pago-estado.ts'
@@ -111,35 +113,67 @@ async function leer() {
   }
 }
 
-function layout(activo: string, contenido: Node) {
+const SECCIONES: [string, [string, string][]][] = [
+  ['', [['/', 'Inicio']]],
+  ['Ventas', [['/pedidos', 'Pedidos'], ['/turnos', 'Turnos']]],
+  ['Catálogo', [['/productos', 'Productos'], ['/categorias', 'Categorías'], ['/promociones', 'Promociones']]],
+  ['Tienda', [['/banners', 'Publicidad'], ['/contenido', 'Contenido']]],
+]
+
+function asegurarShell() {
+  if (document.querySelector('.ad-nav')) return
   vaciar(root)
-  const side = el('aside', { class: 'side' })
-  side.append(el('strong', {}, ['Punto Bici']))
-  const links: [string, string][] = [
-    ['/', 'Inicio'],
-    ['/pedidos', 'Pedidos'],
-    ['/productos', 'Productos'],
-    ['/categorias', 'Categorías'],
-    ['/promociones', 'Promociones'],
-    ['/banners', 'Publicidad'],
-    ['/contenido', 'Contenido'],
-    ['/turnos', 'Turnos'],
-  ]
-  for (const [href, texto] of links) {
-    const a = el('a', { href, class: activo === href || (href !== '/' && activo.startsWith(href)) ? 'activo' : '' }, [texto])
-    a.addEventListener('click', (ev) => {
-      ev.preventDefault()
-      history.pushState({}, '', href)
-      pintar()
-    })
-    side.append(a)
+  const nav = el('nav', { class: 'ad-nav sobre-oscuro', 'aria-label': 'Principal' })
+  nav.append(el('p', { class: 'ad-marca' }, ['PUNTO BICI', el('small', {}, ['Panel'])]))
+  for (const [rotulo, links] of SECCIONES) {
+    if (rotulo) nav.append(el('div', { class: 'ad-rotulo' }, [rotulo.toUpperCase()]))
+    for (const [href, texto] of links) {
+      const a = el('a', { href }, [texto])
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        history.pushState({}, '', href)
+        void pintar()
+      })
+      nav.append(a)
+    }
   }
-  const salir = el('button', { type: 'button' }, ['Salir'])
+  const salir = el('button', { class: 'ad-salir', type: 'button' }, ['Salir'])
   salir.addEventListener('click', () => signOut(auth))
-  side.append(salir)
-  const main = el('main')
-  main.append(contenido)
-  root.append(el('div', { class: 'layout' }, [side, main]))
+  nav.append(salir)
+  const header = el('header', { class: 'ad-header' })
+  header.append(el('strong', {}, ['Punto Bici']))
+  const tienda = String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '') || '/'
+  header.append(el('a', { href: tienda, target: '_blank', rel: 'noopener', 'aria-label': 'Ver tienda (se abre en una pestaña nueva)' }, ['Ver tienda']))
+  const main = el('main', { id: 'contenido', class: 'ad-contenido' })
+  root.append(el('div', { class: 'ad-app' }, [nav, el('div', { class: 'ad-main' }, [header, main])]))
+}
+
+function layout(activo: string, contenido: Node) {
+  asegurarShell()
+  document.querySelectorAll<HTMLAnchorElement>('.ad-nav a').forEach((a) => {
+    const href = a.getAttribute('href') || ''
+    const on = href === '/' ? activo === '/' : activo === href || activo.startsWith(href + '/')
+    if (on) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  })
+  const main = document.getElementById('contenido')!
+  const y = main.scrollTop
+  vaciar(main)
+  const seccion = activo === '/' ? 'Inicio' : (activo.split('/').filter(Boolean)[0] || 'Inicio')
+  const titulo = seccion.charAt(0).toUpperCase() + seccion.slice(1)
+  document.title = `${titulo} · Panel Punto Bici`
+  const migas = el('nav', { class: 'ad-migas', 'aria-label': 'Miguitas' })
+  const inicio = el('a', { href: '/' }, ['Inicio'])
+  inicio.addEventListener('click', (ev) => {
+    ev.preventDefault()
+    history.pushState({}, '', '/')
+    void pintar()
+  })
+  migas.append(el('ol', {}, [el('li', {}, [inicio]), el('li', { 'aria-hidden': 'true' }, ['/']), el('li', { 'aria-current': 'page' }, [titulo])]))
+  main.append(migas, contenido)
+  main.scrollTop = y
+  const h = main.querySelector('h1')
+  if (h instanceof HTMLElement) foco(h)
 }
 
 function rutaAdmin() {
@@ -284,7 +318,13 @@ function tarjetaMercadoPago() {
   conectar.addEventListener('click', () => void irAMercadoPago(conectar))
   reconectar.addEventListener('click', () => void irAMercadoPago(reconectar))
   desconectar.addEventListener('click', async () => {
-    if (!confirm('Si desconectás, la tienda no va a poder cobrar hasta que vuelvas a conectar.')) return
+    const sigue = await modal({
+      titulo: '¿Desconectar Mercado Pago?',
+      cuerpo: 'La tienda va a dejar de cobrar: los clientes van a ver «Pagos no disponibles por el momento». Los carritos no se pierden y los pedidos ya pagados no cambian. Podés volver a conectar cuando quieras.',
+      confirmar: 'Desconectar',
+      peligro: true,
+    })
+    if (!sigue) return
     const token = await user?.getIdToken()
     const res = await fetch(apiUrl('/api/mp-desconectar'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
     if (!res.ok) {
@@ -621,7 +661,7 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
       archivar.addEventListener('click', async () => {
         const puede = puedeArchivar(c.id, data.categorias, Object.values(data.catalogo))
         if (!puede.ok) {
-          alert(`No se puede archivar «${c.nombre}». Tiene ${puede.productos} productos y ${puede.hijas} subcategorías. Movelos antes de seguir.`)
+          void modal({ titulo: `No se puede archivar «${c.nombre}»`, cuerpo: `Tiene ${puede.productos} productos y ${puede.hijas} subcategorías. Movelos antes de seguir.`, confirmar: 'Entendido' })
           return
         }
         await update(ref(db, nodo(`categorias/${c.id}`)), { archivado: true, visible: false })
@@ -673,13 +713,13 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
     const parent = parentId ? data.categorias[parentId] : null
     const profundidad = parent ? parent.profundidad + 1 : 1
     if (profundidad + extra > 3) {
-      alert('El menú admite hasta 3 niveles. Para afinar (talle, rodado), usá un filtro.')
+      toast('El menú admite hasta 3 niveles. Para afinar (talle, rodado), usá un filtro.')
       return
     }
     const slug = slugify(String(fd.get('slug') || nombre))
     const id = editando?.id || slug
     if (!slug || Object.values(data.categorias).some((c) => c.slug === slug && c.id !== id)) {
-      alert('El slug tiene que ser único.')
+      toast('Esa dirección ya la usa otra categoría. Probá con otra.')
       return
     }
     const cat: Categoria = {
