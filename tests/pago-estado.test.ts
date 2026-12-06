@@ -32,6 +32,8 @@ describe('webhook de pago', () => {
     const pagado = { ...base, estado: 'preparando', stockDescontado: true, stockClaimId: '111', payments: { '111:approved': 'approved' }, total: 34000 }
     assert.equal(decidirPago(pagado, { id: '222', status: 'rejected', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
     assert.equal(decidirPago(pagado, { id: '222', status: 'in_process', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
+    assert.equal(decidirPago(pagado, { id: '222', status: 'in_mediation', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
+    assert.equal(decidirPago(pagado, { id: '222', status: 'authorized', amount: 34000, currency: 'ARS' }).accion, 'ignorar')
     const segundo = decidirPago(pagado, { id: '222', status: 'approved', amount: 34000, currency: 'ARS' })
     assert.equal(segundo.accion, 'ya')
     if (segundo.accion === 'ya') assert.equal(segundo.estado, 'preparando')

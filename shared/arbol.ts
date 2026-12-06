@@ -69,6 +69,11 @@ export function visibleEnTienda(c: Categoria, cats: Categoria[], productos: Prod
   return ramaConProductos(cats, c.id, productos, mapa)
 }
 
+/** Las claves de RTDB no admiten `/`. */
+export function claveRedireccion(ruta: string): string {
+  return ruta.replaceAll('/', '__')
+}
+
 export function recalcularRutas(cats: Record<string, Categoria>): Record<string, Categoria> {
   const lista = Object.values(cats)
   const mapa = new Map(lista.map((c) => [c.id, c]))

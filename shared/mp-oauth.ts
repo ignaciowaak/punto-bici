@@ -106,7 +106,7 @@ export function tokenEfectivo(opts: {
   env?: string | null
   ahora: number
 }): string | null {
-  if (!opts.reconectar && opts.cifrado && opts.clave) {
+  if (opts.cifrado && opts.clave) {
     const datos = abrirConexion(opts.cifrado, opts.clave)
     if (datos && datos.vence > opts.ahora) return datos.access_token
   }
@@ -119,7 +119,7 @@ const SEMANA_MS = 7 * 24 * 60 * 60 * 1000
 /** 5xx, 429 o red: reintentar. invalid_grant, o un 4xx con menos de 7 días: reconectar. */
 export function clasificarFalloRenovacion(status: number, error: string, vence: number, ahora: number): 'reconectar' | 'reintentar' {
   const txt = error.toLowerCase()
-  const grant = status === 401 || (status === 400 && (txt.includes('invalid_grant') || txt.includes('invalid_token')))
+  const grant = (status === 400 || status === 401) && (txt.includes('invalid_grant') || txt.includes('invalid_token'))
   if (grant) return 'reconectar'
   if (status === 0 || status === 429 || status >= 500) return 'reintentar'
   if (status >= 400 && status < 500 && vence - ahora < SEMANA_MS) return 'reconectar'

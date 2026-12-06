@@ -42,6 +42,35 @@ export function zonaDeBarrio(config: Config, barrio: string): { id: string; nomb
   return null
 }
 
+/** Valida el cuerpo del checkout y junta líneas repetidas del mismo producto. */
+export function leerItemsPedido(raw: unknown): { items: ItemIn[] } | { error: 'items' | 'cantidad' | 'variante' } {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 50) return { error: 'items' }
+  const grupos = new Map<string, ItemIn>()
+  for (const it of raw) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) return { error: 'items' }
+    const row = it as { id?: unknown; variante?: unknown; cantidad?: unknown; precioVisto?: unknown }
+    if (typeof row.id !== 'string' || row.id.length < 1 || row.id.length > 80) return { error: 'items' }
+    let variante: string | undefined
+    if (row.variante != null && row.variante !== '') {
+      if (typeof row.variante !== 'string' || row.variante.length > 80) return { error: 'variante' }
+      variante = row.variante
+    }
+    if (typeof row.cantidad !== 'number' || !Number.isInteger(row.cantidad) || row.cantidad < 1 || row.cantidad > 99) {
+      return { error: 'cantidad' }
+    }
+    const clave = `${row.id}\u0000${variante || ''}`
+    const prev = grupos.get(clave)
+    const suma = (prev?.cantidad || 0) + row.cantidad
+    grupos.set(clave, {
+      id: row.id,
+      variante,
+      cantidad: suma,
+      precioVisto: typeof row.precioVisto === 'number' ? row.precioVisto : prev?.precioVisto,
+    })
+  }
+  return { items: [...grupos.values()] }
+}
+
 export function cotizar(opts: {
   items: ItemIn[]
   entrega: { tipo: 'retiro' | 'envio'; barrio?: string }
@@ -55,7 +84,14 @@ export function cotizar(opts: {
   const cambios: Cambio[] = []
   const errores: string[] = []
   const lineas: Linea[] = []
+  const agrupados = new Map<string, ItemIn>()
   for (const it of opts.items) {
+    const clave = `${it.id}\u0000${it.variante || ''}`
+    const prev = agrupados.get(clave)
+    if (prev) prev.cantidad += it.cantidad
+    else agrupados.set(clave, { ...it })
+  }
+  for (const it of agrupados.values()) {
     const p = porId.get(it.id)
     if (!p || p.visible === false) {
       cambios.push({ id: it.id, nombre: it.id, tipo: 'no-disponible' })
@@ -70,11 +106,11 @@ export function cotizar(opts: {
     if (it.precioVisto != null && it.precioVisto !== precio) {
       cambios.push({ id: p.id, nombre: p.nombre, tipo: 'precio', antes: it.precioVisto, ahora: precio })
     }
-    let cantidad = Math.floor(it.cantidad)
-    if (!Number.isFinite(cantidad) || cantidad < 1) {
+    if (!Number.isInteger(it.cantidad) || it.cantidad < 1) {
       errores.push('cantidad')
       continue
     }
+    let cantidad = it.cantidad
     const max = Math.min(TOPE_CANTIDAD, stock)
     if (stock <= 0) {
       cambios.push({ id: p.id, nombre: p.nombre, tipo: 'agotado', ahora: 0 })

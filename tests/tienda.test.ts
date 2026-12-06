@@ -4,11 +4,11 @@ import { formatPrecio, horaCorta } from '../shared/formato.ts'
 import { estadoLocal, partesAR } from '../shared/horas.ts'
 import { resolverPrecio } from '../shared/promos.ts'
 import { buscarIndice, regenerarIndice } from '../shared/buscar.ts'
-import { cotizar } from '../shared/pedido.ts'
+import { cotizar, leerItemsPedido } from '../shared/pedido.ts'
 import { linkSeguro } from '../shared/links.ts'
 import { limpiarTelefono, sugerirEmail } from '../shared/validar.ts'
 import { manifiestoFirma, partesFirma } from '../shared/firma.ts'
-import { visibleEnTienda, porId } from '../shared/arbol.ts'
+import { claveRedireccion, visibleEnTienda, porId } from '../shared/arbol.ts'
 import type { Categoria, Config, Producto, Promo } from '../shared/tipos.ts'
 
 const horarios = {
@@ -129,6 +129,24 @@ describe('pedido y links', () => {
     assert.equal(linkSeguro('javascript:alert(1)'), null)
     assert.equal(linkSeguro('/productos'), '/productos')
     assert.equal(linkSeguro('https://wa.me/5492230000000')?.startsWith('https://'), true)
+  })
+  it('rechaza cantidades rotas y no suma de más el mismo producto', () => {
+    const nulo = leerItemsPedido([null])
+    const fracción = leerItemsPedido([{ id: 'a', cantidad: 1.5 }])
+    const larga = leerItemsPedido([{ id: 'a', variante: 'x'.repeat(5000), cantidad: 1 }])
+    assert.equal('error' in nulo && nulo.error, 'items')
+    assert.equal('error' in fracción && fracción.error, 'cantidad')
+    assert.equal('error' in larga && larga.error, 'variante')
+    const repetidos = Array.from({ length: 50 }, () => ({ id: 'a', cantidad: 20 }))
+    const leidos = leerItemsPedido(repetidos)
+    assert.equal('items' in leidos && leidos.items[0]?.cantidad, 1000)
+    const config = { envio: { zonas: {} } } as unknown as Config
+    const p: Producto = { id: 'a', slug: 'x', nombre: 'Cubierta', catId: 'c', catPath: ['c'], precio: 100, stock: 100 }
+    const r = cotizar({ items: repetidos, entrega: { tipo: 'retiro' }, productos: [p], promos: [], config })
+    assert.equal(r.lineas.length, 1)
+    assert.equal(r.lineas[0]?.cantidad, 20)
+    assert.equal(r.cambios[0]?.tipo, 'stock')
+    assert.equal(claveRedireccion('accesorios/asientos'), 'accesorios__asientos')
   })
   it('arma el manifiesto de la firma', () => {
     assert.equal(manifiestoFirma('99', 'abc', '170000'), 'id:99;request-id:abc;ts:170000;')

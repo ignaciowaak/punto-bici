@@ -20,7 +20,7 @@ import {
   type ItemCarrito,
 } from './estado.ts'
 import { resolverAlcance, urlSinAmbito } from '../shared/alcance.ts'
-import { listaCategorias, hijosDe, porId, visibleEnTienda, camino, descendientes, productoPublico } from '../shared/arbol.ts'
+import { claveRedireccion, listaCategorias, hijosDe, porId, visibleEnTienda, camino, descendientes, productoPublico } from '../shared/arbol.ts'
 import { estadoBotonPago } from '../shared/estado-pago.ts'
 import { cuotasParaMostrar } from '../shared/pago-estado.ts'
 import { buscarIndice, stockTotal } from '../shared/buscar.ts'
@@ -721,7 +721,8 @@ function redireccion(): string | null {
   const ruta = decodeURIComponent(m[1])
   if (Object.values(getDatos()!.categorias).some((c) => c.ruta === ruta)) return null
   const map = getDatos()!.redirecciones
-  return map[ruta] || map[ruta.split('/').pop() || ''] || null
+  const cola = ruta.split('/').pop() || ''
+  return map[claveRedireccion(ruta)] || map[ruta] || map[claveRedireccion(cola)] || map[cola] || null
 }
 
 function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false): HTMLElement {

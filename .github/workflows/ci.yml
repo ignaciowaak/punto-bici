@@ -14,3 +14,13 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
+      - run: npm run build
+      - run: npm run build:admin
+      - name: Compilar cada función
+        run: |
+          mkdir -p /tmp/pb-fns
+          for f in netlify/functions/*.ts; do
+            npx esbuild "$f" --bundle --platform=node --format=esm \
+              --outfile="/tmp/pb-fns/$(basename "$f" .ts).js" \
+              --external:firebase-admin
+          done
