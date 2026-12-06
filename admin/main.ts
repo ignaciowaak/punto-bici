@@ -1138,10 +1138,37 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
 
 function vistaTurnos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
-  box.append(el('h1', {}, ['Turnos, avisos y arrepentimientos']))
-  for (const t of Object.values(data.turnos)) box.append(el('div', { class: 'card' }, [`${t.id} · ${t.nombre} · ${t.servicio} · ${t.estado}`]))
-  for (const a of Object.values(data.avisos)) box.append(el('div', {}, [`Stock: ${a.productoId} · ${a.contacto}`]))
+  box.append(el('h1', {}, ['Turnos de service']))
+  const siguiente: Record<string, string> = { nuevo: 'contactado', contactado: 'hecho' }
+  const etiqueta: Record<string, string> = { nuevo: 'Marcar contactado', contactado: 'Marcar hecho' }
+  if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos nuevos. Cuando alguien pida uno desde la tienda, aparece acá.']))
+  for (const t of Object.values(data.turnos)) {
+    const fila = el('div', { class: 'card' })
+    fila.append(el('p', {}, [`${t.id} · ${t.nombre || ''} · ${t.servicio || ''} · ${t.estado || 'nuevo'}`]))
+    const paso = siguiente[t.estado || 'nuevo']
+    if (paso) {
+      const b = el('button', { class: 'btn', type: 'button' }, [etiqueta[t.estado || 'nuevo']])
+      b.addEventListener('click', async () => {
+        const token = await user?.getIdToken()
+        const res = await fetch(apiUrl('/api/admin-accion'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ accion: 'turno', id: t.id, estado: paso }),
+        })
+        if (res.ok) toast(`Turno ${t.id}: marcado como ${paso}.`)
+        else toast('No pudimos actualizar el turno.')
+        pintar()
+      })
+      fila.append(b)
+    }
+    box.append(fila)
+  }
+  box.append(el('h2', {}, ['Avisos de stock']))
+  if (!Object.keys(data.avisos).length) box.append(el('p', {}, ['Nadie pidió que le avisemos todavía.']))
+  for (const a of Object.values(data.avisos)) box.append(el('div', {}, [`${a.productoId} · ${a.contacto}`]))
+  box.append(el('h2', {}, ['Arrepentimientos']))
+  box.append(el('p', { class: 'aviso' }, ['Por ahora el estado se gestiona fuera del panel.']))
+  if (!Object.keys(data.arrepentimientos).length) box.append(el('p', {}, ['No hay arrepentimientos. Si un cliente usa el botón de arrepentimiento, lo ves acá.']))
   for (const a of Object.values(data.arrepentimientos)) box.append(el('div', {}, [`${a.codigo} · ${a.pedido} · ${a.email}`]))
-  if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos todavía.']))
   return box
 }
