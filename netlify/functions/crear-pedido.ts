@@ -1,16 +1,35 @@
 import { cotizar } from '../../shared/pedido.ts'
+import { cuotasParaCheckout } from '../../shared/pago-estado.ts'
+import { dniLimpio, dniValido, emailValido, limpiarTelefono, nombreValido, telefonoValido, textoCorto } from '../../shared/validar.ts'
 import type { Config, Producto, Promo } from '../../shared/tipos.ts'
 import { dbGet, dbSet, dbTx } from './_lib/db.ts'
 import { baseUrl, json, leerJson, type Evento } from './_lib/http.ts'
+import { ipDe, limitarIp, turnstileOk } from './_lib/limite.ts'
+import { tokenMercadoPago } from './_lib/mp.ts'
+import { rechazarOrigen } from './_lib/cors.ts'
 
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
+  const origen = rechazarOrigen(event)
+  if (origen) return origen
+  const ip = ipDe(event.headers)
+  if (!limitarIp(ip, 'pedido', 8)) return json(429, { error: 'limite' })
   const body = leerJson(event)
+  if (body.empresa) return json(200, { ok: true, ignorado: true })
+  if (!(await turnstileOk(body.turnstile, ip))) return json(400, { error: 'verificacion' })
   const items = Array.isArray(body.items) ? body.items : []
-  const cliente = (body.cliente ?? {}) as { nombre?: string; email?: string; telefono?: string }
+  const cliente = (body.cliente ?? {}) as { nombre?: unknown; email?: unknown; telefono?: unknown; dni?: unknown }
   const entrega = (body.entrega ?? {}) as { tipo?: string; calle?: string; piso?: string; barrio?: string; indicaciones?: string }
   const clave = String(body.clave || '')
   if (!clave || clave.length > 80) return json(400, { error: 'clave' })
+  const nombre = textoCorto(cliente.nombre, 60)
+  const email = textoCorto(cliente.email, 120)?.toLowerCase()
+  const telefono = typeof cliente.telefono === 'string' ? limpiarTelefono(cliente.telefono) : ''
+  const dni = typeof cliente.dni === 'string' ? dniLimpio(cliente.dni) : ''
+  if (!nombre || !nombreValido(nombre)) return json(400, { error: 'nombre' })
+  if (!email || !emailValido(email)) return json(400, { error: 'email' })
+  if (!telefonoValido(telefono)) return json(400, { error: 'telefono' })
+  if (!dniValido(dni)) return json(400, { error: 'dni' })
   const previa = await dbGet<{ pedidoId: string }>(`pedidosPorClave/${clave.replace(/[.#$/[\]]/g, '_')}`)
   if (previa?.pedidoId) {
     const ya = await dbGet<{ initPoint?: string; total?: number; token?: string }>(`pedidos/${previa.pedidoId}`)
@@ -37,11 +56,20 @@ export const handler = async (event: Evento) => {
   if (body.envioVisto != null && Number(body.envioVisto) !== cot.envio) {
     return json(409, { error: 'cambio', cambios: [{ tipo: 'precio', nombre: 'envío', antes: Number(body.envioVisto), ahora: cot.envio }] })
   }
-  const token = process.env.MP_ACCESS_TOKEN
-  if (!token) return json(503, { error: 'mp_no_configurado' })
-  const seq = await dbTx<number>('meta/secuencias/pedidos', (cur) => (Number(cur) || 0) + 1)
-  const n = seq.value || 1
-  const pedidoId = `PB-${String(n).padStart(6, '0')}`
+  const token = await tokenMercadoPago()
+  if (!token) return json(503, { error: 'pagos_no_disponibles' })
+  const claveSegura = clave.replace(/[.#$/[\]]/g, '_')
+  let pedidoId = previa?.pedidoId || ''
+  if (!pedidoId) {
+    const seq = await dbTx<number>('meta/secuencias/pedidos', (cur) => (Number(cur) || 0) + 1)
+    const n = seq.value || 1
+    pedidoId = `PB-${String(n).padStart(6, '0')}`
+    const reserva = await dbTx<{ pedidoId?: string }>(`pedidosPorClave/${claveSegura}`, (cur) => {
+      if (cur?.pedidoId) return cur
+      return { pedidoId }
+    })
+    if (reserva.value?.pedidoId && reserva.value.pedidoId !== pedidoId) pedidoId = reserva.value.pedidoId
+  }
   const acceso = crypto.randomUUID().replace(/-/g, '')
   const origen = baseUrl(event)
   const preference = {
@@ -53,9 +81,16 @@ export const handler = async (event: Evento) => {
         currency_id: 'ARS',
         unit_price: l.precio,
       })),
-      ...(cot.envio > 0 ? [{ id: 'envio', title: 'Envío en Mar del Plata', quantity: 1, currency_id: 'ARS', unit_price: cot.envio }] : []),
+      ...(cot.envio > 0
+        ? [{ id: 'envio', title: `Envío en ${config.negocio.ciudad || 'la ciudad'}`, quantity: 1, currency_id: 'ARS', unit_price: cot.envio }]
+        : []),
     ],
-    payer: { name: cliente.nombre, email: cliente.email, phone: { number: cliente.telefono } },
+    payer: {
+      name: nombre,
+      email,
+      phone: { number: telefono },
+      identification: { type: 'DNI', number: dni },
+    },
     back_urls: {
       success: `${origen}/pago/exito?pedido=${pedidoId}&t=${acceso}`,
       pending: `${origen}/pago/pendiente?pedido=${pedidoId}&t=${acceso}`,
@@ -68,8 +103,11 @@ export const handler = async (event: Evento) => {
     expires: true,
     expiration_date_from: new Date().toISOString(),
     expiration_date_to: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-    payment_methods: { excluded_payment_types: [{ id: 'ticket' }], installments: 12 },
-    statement_descriptor: 'PUNTOBICI',
+    payment_methods: {
+      excluded_payment_types: [{ id: 'ticket' }],
+      installments: cuotasParaCheckout(config.pagos?.cuotas),
+    },
+    statement_descriptor: (config.negocio.nombre || 'PUNTOBICI').replace(/[^A-Za-z0-9]/g, '').slice(0, 13) || 'PUNTOBICI',
     metadata: { pedido_id: pedidoId },
   }
   const mp = await fetch('https://api.mercadopago.com/checkout/preferences', {
@@ -87,7 +125,7 @@ export const handler = async (event: Evento) => {
     creado: Date.now(),
     actualizado: Date.now(),
     estado: 'pendiente_pago',
-    cliente: { nombre: cliente.nombre, email: String(cliente.email || '').toLowerCase(), telefono: cliente.telefono },
+    cliente: { nombre, email, telefono, dni },
     entrega: { tipo, calle: entrega.calle || '', piso: entrega.piso || '', barrio: entrega.barrio || '', costo: cot.envio, indicaciones: entrega.indicaciones || '' },
     items: cot.lineas,
     subtotal: cot.subtotal,

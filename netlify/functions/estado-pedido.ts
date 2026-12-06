@@ -1,38 +1,44 @@
 import { aplicarPago } from './_lib/pago.ts'
 import { dbGet } from './_lib/db.ts'
 import { json, type Evento } from './_lib/http.ts'
+import { ipDe, limitarIp } from './_lib/limite.ts'
+import { enmascararDni } from '../../shared/validar.ts'
 
 export const handler = async (event: Evento) => {
+  if (event.httpMethod !== 'GET') return json(405, { error: 'metodo' })
+  if (!limitarIp(ipDe(event.headers), 'estado', 30)) return json(429, { error: 'limite' })
   const q = event.queryStringParameters ?? {}
   const id = q.pedido || ''
   if (!/^PB-\d{6}$/.test(id)) return json(404, { error: 'no' })
-  if (q.payment_id && process.env.MP_ACCESS_TOKEN) {
-    try {
-      await aplicarPago(q.payment_id)
-    } catch {
-      /* el webhook puede llegar después */
-    }
-  }
   const pedido = await dbGet<{
     id: string
     token?: string
     estado: string
-    cliente?: { email?: string; nombre?: string }
+    cliente?: { email?: string; nombre?: string; dni?: string }
     items?: { nombre: string; cantidad: number; precio: number }[]
     total?: number
     entrega?: { tipo?: string }
   }>(`pedidos/${id}`)
   if (!pedido) return json(404, { error: 'no' })
   const email = (q.email || '').trim().toLowerCase()
-  const tokenOk = q.t && pedido.token && q.t === pedido.token
-  const emailOk = email && pedido.cliente?.email && email === pedido.cliente.email.toLowerCase()
-  if (!tokenOk && !emailOk) return json(404, { error: 'no' })
+  const tokenOk = Boolean(q.t && pedido.token && q.t === pedido.token)
+  const dniOk = Boolean(q.dni && pedido.cliente?.dni && q.dni.replace(/\D/g, '') === pedido.cliente.dni.slice(-3))
+  const emailOk = Boolean(email && pedido.cliente?.email && email === pedido.cliente.email.toLowerCase())
+  if (!tokenOk && !(emailOk && dniOk)) return json(404, { error: 'no' })
+  if (q.payment_id) {
+    try {
+      await aplicarPago(q.payment_id, id)
+    } catch {
+      /* el webhook puede llegar después */
+    }
+  }
+  const fresco = (await dbGet<typeof pedido>(`pedidos/${id}`)) || pedido
   return json(200, {
-    id: pedido.id,
-    estado: pedido.estado,
-    total: pedido.total,
-    entrega: pedido.entrega?.tipo,
-    items: (pedido.items ?? []).map((it) => ({ nombre: it.nombre, cantidad: it.cantidad, precio: it.precio })),
-    email: pedido.cliente?.email,
+    id: fresco.id,
+    estado: fresco.estado,
+    total: fresco.total,
+    entrega: fresco.entrega?.tipo,
+    items: (fresco.items ?? []).map((it) => ({ nombre: it.nombre, cantidad: it.cantidad, precio: it.precio })),
+    dni: enmascararDni(fresco.cliente?.dni || ''),
   })
 }

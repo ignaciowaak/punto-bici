@@ -290,7 +290,7 @@ function textoAbierto(): { texto: string; clase: string } {
 function logo(): HTMLElement {
   const d = getDatos()!
   const a = el('a', { class: 'logo', href: '/', 'aria-label': d.config.negocio.nombre })
-  const foto = urlFoto(d.config.logo, cloud(), 240)
+  const foto = urlFoto(d.config.logo, cloud(), 'mini')
   if (foto) {
     const img = el('img', { src: foto, alt: d.config.logo?.alt || d.config.negocio.nombre, width: '160', height: '44' })
     a.append(img)
@@ -308,7 +308,7 @@ function logo(): HTMLElement {
 
 function buscaBox(desk: boolean): HTMLElement {
   const amb = alcanceActual()
-  const wrap = el('form', { class: desk ? 'busca busca-desk' : 'busca', id: desk ? 'busca' : 'busca', role: 'search' })
+  const wrap = el('form', { class: 'busca', id: desk ? 'busca' : 'busca-movil', role: 'search' })
   if (!desk) wrap.id = 'busca-movil'
   if (desk) wrap.id = 'busca'
   const inputId = desk ? 'q' : 'q-movil'
@@ -331,7 +331,7 @@ function buscaBox(desk: boolean): HTMLElement {
     value: borrador,
   }) as HTMLInputElement
   wrap.append(input)
-  wrap.append(el('button', { class: 'icono-btn', type: 'submit', 'aria-label': t('buscar'), style: 'color:#1A1A1A' }, [icono('search', 22)]))
+  wrap.append(el('button', { class: 'icono-btn', type: 'submit', 'aria-label': t('buscar') }, [icono('search', 22)]))
   const panel = el('div', { class: 'sugerencias oculto', id: desk ? 'lista-sug' : 'lista-sug-m', role: 'listbox' })
   wrap.append(panel)
   let timer = 0
@@ -424,6 +424,7 @@ function shell(): HTMLElement {
   estTxt.append(est.texto)
   barra.append(estTxt)
   barra.append(el('span', { class: 'resto' }, [d.config.negocio.direccion]))
+  barra.append(el('a', { class: 'btn-arrep', href: '/arrepentimiento', style: 'margin-left:auto' }, [t('arrepentimiento')]))
   const redes = el('span', { class: 'resto', style: 'margin-left:auto;display:flex;gap:8px' })
   redes.append(...redesLinks())
   barra.append(redes)
@@ -699,24 +700,33 @@ function redireccion(): string | null {
   return map[ruta] || map[ruta.split('/').pop() || ''] || null
 }
 
-function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, ancho: number, prioridad = false): HTMLElement {
+function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false): HTMLElement {
   const box = el('div', { class: 'foto' })
   const foto = (p.fotos ?? []).slice().sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))[0]
-  const url = urlFoto(foto, cloud(), ancho)
+  const url = urlFoto(foto, cloud(), tamano)
+  const borrosa = urlFoto(foto, cloud(), 'borrosa')
   if (!url) {
     const ph = el('div', { class: 'ph-foto' })
     ph.append(icono('bike', 32), el('span', {}, [t('fotoPronto')]))
     box.append(ph)
     return box
   }
+  if (borrosa) {
+    const fondo = el('img', { src: borrosa, alt: '', width: '32', height: '32', 'aria-hidden': 'true', style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(0)' })
+    box.append(fondo)
+  }
   const img = el('img', {
     src: url,
     alt: foto?.alt || p.nombre,
-    width: String(ancho),
-    height: String(ancho),
+    width: tamano === 'grande' ? '900' : '400',
+    height: tamano === 'grande' ? '900' : '400',
     decoding: 'async',
-    srcset: srcsetFoto(foto, cloud(), [320, 640, 960]),
-    sizes: '(min-width:1024px) 200px, 45vw',
+    srcset: srcsetFoto(foto, cloud()),
+    sizes: tamano === 'grande' ? '(min-width:1024px) 50vw, 100vw' : '(min-width:1024px) 200px, 45vw',
+  })
+  img.addEventListener('click', () => {
+    const zoom = urlFoto(foto, cloud(), 'zoom')
+    if (zoom) img.setAttribute('src', zoom)
   })
   if (!prioridad) img.setAttribute('loading', 'lazy')
   else img.setAttribute('fetchpriority', 'high')
@@ -730,7 +740,7 @@ function tarjeta(p: Producto, i: number): HTMLElement {
   const badge = etiquetaPromo(precio)
   const card = el('article', { class: 'card' })
   const linkFoto = el('a', { href: `/producto/${p.slug}` })
-  linkFoto.append(fotoBox(p, 400, i < 4))
+  linkFoto.append(fotoBox(p, 'mini', i < 4))
   card.append(linkFoto)
   if (badge === 'oferta') card.append(el('span', { class: 'badge' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
   else if (badge === 'combo' || p.combo) card.append(el('span', { class: 'badge' }, [t('comboBadge')]))
@@ -791,8 +801,9 @@ function paginaInicio(main: HTMLElement) {
   slides.forEach((s, i) => {
     const slide = el('article', { class: 'slide', role: 'group', 'aria-roledescription': 'diapositiva', 'aria-label': `${i + 1} de ${slides.length}` })
     if (i > 0) slide.setAttribute('inert', '')
-    const img = urlFoto(s.imagen, cloud(), 1200)
+    const img = urlFoto(s.imagen, cloud(), 'zoom')
     if (img) {
+      slide.classList.add('slide-foto')
       slide.style.backgroundImage = `linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.35)),url("${img}")`
       slide.style.backgroundSize = 'cover'
       slide.style.backgroundPosition = 'center'
@@ -950,7 +961,7 @@ function bannersEn(parent: HTMLElement, ubicacion: string) {
   for (const b of items) {
     const href = linkSeguro(b.href || '') || ''
     const box = el(href ? 'a' : 'aside', { class: 'aviso-top', href: href || undefined, style: 'margin-top:16px;border-radius:14px;text-decoration:none' })
-    const img = urlFoto(b.imagen, cloud(), 1200)
+    const img = urlFoto(b.imagen, cloud(), 'zoom')
     if (img) box.append(el('img', { src: img, alt: b.imagen?.alt || b.titulo || '', width: '640', height: '200' }))
     const txt = el('div')
     if (b.titulo) txt.append(el('strong', {}, [b.titulo]))
@@ -1160,7 +1171,7 @@ function paginaProducto(main: HTMLElement) {
     cont.append(m)
   }
   const ficha = el('div', { class: 'ficha' })
-  ficha.append(fotoBox(p, 900, true))
+  ficha.append(fotoBox(p, 'grande', true))
   const info = el('div')
   if (p.marca) info.append(el('div', { class: 'dato' }, [p.marca]))
   info.append(el('h1', { class: 'h1' }, [p.nombre]))
@@ -1174,8 +1185,7 @@ function paginaProducto(main: HTMLElement) {
   if (precio.promo?.hasta && precio.precio < precio.lista) info.append(el('div', { class: 'hasta' }, [tx('hastaEl', { fecha: fechaCorta(precio.promo.hasta) })]))
   if (d.config.pagos.cuotas?.activo) {
     const n = d.config.pagos.cuotas.cantidad || 3
-    const importe = formatPrecio(precio.precio / n)
-    info.append(el('div', {}, [d.config.pagos.cuotas.sinInteres ? tx('cuotasSin', { n, importe }) : tx('cuotas', { n, importe })]))
+    info.append(el('div', {}, [d.config.pagos.cuotas.sinInteres ? tx('cuotasSin', { n }) : tx('cuotas', { n })]))
   }
   const stock = stockTotal(p)
   const umbral = d.config.stock?.umbralBajo ?? 3
@@ -1604,12 +1614,13 @@ function paginaPedido(main: HTMLElement) {
   const form = el('form')
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('numeroPedido')]), el('input', { name: 'pedido', required: 'true' })]))
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('email')]), el('input', { name: 'email', type: 'email', required: 'true' })]))
+  form.append(el('label', { class: 'campo' }, [el('span', {}, [t('ultimosDni') || 'Últimos 3 números del DNI']), el('input', { name: 'dni', inputmode: 'numeric', maxlength: '3', required: 'true' })]))
   form.append(el('button', { class: 'btn btn-rojo', type: 'submit' }, [t('verPedido')]))
   const out = el('div')
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
-    const res = await fetch(`/api/estado-pedido?pedido=${encodeURIComponent(String(fd.get('pedido')))}&email=${encodeURIComponent(String(fd.get('email')))}`)
+    const res = await fetch(`/api/estado-pedido?pedido=${encodeURIComponent(String(fd.get('pedido')))}&email=${encodeURIComponent(String(fd.get('email')))}&dni=${encodeURIComponent(String(fd.get('dni') || ''))}`)
     const data = await res.json().catch(() => ({}))
     vaciar(out)
     if (!res.ok) out.append(el('p', { class: 'alerta' }, [t('noEncontramosPedido')]))
@@ -1631,6 +1642,26 @@ function etiquetaEstado(estado: string): string {
     reembolsado: t('estadoReembolso'),
   }
   return map[estado] || estado
+}
+
+function claveCheckout(): string {
+  const previa = sessionStorage.getItem('pb_clave_checkout')
+  if (previa && previa.length >= 16 && previa.length <= 80) return previa
+  const clave = crypto.randomUUID()
+  sessionStorage.setItem('pb_clave_checkout', clave)
+  return clave
+}
+
+function widgetTurnstile(form: HTMLElement) {
+  const site = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+  if (!site) return
+  form.append(el('div', { class: 'cf-turnstile', 'data-sitekey': site }))
+  if (document.querySelector('script[data-turnstile]')) return
+  const s = document.createElement('script')
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'
+  s.async = true
+  s.dataset.turnstile = '1'
+  document.head.append(s)
 }
 
 function paginaCheckout(main: HTMLElement) {
@@ -1666,6 +1697,8 @@ function paginaCheckout(main: HTMLElement) {
   form.append(campoInput(t('nombre'), 'nombre', 'text', 'name'))
   form.append(campoInput(t('email'), 'email', 'email', 'email'))
   form.append(campoInput(t('celular'), 'telefono', 'tel', 'tel'))
+  form.append(campoInput(t('dni') || 'DNI', 'dni', 'text', 'off'))
+  form.append(el('p', { class: 'dato' }, [t('consentimientoDni') || 'El DNI se usa solo para identificar el pedido (Ley 25.326).']))
   const recuerda = el('label', { class: 'campo' })
   const chk = el('input', { type: 'checkbox', name: 'recordar' }) as HTMLInputElement
   recuerda.append(chk, ' ', t('recordar'))
@@ -1696,7 +1729,23 @@ function paginaCheckout(main: HTMLElement) {
   const err = el('div', { id: 'err-check', role: 'alert' })
   form.append(err)
   const pagar = el('button', { class: 'btn btn-rojo btn-lg btn-block', type: 'submit' }, [t('pagar')])
-  form.append(pagar)
+  const avisoPagos = el('p', { class: 'alerta' })
+  form.append(avisoPagos, pagar)
+  pagar.disabled = true
+  void fetch('/api/pagos-disponibles')
+    .then(async (r) => {
+      const data = (await r.json().catch(() => ({}))) as { disponible?: boolean }
+      if (data.disponible === false) {
+        avisoPagos.textContent = t('pagosNoDisponibles') || 'Pagos no disponibles por el momento'
+        return
+      }
+      pagar.disabled = false
+    })
+    .catch(() => {
+      pagar.disabled = false
+    })
+  form.append(el('label', { class: 'sr' }, [t('honeypot') || 'Sitio web', el('input', { name: 'empresa', tabindex: '-1', autocomplete: 'off' })]))
+  widgetTurnstile(form)
   form.append(el('p', {}, [t('pagoSeguro')]))
   form.append(el('p', {}, [t('aceptas') + ' ', el('a', { href: '/terminos' }, ['Términos']), ' · ', el('a', { href: '/privacidad' }, ['Privacidad'])]))
   const resumen = el('aside', { class: 'resumen' })
@@ -1713,7 +1762,7 @@ function paginaCheckout(main: HTMLElement) {
     for (const l of cot.lineas) {
       const row = el('div', { class: 'mini' })
       const p = productoPorId(l.id)
-      if (p) row.append(fotoBox(p, 96))
+      if (p) row.append(fotoBox(p, 'mini'))
       row.append(el('div', {}, [`${l.nombre} × ${l.cantidad}`, el('div', {}, [formatPrecio(l.precio * l.cantidad)])]))
       resumen.append(row)
     }
@@ -1754,6 +1803,8 @@ function paginaCheckout(main: HTMLElement) {
     if (!emailValido(email)) problemas.push({ id: 'email', msg: t('errorEmail') })
     else if (sugerirEmail(email)) problemas.push({ id: 'email', msg: tx('quisoDecirEmail', { email: sugerirEmail(email)! }) })
     if (!telefonoValido(tel)) problemas.push({ id: 'telefono', msg: t('errorCelular') })
+    const dni = String(fd.get('dni') || '').replace(/\D/g, '')
+    if (!/^\d{7,8}$/.test(dni)) problemas.push({ id: 'dni', msg: t('errorDni') || 'Escribí el DNI, de 7 u 8 números, sin puntos.' })
     if (eIn.checked && !sel.value) problemas.push({ id: 'barrio', msg: t('errorBarrio') })
     if (eIn.checked && String(fd.get('calle') || '').trim().length < 3) problemas.push({ id: 'calle', msg: t('errorCalle') })
     vaciar(err)
@@ -1784,18 +1835,31 @@ function paginaCheckout(main: HTMLElement) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items: getCarrito().map((it) => ({ ...it, precioVisto: precioVisto(it) })),
-        cliente: { nombre, email, telefono: tel },
+        cliente: { nombre, email, telefono: tel, dni },
         entrega: { tipo: eIn.checked ? 'envio' : 'retiro', calle: fd.get('calle'), piso: fd.get('piso'), barrio: sel.value, indicaciones: '' },
         nota: fd.get('nota'),
-        clave: crypto.randomUUID(),
+        clave: claveCheckout(),
+        empresa: String(fd.get('empresa') || ''),
+        turnstile: String(fd.get('cf-turnstile-response') || ''),
         envioVisto: cot.envio,
       }),
     })
     window.clearTimeout(lento)
     const data = await res.json().catch(() => ({}))
     if (res.status === 409) {
+      sessionStorage.removeItem('pb_clave_checkout')
       err.textContent = t('cambiosCheckout')
       pagar.disabled = false
+      return
+    }
+    if (data.ignorado) {
+      pagar.disabled = false
+      pagar.textContent = t('pagar')
+      return
+    }
+    if (data.error === 'pagos_no_disponibles') {
+      avisoPagos.textContent = t('pagosNoDisponibles') || 'Pagos no disponibles por el momento'
+      pagar.disabled = true
       return
     }
     if (!res.ok || !data.initPoint) {
@@ -1979,7 +2043,7 @@ function abrirCarrito(focoAlAbrir: boolean) {
       if (!p) continue
       vistos.set(it.id + (it.variante || ''), precioVisto(it))
       const row = el('div', { class: 'linea' })
-      row.append(fotoBox(p, 144))
+      row.append(fotoBox(p, 'mini'))
       const info = el('div')
       info.append(el('strong', {}, [p.nombre]))
       if (it.variante) info.append(el('div', { class: 'dato' }, [p.variantes?.[it.variante]?.nombre || '']))

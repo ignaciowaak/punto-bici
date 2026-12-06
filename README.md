@@ -1,6 +1,6 @@
 # Punto Bici
 
-Tienda online de la bicicletería Punto Bici (Mar del Plata, Zona Centro). El sitio público lee el catálogo por REST desde Firebase Realtime Database (plan Spark). El panel de administración es otra página, con Firebase Authentication. El único medio de pago es **Mercado Pago Checkout Pro**, creado por una función de Netlify. Las fotos van a **Cloudinary** (cuando haya credenciales); la base solo guarda la URL y el `public_id`.
+Tienda online de la bicicletería Punto Bici (Mar del Plata, Zona Centro). El sitio público lee el catálogo por REST desde Firebase Realtime Database (plan Spark). El panel de administración es otra página, con Firebase Authentication. El único medio de pago es **Mercado Pago Checkout Pro**, creado por una función de Netlify. El retiro en el local también se paga online: no hay transferencia, descuento de contado ni pedido «reservado». La línea de cuotas («Hasta N cuotas sin interés con Mercado Pago») solo se muestra si el panel la activa, con la cantidad y la marca de sin interés; no se calcula el monto de cada cuota. Las fotos se piden a Cloudinary con `f_auto,q_auto`: miniatura `w_400`, ficha `w_900`, zoom `w_1200` y un fondo `w_32,e_blur:1000`. Firmar y borrar siguen en funciones de Netlify. Las fotos van a **Cloudinary** (cuando haya credenciales); la base solo guarda la URL y el `public_id`.
 
 ## Requisitos
 
@@ -9,26 +9,42 @@ Tienda online de la bicicletería Punto Bici (Mar del Plata, Zona Centro). El si
 - Una cuenta de Mercado Pago (para cobrar)
 - Una cuenta de Cloudinary del plan gratis (para las fotos; se puede dejar para después)
 
+## Urgente: reglas abiertas
+
+La Realtime Database de `the-pic-c437e` está hoy en **modo prueba**: acepta escrituras sin autenticación. Antes de cobrar, descargá un respaldo de las reglas y de los datos, y publicá a mano el contenido de `database.rules.json` desde la consola (Realtime Database → Rules).
+
+Publicar reglas **reemplaza el archivo entero**. Este repositorio no tiene un comando de deploy de reglas, CI no lo corre, y `firebase.json` no apunta a las reglas para que un `firebase deploy` no las pise. No corras `firebase deploy` ni `npm run seed` contra la base en vivo desde un script automático.
+
 ## Variables de entorno
 
-Copiá `.env.example` a `.env`. No subas `.env`.
+Copiá `.env.example` a `.env` en la tienda. No subas `.env`. Los secretos de Mercado Pago van **solo** al sitio Netlify de la tienda, nunca al panel y nunca con prefijo `VITE_`.
 
-| Variable | Para qué |
-|---|---|
-| `MP_ACCESS_TOKEN` | Access token de Mercado Pago. En pruebas empieza con `TEST-`. |
-| `MP_WEBHOOK_SECRET` | Secreto del webhook, para validar la firma `x-signature`. |
-| `URL` | URL pública del sitio. En local: `http://localhost:8888`. |
-| `FIREBASE_PROJECT_ID` | `the-pic-c437e` |
-| `FIREBASE_CLIENT_EMAIL` | Email de la cuenta de servicio. |
-| `FIREBASE_PRIVATE_KEY` | Clave privada de la cuenta de servicio. En Netlify, con `\n` escapados. |
-| `FIREBASE_DATABASE_URL` | `https://the-pic-c437e-default-rtdb.firebaseio.com` |
-| `FIREBASE_WEB_API_KEY` | API key pública (ya está en el ejemplo). |
-| `PB_ALLOW_OPEN_DB` | Solo en tu máquina, y solo si todavía no desplegaste las reglas. Poné `1`. En Netlify dejalo vacío. |
-| `CLOUDINARY_CLOUD_NAME` | Nombre de la nube. |
-| `CLOUDINARY_API_KEY` | API key. |
-| `CLOUDINARY_API_SECRET` | Secreto. Nunca va al navegador: la firma se arma en una función. |
+| Variable | Dónde | Para qué |
+|---|---|---|
+| `MP_CLIENT_ID` | Tienda | App de Mercado Pago. |
+| `MP_CLIENT_SECRET` | Tienda | Secreto de esa app. |
+| `MP_REDIRECT_URI` | Tienda | URL exacta del callback, por ejemplo `https://punto-bici.netlify.app/api/mp-oauth-callback`. |
+| `MP_TOKEN_ENC_KEY` | Tienda | Clave para cifrar los tokens en la base. `openssl rand -base64 32`. |
+| `MP_WEBHOOK_SECRET` | Tienda | Firma del webhook. Sigue en el entorno, no en la base. |
+| `MP_ACCESS_TOKEN` | Tienda | Respaldo opcional si todavía no conectaste la cuenta. |
+| `ADMIN_ORIGIN` | Tienda | Origen del panel, sin barra final. |
+| `URL` | Tienda | Origen de la tienda. En local: `http://localhost:8888`. |
+| `PB_DB_ROOT` | Tienda y panel | Prefijo de los datos. Vacío = raíz. `puntobici` = `/puntobici`. |
+| `VITE_PB_DB_ROOT` | Navegador | El mismo prefijo, para la tienda y el panel. |
+| `VITE_API_ORIGIN` | Solo el panel | URL de la tienda, por ejemplo `https://punto-bici.netlify.app`. |
+| `FIREBASE_PROJECT_ID` | Tienda | `the-pic-c437e` |
+| `FIREBASE_CLIENT_EMAIL` | Tienda | Email de la cuenta de servicio. |
+| `FIREBASE_PRIVATE_KEY` | Tienda | Clave privada. En Netlify, con `\n` escapados. |
+| `FIREBASE_DATABASE_URL` | Tienda | `https://the-pic-c437e-default-rtdb.firebaseio.com` |
+| `FIREBASE_WEB_API_KEY` | Tienda | API key pública. |
+| `VITE_FIREBASE_*` | Tienda y panel | La misma config pública. |
+| `TURNSTILE_SECRET` | Tienda | Opcional. |
+| `VITE_TURNSTILE_SITE_KEY` | Tienda | Opcional. |
+| `CLOUDINARY_CLOUD_NAME` | Tienda | Nombre de la nube. |
+| `CLOUDINARY_API_KEY` | Tienda | API key. |
+| `CLOUDINARY_API_SECRET` | Tienda | Secreto. La firma se arma en una función. |
 
-La configuración pública de Firebase (apiKey, authDomain, databaseURL, etc.) está en el código del panel. No es un secreto. No se usa Firebase Storage ni Cloud Functions.
+No se usa Firebase Storage ni Cloud Functions.
 
 ## Correr en local
 
@@ -36,12 +52,17 @@ La configuración pública de Firebase (apiKey, authDomain, databaseURL, etc.) e
 npm install
 cp .env.example .env
 # completá MP_ACCESS_TOKEN de prueba y, para escribir pedidos sin cuenta de servicio:
-# PB_ALLOW_OPEN_DB=1
 npm run seed
 npm start
 ```
 
-`npm start` ejecuta `netlify dev` en el puerto 8888. La tienda queda en http://localhost:8888 y el panel en http://localhost:8888/admin/ (no hay enlace desde la tienda).
+`npm start` ejecuta `netlify dev` en el puerto 8888. La tienda queda en http://localhost:8888. `/admin` responde 404: el panel es otro sitio.
+
+```bash
+npm run dev:admin
+```
+
+El panel local queda en http://localhost:5174. En `.env` del panel hacen falta `VITE_API_ORIGIN=http://localhost:8888` y `ADMIN_ORIGIN=http://localhost:5174` en la tienda, para que el navegador pueda llamar a las funciones.
 
 `npm test` corre las pruebas de precios, promociones, búsqueda, horarios y firma.
 
@@ -64,35 +85,50 @@ Productos de ejemplo (precios de muestra):
 
 Los costos de envío por zona están marcados como ejemplo en el checkout y en Envíos. El aviso de arriba también lo dice. Se editan en el panel.
 
-## Reglas de Realtime Database
+## Dónde viven los datos
 
-El archivo `database.rules.json` deja:
+El proyecto sigue siendo `the-pic-c437e`. La raíz de Realtime Database hoy tiene solo datos de Punto Bici, así que el default de `PB_DB_ROOT` es vacío: catálogo, pedidos, `admins/{uid}` y el resto se leen en la raíz.
 
-- lectura pública de `config`, `categorias`, `catalogo`, `detalle`, `promociones`, `indiceBusqueda`, `redirecciones` y `banners`;
-- escritura de ese contenido solo si `admins/{uid}` es `true`;
-- `admins` no se puede escribir desde el cliente (se carga en la consola o con la cuenta de servicio);
-- `pedidos`, `customers`, `metrics`, `turnos`, `avisos`, `arrepentimientos` y `meta` no los escribe el navegador: los escriben las funciones con el Admin SDK.
+El código arma cada ruta con `nodo()` (`shared/raiz.ts`). Las funciones no abren `ref()` por otro lado. Si más adelante el proyecto se comparte, poné `PB_DB_ROOT=puntobici` y `VITE_PB_DB_ROOT=puntobici` en la tienda y en el panel. Ahí los datos quedan bajo `/puntobici`.
 
-Para publicarlas:
+El script `npm run migrar:raiz` es opcional y no lo corre CI. Copia `config`, `catalogo` y el resto de la semilla desde la raíz hacia `/puntobici` y no borra la raíz. `--dry-run` solo lista. No es una semilla nueva ni un deploy de reglas.
 
-```bash
-npx firebase-tools login
-npx firebase-tools deploy --only database --project the-pic-c437e
-```
+El cupo de Spark (descarga, almacenamiento, conexiones) es el del proyecto y se comparte con cualquier otra app que siga en `the-pic-c437e`. Authentication también es el mismo: por eso el panel no ofrece alta de usuarios y solo entra quien tenga `admins/{uid}` en `true` dentro del prefijo configurado.
 
-Hacelo **después** de crear el usuario admin y el nodo `admins/{uid}`, y de cargar la cuenta de servicio en Netlify. Si desplegás las reglas sin cuenta de servicio, el checkout no puede guardar pedidos.
+## Reglas
+
+`database.rules.json` es el juego completo para la raíz (el layout por defecto).
+
+Como un publish reemplaza todas las reglas:
+
+1. En la consola, Rules → menú → descargá o copiá las reglas actuales y guardalas aparte.
+2. Si la raíz es solo Punto Bici, podés pegar este archivo y publicar.
+3. Si usás `PB_DB_ROOT=puntobici`, no pegues el archivo en la raíz. Descargá las reglas actuales, agregá una clave `"puntobici"` con este objeto, cambiá cada `root.child('admins')` por `root.child('puntobici').child('admins')`, y publicá ese conjunto completo.
+4. No borres reglas de otros sitios si el proyecto volviera a compartirse.
+
+No hay paso de README, script ni CI que ejecute `firebase deploy` ni que siembre datos en un nodo que no sea el de `PB_DB_ROOT`.
+
+Los nodos `mpConexion` y `oauthMp` tienen lectura y escritura en falso. Solo los escribe el Admin SDK.
+
+## Panel (otro sitio Netlify)
+
+El panel no se construye con la tienda y la tienda no lo enlaza. `/admin` en la tienda es un 404 de verdad y `robots.txt` no lo nombra.
+
+1. Creá un segundo sitio Netlify con este mismo repositorio.
+2. En la configuración de build, el archivo es `netlify.admin.toml` (comando `npm run build:admin`, carpeta `dist-admin`).
+3. Variables de ese sitio: `VITE_FIREBASE_*`, `VITE_PB_DB_ROOT` y `VITE_API_ORIGIN` (la URL de la tienda). Ningún secreto de Mercado Pago.
+4. En la tienda, `ADMIN_ORIGIN` es la URL de ese panel. Las funciones responden CORS solo a ese origen y al de `URL`.
+5. El HTML del panel lleva `noindex` y el sitio manda `X-Robots-Tag: noindex, nofollow`.
 
 ## Usuario administrador
 
-1. En Firebase Console → Authentication → Sign-in method, activá **Correo electrónico/contraseña**.
-2. En Users, creá un usuario con una contraseña larga (12 caracteres o más, con letras y números).
+1. En Firebase Console → Authentication → Sign-in method, activá **Correo electrónico/contraseña**. No actives el alta pública.
+2. En Users, creá un usuario con una contraseña larga.
 3. Copiá el UID.
-4. En Realtime Database, creá `admins/{ese-uid}` con el valor `true` (booleano, no el texto "true").
-5. Entrá a `/admin/` e iniciá sesión. Si el UID no está en `admins`, la sesión se cierra.
+4. En Realtime Database, creá `admins/{ese-uid}` (o `{PB_DB_ROOT}/admins/{uid}` si hay prefijo) con el valor `true`.
+5. Entrá al sitio del panel e iniciá sesión. Si el UID no está en esa lista, la sesión se cierra.
 
 Desde el panel no se pueden crear cuentas. «Olvidé mi contraseña» manda el correo de Firebase.
-
-El panel no está enlazado desde la tienda y lleva `noindex`.
 
 ## Qué se edita en el panel
 
@@ -136,7 +172,7 @@ El nombre de la nube se copia a `config/cloudinary/cloudName` en la primera subi
 
 Lo que ya apunta a `res.cloudinary.com` no se vuelve a subir.
 
-Hace falta poder leer y escribir la base: cuenta de servicio (`FIREBASE_CLIENT_EMAIL` y `FIREBASE_PRIVATE_KEY`) o, si las reglas todavía están abiertas, `PB_ALLOW_OPEN_DB=1`.
+Hace falta la cuenta de servicio (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` y `FIREBASE_PROJECT_ID`) para escribir. Las tres variables de Cloudinary tienen que estar en el entorno.
 
 ```bash
 # Ver el plan, sin subir ni escribir
@@ -148,35 +184,43 @@ npm run migrate:images
 
 Sin las tres variables de Cloudinary, `--dry-run` igual lista el plan. La corrida real termina con error y no escribe.
 
-## Probar Mercado Pago
+## Conectar Mercado Pago
 
-1. En [Mercado Pago Developers](https://www.mercadopago.com.ar/developers/panel/app) creá una aplicación y copiá el **access token de prueba** (`TEST-…`) a `MP_ACCESS_TOKEN`.
-2. Creá un usuario de prueba comprador y uno vendedor en el panel de developers.
-3. Entrá a la tienda con `npm start`, armá un carrito y tocá **Pagar con Mercado Pago**.
-4. Te lleva a Checkout Pro (sandbox). Si el celular tiene la app de Mercado Pago, el link puede abrirla; si no, se paga en la web con la tarjeta de prueba.
-5. Tarjetas de prueba (titular APRO, DNI 12345678):
-   - Mastercard `5031 7557 3453 0604`, vencimiento `11/30`, CVV `123` → pago aprobado
-   - Para rechazado, usá el titular `OTHE`
-   - Para pendiente, el titular `CONT`
-6. La vuelta es `/pago/exito`, `/pago/pendiente` o `/pago/error`. Esas pantallas no confían en el texto de la URL: consultan el pedido en el servidor. Si Mercado Pago manda `payment_id`, la función vuelve a leer el pago en la API.
-7. El webhook es `POST /api/mp-webhook`. Validá la firma con `MP_WEBHOOK_SECRET`. El aviso es idempotente: el mismo `payment_id` no descuenta el stock dos veces. En local Mercado Pago no llega al webhook; la pantalla de retorno igual consulta el pago si viene `payment_id`.
+El único cobro es Checkout Pro. El dueño no copia el access token: en el panel toca **Conectar Mercado Pago**.
 
-El stock baja recién cuando el pago está aprobado. Si no alcanza, el pedido queda `pagado_revisar_stock`.
+Documentación de Mercado Pago: [crear el token](https://www.mercadopago.com.ar/developers/es/docs/security/oauth/creation) y [renovarlo](https://www.mercadopago.com.ar/developers/es/docs/security/oauth/renewal).
+
+1. Entrá a [Tus integraciones](https://www.mercadopago.com.ar/developers/panel/app) y creá una aplicación.
+2. En los detalles, editá la app y activá el flujo de código de autorización con PKCE.
+3. En Redirect URL pegá exactamente `MP_REDIRECT_URI` (por ejemplo `https://punto-bici.netlify.app/api/mp-oauth-callback`). Tiene que coincidir carácter por carácter.
+4. Activá el alcance `offline_access`. Sin eso Mercado Pago no entrega refresh token y no se puede renovar.
+5. Copiá Client ID y Client Secret a `MP_CLIENT_ID` y `MP_CLIENT_SECRET` en el sitio de la tienda.
+6. Generá `MP_TOKEN_ENC_KEY` (`openssl rand -base64 32`) y cargá `MP_WEBHOOK_SECRET` (el de la aplicación, sigue en el entorno).
+7. En el panel, **Conectar Mercado Pago** llama a `POST /api/mp-oauth-start`. La función comprueba el token de Firebase y `admins/{uid}`, guarda un `state` de un solo uso que vence a los 10 minutos y un verificador PKCE, y el navegador va a `https://auth.mercadopago.com/authorization` con `response_type=code`, `platform_id=mp`, `code_challenge_method=S256` y `scope=offline_access`.
+8. Mercado Pago vuelve a `/api/mp-oauth-callback`. Ahí se consume el state, se cambia el code por tokens (`grant_type=authorization_code`, con `code_verifier`) y se guardan cifrados en `mpConexion`. Después el navegador vuelve al panel.
+9. El inicio del panel muestra si está conectado, el `user_id`, el apodo o email (`GET /users/me`) y la fecha de vencimiento. **Desconectar** borra los tokens.
+10. Una función programada (`mp-renovar`, los lunes a las 12:00 UTC) renueva cuando faltan menos de 30 días y siempre guarda el refresh token nuevo. Si falla, el panel dice **Reconectar**.
+
+`crear-pedido`, el webhook y el estado del pedido leen ese access token. Si no hay cuenta conectada ni `MP_ACCESS_TOKEN`, el checkout muestra «Pagos no disponibles por el momento» y no crea la preferencia.
+
+Para una prueba con tarjetas de sandbox podés, además, cargar `MP_ACCESS_TOKEN` con el token de prueba (`TEST-…`) mientras la cuenta no esté conectada. Tarjeta de prueba: Mastercard `5031 7557 3453 0604`, vencimiento `11/30`, CVV `123`, titular `APRO`, DNI `12345678`.
+
+La vuelta es `/pago/exito`, `/pago/pendiente` o `/pago/error`. Esas pantallas consultan el pedido en el servidor. El webhook es `POST /api/mp-webhook` y exige `MP_WEBHOOK_SECRET`. Distingue cada estado (`payment_id` y estado): un pago en proceso, uno aprobado y un reembolso posterior se procesan por separado. El stock baja recién cuando el pago está aprobado. Si no alcanza, el pedido queda `pagado_revisar_stock`.
 
 ## Publicar en Netlify
 
 No está publicado todavía. Cuando quieras:
 
 1. Subí este repositorio a Netlify (build `npm run build`, publish `dist`, functions `netlify/functions`). `netlify.toml` ya lo declara.
-2. Cargá las variables de entorno en el sitio. `PB_ALLOW_OPEN_DB` tiene que quedar vacío.
-3. Cargá la cuenta de servicio y el token de Mercado Pago de **producción** solo ahí.
-4. En Mercado Pago, la URL de notificación puede ser `https://tu-dominio/api/mp-webhook`.
-5. Desplegá las reglas de Realtime Database.
-6. En el panel, reemplazá los textos de ejemplo (envíos, aviso, datos del local, CUIT) y subí las fotos reales.
+2. Cargá en ese sitio las variables de la tienda (cuenta de servicio, Mercado Pago, `ADMIN_ORIGIN`, `URL`). `MP_WEBHOOK_SECRET` es obligatorio para el webhook.
+3. Creá el segundo sitio con `netlify.admin.toml` y solo las variables `VITE_*`.
+4. En Mercado Pago, la URL de notificación puede ser `https://tu-dominio/api/mp-webhook`, y la Redirect URL la de `MP_REDIRECT_URI`.
+5. Publicá las reglas a mano, con un respaldo previo, como dice la sección Reglas.
+6. En el panel, conectá Mercado Pago, reemplazá los textos de ejemplo y subí las fotos reales.
 
 ## Límites del plan gratis
 
-La tienda no abre el SDK de Firebase: lee por REST y guarda el catálogo en el navegador hasta que cambie `config/version`. Las fotos no viven en la base. Las visitas se anotan una vez por sesión, en `metrics/visitas/AAAA-MM-DD`, desde una función. Conviene mirar la pestaña Usage de Firebase una vez por semana: en Spark, si se pasa el cupo, ese servicio se apaga hasta el mes siguiente.
+La tienda no abre el SDK de Firebase: lee por REST y guarda el catálogo en el navegador hasta que cambie `config/version`. Las fotos no viven en la base. Las visitas se anotan una vez por sesión, en `metrics/visitas/AAAA-MM-DD`, desde una función. Conviene mirar la pestaña Usage de Firebase una vez por semana: en Spark, si se pasa el cupo, ese servicio se apaga hasta el mes siguiente. Ese cupo es del proyecto `the-pic-c437e` y se comparte con el resto de las apps que usen el mismo proyecto.
 
 ## Legales
 
