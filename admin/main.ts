@@ -2,7 +2,9 @@ import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { get, getDatabase, ref, set, update } from 'firebase/database'
 import { el, vaciar } from '../src/dom.ts'
-import { claveRedireccion, recalcularRutas } from '../shared/arbol.ts'
+import { catPathDe, claveRedireccion, puedeArchivar, recalcularRutas, renumerarHermanos, siguienteOrden } from '../shared/arbol.ts'
+import { accionesPanel, etiquetaPedido } from '../shared/pedidos.ts'
+import { validarCuotas } from '../shared/pago-estado.ts'
 import { regenerarIndice } from '../shared/buscar.ts'
 import { urlEntrega } from '../shared/cloudinary.ts'
 import { slugify } from '../shared/formato.ts'
@@ -617,9 +619,9 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
       })
       const archivar = el('button', { class: 'btn sec', type: 'button' }, ['Archivar'])
       archivar.addEventListener('click', async () => {
-        const hijosN = Object.values(data.categorias).filter((h) => h.parentId === c.id && !h.archivado).length
-        if (productos || hijosN) {
-          alert(`Esta categoría tiene ${productos} productos y ${hijosN} subcategorías. Movelos antes de archivar.`)
+        const puede = puedeArchivar(c.id, data.categorias, Object.values(data.catalogo))
+        if (!puede.ok) {
+          alert(`No se puede archivar «${c.nombre}». Tiene ${puede.productos} productos y ${puede.hijas} subcategorías. Movelos antes de seguir.`)
           return
         }
         await update(ref(db, nodo(`categorias/${c.id}`)), { archivado: true, visible: false })
@@ -688,22 +690,43 @@ function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
       slug,
       parentId,
       ruta: parent ? `${parent.ruta}/${slug}` : slug,
-      orden: editando?.orden ?? 99,
+      orden: editando?.orden ?? siguienteOrden(Object.values(data.categorias).filter((h) => (h.parentId || null) === parentId && !h.archivado)),
       visible: editando?.visible !== false,
-      tipo: 'arbol',
+      tipo: editando?.tipo === 'enlace' ? 'enlace' : 'arbol',
+      href: editando?.tipo === 'enlace' ? editando.href : undefined,
       icono: String(fd.get('icono') || ''),
       filtros: editando?.filtros ?? [],
       profundidad,
       archivado: false,
     }
-    const todas = recalcularRutas({ ...data.categorias, [id]: cat })
+    const baseCats = editando?.tipo === 'enlace'
+      ? { ...data.categorias, [id]: { ...editando, nombre: cat.nombre, nombreCorto: cat.nombreCorto, visible: cat.visible } }
+      : { ...data.categorias, [id]: cat }
+    const todas = recalcularRutas(baseCats)
+    const cambiosCat: Record<string, Categoria> = {}
+    for (const [cid, nueva] of Object.entries(todas)) {
+      const vieja = data.categorias[cid]
+      if (!vieja || vieja.ruta !== nueva.ruta || vieja.parentId !== nueva.parentId || vieja.nombre !== nueva.nombre || vieja.orden !== nueva.orden || vieja.profundidad !== nueva.profundidad || vieja.slug !== nueva.slug || vieja.visible !== nueva.visible || cid === id) {
+        cambiosCat[cid] = JSON.parse(JSON.stringify(nueva)) as Categoria
+      }
+    }
+    if (Object.keys(cambiosCat).length) await update(ref(db, nodo('categorias')), cambiosCat)
     const redirs = { ...data.redirecciones }
+    let huboRedir = false
     for (const vieja of Object.values(data.categorias)) {
       const nueva = todas[vieja.id]
-      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) redirs[claveRedireccion(vieja.ruta)] = `/categoria/${nueva.ruta}`
+      if (nueva && vieja.ruta && nueva.ruta !== vieja.ruta) {
+        redirs[claveRedireccion(vieja.ruta)] = `/categoria/${nueva.ruta}`
+        huboRedir = true
+      }
     }
-    await update(ref(db, nodo('categorias')), todas)
-    await set(ref(db, nodo('redirecciones')), redirs)
+    if (huboRedir) await update(ref(db, nodo('redirecciones')), redirs)
+    const paths: Record<string, string[]> = {}
+    for (const p of Object.values(data.catalogo)) {
+      const caminoIds = catPathDe(todas, p.catId)
+      if (JSON.stringify(caminoIds) !== JSON.stringify(p.catPath ?? [])) paths[`${p.id}/catPath`] = caminoIds
+    }
+    if (Object.keys(paths).length) await update(ref(db, nodo('catalogo')), paths)
     categoriaEnEdicion = null
     await publicarIndice()
     pintar()
@@ -721,8 +744,14 @@ async function moverOrden(data: Awaited<ReturnType<typeof leer>>, c: Categoria, 
   if (j < 0 || j >= hermanos.length) return
   const a = hermanos[i]
   const b = hermanos[j]
-  await update(ref(db, nodo(`categorias/${a.id}`)), { orden: b.orden })
-  await update(ref(db, nodo(`categorias/${b.id}`)), { orden: a.orden })
+  const ordenados = hermanos.slice()
+  const tmp = ordenados[i]
+  ordenados[i] = ordenados[j]
+  ordenados[j] = tmp
+  const numeros = renumerarHermanos(ordenados)
+  const cambios: Record<string, number> = {}
+  for (const [id, n] of Object.entries(numeros)) cambios[`${id}/orden`] = n
+  await update(ref(db, nodo('categorias')), cambios)
   pintar()
 }
 
@@ -876,6 +905,9 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.append(campo('Domingo abre', 'doA', 'text', data.config.horarios.dom.abre))
   form.append(campo('Domingo cierra', 'doC', 'text', data.config.horarios.dom.cierra))
   form.append(el('h2', {}, ['Aviso superior']))
+  const avisoOn = el('input', { type: 'checkbox', name: 'avisoActivo' }) as HTMLInputElement
+  avisoOn.checked = data.config.aviso?.activo !== false && Boolean(data.config.aviso?.texto)
+  form.append(el('label', {}, [avisoOn, ' Mostrar el aviso']))
   form.append(campo('Texto', 'aviso', 'text', data.config.aviso?.texto || ''))
   form.append(el('h2', {}, ['Nota de envío']))
   form.append(campo('Nota', 'notaEnvio', 'text', data.config.envio?.nota || ''))
@@ -892,6 +924,13 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
+    const cuotasActivas = fd.get('cuotasActivo') === 'on'
+    const cuotasN = fd.get('cuotasCantidad') === '' || fd.get('cuotasCantidad') == null ? null : Math.round(Number(fd.get('cuotasCantidad')))
+    const errorCuotas = validarCuotas(cuotasActivas, cuotasN)
+    if (errorCuotas) {
+      form.append(el('p', { role: 'alert' }, [errorCuotas]))
+      return
+    }
     await update(ref(db, nodo('config')), {
       version: Date.now(),
       negocio: {
@@ -910,12 +949,12 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
         sab: { abre: String(fd.get('saA')), cierra: String(fd.get('saC')) },
         dom: { abre: String(fd.get('doA')), cierra: String(fd.get('doC')) },
       },
-      aviso: { activo: true, texto: String(fd.get('aviso')) },
+      aviso: { activo: fd.get('avisoActivo') === 'on', texto: String(fd.get('aviso')) },
       envio: { ...data.config.envio, nota: String(fd.get('notaEnvio')) },
       pagos: {
         cuotas: {
-          activo: fd.get('cuotasActivo') === 'on' && Number(fd.get('cuotasCantidad')) >= 1,
-          cantidad: Number(fd.get('cuotasCantidad')) >= 1 ? Math.min(24, Math.round(Number(fd.get('cuotasCantidad')))) : null,
+          activo: cuotasActivas,
+          cantidad: cuotasActivas ? cuotasN : null,
           sinInteres: fd.get('cuotasSin') === 'on',
         },
       },
@@ -958,20 +997,23 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
   for (const p of Object.values(data.pedidos).sort((a, b) => (b.creado || 0) - (a.creado || 0))) {
     const tr = el('tr')
     const acc = el('div', { class: 'fila' })
-    for (const est of ['preparando', 'listo', 'entregado', 'cancelado']) {
-      const b = el('button', { class: 'btn sec', type: 'button' }, [est])
+    for (const est of accionesPanel(p.estado)) {
+      const b = el('button', { class: 'btn sec', type: 'button' }, [etiquetaPedido(est)])
       b.addEventListener('click', async () => {
         const token = await user?.getIdToken()
-        await fetch(apiUrl('/api/admin-accion'), {
+        const res = await fetch(apiUrl('/api/admin-accion'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ accion: 'pedido', id: p.id, estado: est }),
         })
+        if (res.status === 409) {
+          box.prepend(el('p', { role: 'alert' }, ['El pedido ya cambió de estado. Actualizamos la lista.']))
+        }
         pintar()
       })
       acc.append(b)
     }
-    tr.append(el('td', {}, [p.id]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [p.estado]), el('td', {}, [String(p.total || '')]), el('td', {}, [acc]))
+    tr.append(el('td', {}, [p.id]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [etiquetaPedido(p.estado)]), el('td', {}, [String(p.total || '')]), el('td', {}, [acc]))
     table.append(tr)
   }
   if (!Object.keys(data.pedidos).length) box.append(el('p', {}, ['No hay pedidos todavía.']))

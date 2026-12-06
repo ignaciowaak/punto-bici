@@ -1,20 +1,9 @@
 import type { Producto } from '../../shared/tipos.ts'
+import { SIGUIENTE } from '../../shared/pedidos.ts'
 import { dbTx, uidSiAdmin } from './_lib/db.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
 import { ajustarItem } from './_lib/pago.ts'
 import { conCors, opciones, rechazarOrigen } from './_lib/cors.ts'
-
-const SIGUIENTE: Record<string, string[]> = {
-  pendiente_pago: ['cancelado'],
-  pagado: ['preparando', 'cancelado', 'reembolsado'],
-  pagado_revisar_stock: ['preparando', 'cancelado', 'reembolsado'],
-  pagado_revisar_monto: ['preparando', 'cancelado', 'reembolsado'],
-  preparando: ['listo', 'cancelado'],
-  listo: ['entregado', 'cancelado'],
-  entregado: [],
-  cancelado: [],
-  reembolsado: [],
-}
 
 type Pedido = {
   estado: string
