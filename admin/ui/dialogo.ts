@@ -27,8 +27,17 @@ export function modal(opts: { titulo: string; cuerpo: string; confirmar: string;
   })
 }
 
-export function toast(texto: string) {
+export function toast(texto: string, accion?: { texto: string; alHacer: () => void }) {
+  document.querySelectorAll('.ad-toast').forEach((v) => v.remove())
   const n = el('div', { class: 'ad-toast', role: 'status' }, [texto])
+  if (accion) {
+    const b = el('button', { class: 'ad-toast-accion', type: 'button' }, [accion.texto])
+    b.addEventListener('click', () => {
+      n.remove()
+      accion.alHacer()
+    })
+    n.append(b)
+  }
   document.body.append(n)
-  window.setTimeout(() => n.remove(), 5000)
+  window.setTimeout(() => n.remove(), accion ? 8000 : 5000)
 }

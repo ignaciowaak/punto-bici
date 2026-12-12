@@ -1,7 +1,8 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { get, getDatabase, ref, set, update } from 'firebase/database'
-import { el, foco, vaciar } from '../src/dom.ts'
+import { atraparFoco, el, foco, vaciar } from '../src/dom.ts'
+import { icono } from '../src/iconos.ts'
 import { modal, toast } from './ui/dialogo.ts'
 import './css/tokens.css'
 import './estilos.css'
@@ -9,10 +10,12 @@ import { catPathDe, claveRedireccion, puedeArchivar, recalcularRutas, renumerarH
 import { accionesPanel, etiquetaPedido } from '../shared/pedidos.ts'
 import { validarCuotas } from '../shared/pago-estado.ts'
 import { regenerarIndice } from '../shared/buscar.ts'
-import { urlEntrega } from '../shared/cloudinary.ts'
+import { esUrlCloudinary, urlEntrega } from '../shared/cloudinary.ts'
+import { DISENO_BASE, FUENTES, PALETAS, TAMANOS, contraste, variablesDiseno } from '../shared/diseno.ts'
+import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { slugify } from '../shared/formato.ts'
 import { nodo } from '../shared/raiz.ts'
-import type { Categoria, Config, Producto, Promo } from '../shared/tipos.ts'
+import type { Atajo, Categoria, Config, Diseno, FotoRef, HeroSlide, Producto, Promo } from '../shared/tipos.ts'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -77,7 +80,7 @@ function pintarLogin(error = '', uid = '') {
     if (!aviso.parentElement) box.prepend(aviso)
   })
   box.append(reset)
-  box.append(el('p', {}, ['Las cuentas se crean en Firebase Authentication, no desde acá.']))
+  box.append(el('p', {}, ['¿No tenés acceso? Pedilo a quien administra la tienda.']))
   box.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     try {
@@ -88,7 +91,7 @@ function pintarLogin(error = '', uid = '') {
       if (!aviso.parentElement) box.prepend(aviso)
     }
   })
-  root.append(box)
+  root.append(el('div', { class: 'login-wrap' }, [box]))
 }
 
 function apiUrl(path: string) {
@@ -133,12 +136,73 @@ async function leer() {
   }
 }
 
-const SECCIONES: [string, [string, string][]][] = [
-  ['', [['/', 'Inicio']]],
-  ['Ventas', [['/pedidos', 'Pedidos'], ['/turnos', 'Turnos']]],
-  ['Catálogo', [['/productos', 'Productos'], ['/categorias', 'Categorías'], ['/promociones', 'Promociones']]],
-  ['Tienda', [['/banners', 'Publicidad'], ['/contenido', 'Contenido']]],
+type Datos = Awaited<ReturnType<typeof leer>>
+type ItemNav = [href: string, texto: string, icono: string]
+
+const SECCIONES: [string, ItemNav[]][] = [
+  ['', [['/', 'Inicio', 'house']]],
+  ['Ventas', [['/pedidos', 'Pedidos', 'package'], ['/turnos', 'Turnos y avisos', 'wrench']]],
+  ['Catálogo', [['/productos', 'Productos', 'bike'], ['/categorias', 'Categorías', 'layout-grid'], ['/promociones', 'Promociones', 'tag']]],
+  ['Tienda', [['/diseno', 'Diseño y marca', 'sliders-horizontal'], ['/portada', 'Portada y textos', 'image'], ['/banners', 'Publicidad', 'star'], ['/contenido', 'Datos del negocio', 'store'], ['/mercadopago', 'Mercado Pago', 'credit-card']]],
 ]
+const TITULOS: Record<string, string> = Object.fromEntries(SECCIONES.flatMap(([, items]) => items.map(([h, t]) => [h, t])))
+
+function ir(href: string) {
+  history.pushState({}, '', href)
+  void pintar()
+}
+
+function enlace(href: string, kids: (Node | string)[], attrs: Record<string, string> = {}) {
+  const a = el('a', { href, ...attrs }, kids)
+  a.addEventListener('click', (ev) => {
+    ev.preventDefault()
+    ir(href)
+  })
+  return a
+}
+
+function urlTienda() {
+  return String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '') || '/'
+}
+
+function abrirMas() {
+  const velo = el('div', { class: 'ad-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'hoja-titulo' })
+  const hoja = el('div', { class: 'ad-dialogo ad-hoja' })
+  const cerrar = () => {
+    soltar()
+    velo.remove()
+  }
+  hoja.append(el('h2', { id: 'hoja-titulo' }, ['Todas las secciones']))
+  const grid = el('div', { class: 'hoja-grid' })
+  for (const [, items] of SECCIONES) {
+    for (const [href, texto, ic] of items) {
+      const a = el('a', { href, class: 'hoja-item' }, [icono(ic, 22), texto])
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        cerrar()
+        ir(href)
+      })
+      grid.append(a)
+    }
+  }
+  grid.append(el('a', { href: urlTienda(), class: 'hoja-item', target: '_blank', rel: 'noopener' }, [icono('eye', 22), 'Ver tienda']))
+  const salir = el('button', { class: 'hoja-item', type: 'button' }, [icono('log-out', 22), 'Salir'])
+  salir.addEventListener('click', () => {
+    cerrar()
+    void signOut(auth)
+  })
+  grid.append(salir)
+  const x = el('button', { class: 'btn sec', type: 'button', style: 'width:100%;margin-top:12px' }, ['Cerrar'])
+  x.addEventListener('click', cerrar)
+  hoja.append(grid, x)
+  velo.append(hoja)
+  velo.addEventListener('click', (ev) => {
+    if (ev.target === velo) cerrar()
+  })
+  document.body.append(velo)
+  const soltar = atraparFoco(hoja, cerrar)
+  x.focus()
+}
 
 function asegurarShell() {
   if (document.querySelector('.ad-nav')) return
@@ -147,34 +211,22 @@ function asegurarShell() {
   nav.append(el('p', { class: 'ad-marca' }, ['PUNTO BICI', el('small', {}, ['Panel'])]))
   for (const [rotulo, links] of SECCIONES) {
     if (rotulo) nav.append(el('div', { class: 'ad-rotulo' }, [rotulo.toUpperCase()]))
-    for (const [href, texto] of links) {
-      const a = el('a', { href }, [texto])
-      a.addEventListener('click', (ev) => {
-        ev.preventDefault()
-        history.pushState({}, '', href)
-        void pintar()
-      })
-      nav.append(a)
-    }
+    for (const [href, texto, ic] of links) nav.append(enlace(href, [icono(ic, 18), texto]))
   }
   const salir = el('button', { class: 'ad-salir', type: 'button' }, ['Salir'])
   salir.addEventListener('click', () => signOut(auth))
   nav.append(salir)
   const header = el('header', { class: 'ad-header' })
   header.append(el('strong', {}, ['Punto Bici']))
-  const tienda = String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '') || '/'
-  header.append(el('a', { href: tienda, target: '_blank', rel: 'noopener', 'aria-label': 'Ver tienda (se abre en una pestaña nueva)' }, ['Ver tienda']))
+  header.append(el('a', { href: urlTienda(), target: '_blank', rel: 'noopener', 'aria-label': 'Ver tienda (se abre en una pestaña nueva)' }, [icono('eye', 18), 'Ver tienda']))
   const main = el('main', { id: 'contenido', class: 'ad-contenido' })
   const bottom = el('nav', { class: 'ad-bottom', 'aria-label': 'Secciones' })
-  for (const [href, texto] of [['/', 'Inicio'], ['/pedidos', 'Pedidos'], ['/productos', 'Productos'], ['/turnos', 'Turnos'], ['/categorias', 'Más']] as [string, string][]) {
-    const a = el('a', { href }, [texto])
-    a.addEventListener('click', (ev) => {
-      ev.preventDefault()
-      history.pushState({}, '', href)
-      void pintar()
-    })
-    bottom.append(a)
+  for (const [href, texto, ic] of [['/', 'Inicio', 'house'], ['/productos', 'Productos', 'bike'], ['/pedidos', 'Pedidos', 'package'], ['/diseno', 'Diseño', 'sliders-horizontal']] as ItemNav[]) {
+    bottom.append(enlace(href, [icono(ic, 22), el('span', {}, [texto])]))
   }
+  const mas = el('button', { type: 'button', 'aria-haspopup': 'dialog' }, [icono('menu', 22), el('span', {}, ['Más'])])
+  mas.addEventListener('click', abrirMas)
+  bottom.append(mas)
   root.append(el('div', { class: 'ad-app' }, [nav, el('div', { class: 'ad-main' }, [header, main])]), bottom)
 }
 
@@ -187,21 +239,17 @@ function layout(activo: string, contenido: Node) {
     else a.removeAttribute('aria-current')
   })
   const main = document.getElementById('contenido')!
-  const y = main.scrollTop
   vaciar(main)
-  const seccion = activo === '/' ? 'Inicio' : (activo.split('/').filter(Boolean)[0] || 'Inicio')
-  const titulo = seccion.charAt(0).toUpperCase() + seccion.slice(1)
-  document.title = `${titulo} · Panel Punto Bici`
-  const migas = el('nav', { class: 'ad-migas', 'aria-label': 'Miguitas' })
-  const inicio = el('a', { href: '/' }, ['Inicio'])
-  inicio.addEventListener('click', (ev) => {
-    ev.preventDefault()
-    history.pushState({}, '', '/')
-    void pintar()
-  })
-  migas.append(el('ol', {}, [el('li', {}, [inicio]), el('li', { 'aria-hidden': 'true' }, ['/']), el('li', { 'aria-current': 'page' }, [titulo])]))
-  main.append(migas, contenido)
-  main.scrollTop = y
+  const seg = '/' + (activo.split('/').filter(Boolean)[0] || '')
+  const titulo = TITULOS[seg] || 'Inicio'
+  document.title = titulo + ' · Panel Punto Bici'
+  if (activo !== '/') {
+    const migas = el('nav', { class: 'ad-migas', 'aria-label': 'Miguitas' })
+    migas.append(el('ol', {}, [el('li', {}, [enlace('/', ['Inicio'])]), el('li', { 'aria-current': 'page' }, [titulo])]))
+    main.append(migas)
+  }
+  main.append(contenido)
+  window.scrollTo(0, 0)
   const h = main.querySelector('h1')
   if (h instanceof HTMLElement) foco(h)
 }
@@ -215,12 +263,26 @@ function rutaAdmin() {
 
 async function pintar() {
   const path = rutaAdmin()
-  const data = await leer()
+  let data: Datos
+  try {
+    data = await leer()
+  } catch {
+    const box = el('div', { class: 'card estado-vacio' })
+    box.append(el('h1', {}, ['No pudimos cargar el panel']))
+    box.append(el('p', {}, ['Revisá la conexión a internet y probá de nuevo.']))
+    const re = el('button', { class: 'btn', type: 'button' }, ['Reintentar'])
+    re.addEventListener('click', () => void pintar())
+    box.append(re)
+    return layout(path, box)
+  }
   if (path.startsWith('/productos')) return layout(path, await vistaProductos(data))
   if (path.startsWith('/categorias')) return layout(path, vistaCategorias(data))
   if (path.startsWith('/promociones')) return layout(path, vistaPromos(data))
   if (path.startsWith('/banners')) return layout(path, vistaBanners(data))
   if (path.startsWith('/contenido')) return layout(path, vistaContenido(data))
+  if (path.startsWith('/diseno')) return layout(path, vistaDiseno(data))
+  if (path.startsWith('/portada')) return layout(path, vistaPortada(data))
+  if (path.startsWith('/mercadopago')) return layout(path, vistaMercadoPago())
   if (path.startsWith('/pedidos')) return layout(path, vistaPedidos(data))
   if (path.startsWith('/turnos')) return layout(path, vistaTurnos(data))
   layout(path, vistaInicio(data))
@@ -228,14 +290,18 @@ async function pintar() {
 
 window.addEventListener('popstate', () => { if (user) void pintar() })
 
-function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
-  const box = el('div')
+function vistaInicio(data: Datos) {
+  const box = el('div', { class: 'inicio' })
   const visitas = Object.values(data.visitas).reduce((a, n) => a + Number(n || 0), 0)
   const pedidos = Object.values(data.pedidos)
   const pagados = pedidos.filter((p) => ['pagado', 'preparando', 'listo', 'entregado', 'pagado_revisar_stock'].includes(p.estado))
   const ingresos = pagados.reduce((a, p) => a + (p.total || 0), 0)
   const clientes = new Set(pagados.map((p) => p.cliente?.email).filter(Boolean))
-  box.append(el('h1', {}, ['Inicio']))
+  const paraPreparar = pedidos.filter((p) => p.estado === 'pagado' || p.estado === 'pagado_revisar_stock').length
+  const turnosNuevos = Object.values(data.turnos).filter((t) => !t.estado || t.estado === 'nuevo').length
+  const sinStock = Object.values(data.catalogo).filter((p) => p.visible !== false && Number(p.stock) <= 0).length
+  box.append(el('h1', {}, ['¿Qué querés hacer hoy?']))
+  box.append(el('p', { class: 'ad-ayuda' }, ['Tocá una tarjeta y te guiamos paso a paso. Nada cambia en la tienda hasta que toques «Guardar».']))
   const qMp = new URLSearchParams(location.search)
   if (qMp.get('mp')) {
     const motivo = qMp.get('motivo') || ''
@@ -246,29 +312,46 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
       config: 'Falta configurar la integración con Mercado Pago en el servidor.',
     }
     if (qMp.get('mp') === 'conectado') toast('Mercado Pago quedó conectado. La tienda ya puede cobrar.')
-    else box.prepend(el('p', { class: 'aviso', role: 'alert' }, [textos[motivo] || 'No se pudo conectar Mercado Pago. Probá de nuevo desde esta pantalla.']))
+    else box.append(el('p', { class: 'aviso', role: 'alert' }, [textos[motivo] || 'No se pudo conectar Mercado Pago. Probá de nuevo desde esta pantalla.']))
     history.replaceState({}, '', location.pathname)
+    box.append(tarjetaMercadoPago())
   }
-  box.append(tarjetaMercadoPago())
-  const grid = el('div', { class: 'grid' })
+  const acciones: [string, string, string, string, string?][] = [
+    ['/productos/nuevo', 'Subir un producto', 'Foto, nombre y precio en 3 pasos.', 'plus', 'destacada'],
+    ['/productos', 'Editar productos y stock', sinStock ? sinStock + ' sin stock' : 'Precios, stock y fotos.', 'bike'],
+    ['/diseno', 'Cambiar diseño y marca', 'Logo, colores y tipo de letra.', 'sliders-horizontal'],
+    ['/portada', 'Editar portada y textos', 'Lo primero que ve quien entra.', 'image'],
+    ['/pedidos', 'Ver pedidos', paraPreparar ? paraPreparar + ' para preparar' : 'Ventas y envíos.', 'package'],
+    ['/categorias', 'Categorías', 'El menú de la tienda.', 'layout-grid'],
+    ['/promociones', 'Promociones', 'Ofertas y combos.', 'tag'],
+    ['/turnos', 'Turnos de service', turnosNuevos ? turnosNuevos + ' nuevos' : 'Pedidos de service.', 'wrench'],
+    ['/mercadopago', 'Mercado Pago', 'Conectá la cuenta para cobrar.', 'credit-card'],
+  ]
+  const grid = el('div', { class: 'acciones' })
+  for (const [href, titulo, texto, ic, extra] of acciones) {
+    grid.append(enlace(href, [el('span', { class: 'accion-ico', 'aria-hidden': 'true' }, [icono(ic, 26)]), el('strong', {}, [titulo]), el('small', {}, [texto])], { class: 'accion' + (extra ? ' accion--' + extra : '') }))
+  }
+  box.append(grid)
+  box.append(el('h2', { class: 'ad-subtitulo' }, ['Cómo viene la tienda']))
+  const metricas = el('div', { class: 'grid metricas' })
   for (const [n, lab] of [
     [String(visitas), 'Visitas'],
     [String(pedidos.length), 'Pedidos'],
     [String(clientes.size || Object.keys(data.customers).length), 'Clientes'],
     ['$' + ingresos.toLocaleString('es-AR'), 'Ingresos'],
   ] as const) {
-    grid.append(el('article', { class: 'card' }, [el('div', { class: 'num' }, [n]), el('div', {}, [lab])]))
+    metricas.append(el('article', { class: 'card' }, [el('div', { class: 'num' }, [n]), el('div', {}, [lab])]))
   }
-  box.append(grid)
+  box.append(metricas)
   const dias = Object.entries(data.visitas).sort(([a], [b]) => a.localeCompare(b)).slice(-14)
   const max = Math.max(1, ...dias.map(([, n]) => Number(n)))
-  const chart = el('div', { class: 'card' })
-  chart.append(el('h2', {}, ['Visitas por día']))
+  const chart = el('details', { class: 'card' })
+  chart.append(el('summary', {}, ['Visitas por día']))
   for (const [dia, n] of dias) {
     const row = el('div', { class: 'fila' })
     row.append(el('span', { style: 'width:110px' }, [dia]))
     const bar = el('div', { class: 'bar', style: 'flex:1' })
-    bar.append(el('i', { style: `width:${Math.round((Number(n) / max) * 100)}%` }))
+    bar.append(el('i', { style: 'width:' + Math.round((Number(n) / max) * 100) + '%' }))
     row.append(bar, el('span', {}, [String(n)]))
     chart.append(row)
   }
@@ -277,12 +360,12 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
   const top = new Map<string, number>()
   for (const p of pagados) for (const it of p.items ?? []) top.set(it.nombre, (top.get(it.nombre) || 0) + it.cantidad)
   const ranking = [...top.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-  const card = el('div', { class: 'card' })
-  card.append(el('h2', {}, ['Productos más vendidos']))
+  const card = el('details', { class: 'card' })
+  card.append(el('summary', {}, ['Productos más vendidos']))
   if (!ranking.length) card.append(el('p', {}, ['Cuando haya pagos aprobados, aparecen acá.']))
-  for (const [nombre, cant] of ranking) card.append(el('div', {}, [`${nombre} · ${cant}`]))
+  for (const [nombre, cant] of ranking) card.append(el('div', {}, [nombre + ' · ' + cant]))
   box.append(card)
-  const backup = el('button', { class: 'btn sec', type: 'button' }, ['Descargar backup JSON'])
+  const backup = el('button', { class: 'btn sec', type: 'button' }, ['Descargar copia de seguridad'])
   backup.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify({ config: data.config, categorias: data.categorias, catalogo: data.catalogo, promociones: data.promociones, banners: data.banners }, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
@@ -291,6 +374,14 @@ function vistaInicio(data: Awaited<ReturnType<typeof leer>>) {
     a.click()
   })
   box.append(backup)
+  return box
+}
+
+function vistaMercadoPago() {
+  const box = el('div')
+  box.append(el('h1', {}, ['Mercado Pago']))
+  box.append(el('p', { class: 'ad-ayuda' }, ['Con la cuenta conectada, el botón «Pagar con Mercado Pago» del carrito cobra directo a tu cuenta.']))
+  box.append(tarjetaMercadoPago())
   return box
 }
 
@@ -380,24 +471,186 @@ function tarjetaMercadoPago() {
   return card
 }
 
-async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
-  const id = rutaAdmin().split('/')[2]
-  if (id) return editorProducto(data, id === 'nuevo' ? null : id)
-  const box = el('div')
-  box.append(el('h1', {}, ['Productos']))
-  const nuevo = el('a', { class: 'btn', href: '/productos/nuevo' }, ['Nuevo'])
-  nuevo.addEventListener('click', (ev) => {
-    ev.preventDefault()
-    history.pushState({}, '', '/productos/nuevo')
-    pintar()
+
+/* —— Piezas comunes de los asistentes —— */
+
+function ayuda(texto: string) {
+  return el('p', { class: 'ad-ayuda' }, [texto])
+}
+
+function campoGuiado(opts: { label: string; ayuda?: string; input: HTMLElement; zona?: string }) {
+  const lab = el('label', { class: 'campo' }, [el('span', {}, [opts.label]), opts.input])
+  if (opts.ayuda) lab.append(el('small', { class: 'campo-ayuda' }, [opts.ayuda]))
+  if (opts.zona) lab.dataset.zona = opts.zona
+  return lab
+}
+
+function entrada(valor: string, attrs: Record<string, string> = {}) {
+  const i = el('input', { type: 'text', ...attrs }) as HTMLInputElement
+  i.value = valor
+  return i
+}
+
+/** Pasos numerados con Atrás / Siguiente. */
+function pasos(nombres: string[], dibujar: (i: number, panel: HTMLElement) => void, alFinal: HTMLElement) {
+  let actual = 0
+  const ol = el('ol', { class: 'pasos' })
+  const panel = el('div', { class: 'paso-panel' })
+  const nav = el('div', { class: 'asis-nav' })
+  const atras = el('button', { class: 'btn sec', type: 'button' }, ['Atrás'])
+  const sig = el('button', { class: 'btn', type: 'button' }, ['Siguiente'])
+  nav.append(atras, sig, alFinal)
+  const botones = nombres.map((n, i) => {
+    const b = el('button', { type: 'button' }, [el('span', { class: 'paso-num' }, [String(i + 1)]), el('span', { class: 'paso-txt' }, [n])])
+    b.addEventListener('click', () => mostrar(i))
+    ol.append(el('li', {}, [b]))
+    return b
   })
-  box.append(nuevo)
-  const table = el('table')
-  table.append(el('tr', {}, [el('th', {}, ['Nombre']), el('th', {}, ['Precio']), el('th', {}, ['Stock']), el('th', {}, ['Visible'])]))
-  for (const p of Object.values(data.catalogo)) {
-    const tr = el('tr')
-    const precio = el('input', { value: String(p.precio), inputmode: 'numeric', 'aria-label': `Precio de ${p.nombre}` }) as HTMLInputElement
-    const sumar = el('input', { value: '1', inputmode: 'numeric', 'aria-label': `Unidades a sumar de ${p.nombre}` }) as HTMLInputElement
+  const mostrar = (i: number) => {
+    actual = Math.max(0, Math.min(nombres.length - 1, i))
+    botones.forEach((b, j) => {
+      if (j === actual) b.setAttribute('aria-current', 'step')
+      else b.removeAttribute('aria-current')
+      b.classList.toggle('hecho', j < actual)
+    })
+    vaciar(panel)
+    panel.append(el('h2', { class: 'paso-titulo' }, ['Paso ' + (actual + 1) + ' de ' + nombres.length + ' · ' + nombres[actual]]))
+    dibujar(actual, panel)
+    atras.hidden = actual === 0
+    sig.hidden = actual === nombres.length - 1
+    alFinal.classList.toggle('sec', actual !== nombres.length - 1)
+  }
+  atras.addEventListener('click', () => mostrar(actual - 1))
+  sig.addEventListener('click', () => {
+    mostrar(actual + 1)
+    ol.scrollIntoView({ block: 'nearest' })
+  })
+  return { ol, panel, nav, mostrar, actual: () => actual }
+}
+
+/** Marco de celular con las variables de diseño de la tienda. */
+function marcoTienda(diseno: Diseno | undefined) {
+  const pv = el('div', { class: 'pv' })
+  for (const [k, v] of Object.entries(variablesDiseno(diseno))) pv.style.setProperty(k, v)
+  return pv
+}
+
+function logoPrevia(config: Config, diseno: Diseno | undefined, logoSrc?: string) {
+  const box = el('div', { class: 'pv-logo' })
+  const modo = diseno?.logoModo
+  const src = logoSrc || (modo === 'texto' ? '' : urlEntrega({ url: (modo === 'imagen' ? diseno?.logo : config.logo)?.url, publicId: (modo === 'imagen' ? diseno?.logo : config.logo)?.publicId, cloud: config.cloudinary?.cloudName, tamano: 'mini' }))
+  if (src && modo !== 'texto') {
+    box.append(el('img', { src, alt: 'Logo' }))
+    return box
+  }
+  const txt = { ...(config.logo ?? {}), ...(diseno?.marca ?? {}) }
+  const s = el('strong', {}, [txt.linea1 || config.negocio?.nombre || 'Tu tienda'])
+  if (txt.acento) s.append(el('span', {}, [txt.acento]))
+  box.append(icono('bike', 22), el('div', {}, [s, txt.bajada ? el('small', {}, [txt.bajada]) : '']))
+  return box
+}
+
+const formato$ = (n: number) => '$' + Math.round(n || 0).toLocaleString('es-AR')
+
+function tarjetaPrevia(p: Producto, promos: Promo[], foto: string, umbral = 3) {
+  const precio = resolverPrecio(p, promos)
+  const badge = etiquetaPromo(precio)
+  const card = el('article', { class: 'pv-card' })
+  card.append(foto ? el('img', { src: foto, alt: '' }) : el('div', { class: 'pv-sinfoto' }, ['Foto próximamente']))
+  if (badge === 'oferta') card.append(el('span', { class: 'pv-badge' }, ['-' + precio.porcentaje + '%']))
+  else if (badge === 'combo' || p.combo) card.append(el('span', { class: 'pv-badge' }, ['Combo']))
+  card.append(el('strong', { class: 'pv-nombre' }, [p.nombre || 'Nombre del producto']))
+  if (p.dato) card.append(el('small', { class: 'pv-dato' }, [p.dato]))
+  const pr = el('div', { class: 'pv-precio' }, [formato$(precio.precio)])
+  if (precio.precio < precio.lista) pr.append(el('s', {}, [formato$(precio.lista)]))
+  card.append(pr)
+  if (p.stock > 0 && p.stock <= umbral) card.append(el('small', { class: 'pv-ultimas' }, ['¡Últimas unidades!']))
+  if (p.stock <= 0) card.append(el('small', { class: 'pv-dato' }, ['Sin stock']), el('span', { class: 'pv-btn pv-btn--sec' }, ['Avisame cuando llegue']))
+  else card.append(el('span', { class: 'pv-btn' }, ['Agregar al carrito']))
+  return card
+}
+
+/** Elegir una imagen: subir desde el celular o pegar un enlace de Cloudinary. */
+function selectorImagen(alElegir: (img: { archivo?: File; previa?: string; url?: string }) => void, multiple = false) {
+  const box = el('div', { class: 'selector-img' })
+  const file = el('input', { type: 'file', accept: 'image/*', class: 'sr', ...(multiple ? { multiple: 'true' } : {}) }) as HTMLInputElement
+  const subir = el('label', { class: 'btn' }, [icono('image', 18), multiple ? 'Subir fotos desde el celular o la compu' : 'Subir imagen', file])
+  file.addEventListener('change', () => {
+    for (const archivo of [...(file.files ?? [])]) {
+      const lector = new FileReader()
+      lector.onload = () => alElegir({ archivo, previa: String(lector.result) })
+      lector.readAsDataURL(archivo)
+    }
+    file.value = ''
+  })
+  const url = entrada('', { inputmode: 'url', placeholder: 'https://res.cloudinary.com/…', 'aria-label': 'Enlace de la imagen' })
+  const usar = el('button', { class: 'btn sec', type: 'button' }, ['Usar enlace'])
+  const err = el('small', { class: 'campo-error', role: 'alert' })
+  usar.addEventListener('click', () => {
+    const v = url.value.trim()
+    if (!esUrlCloudinary(v)) {
+      err.textContent = 'Pegá un enlace de Cloudinary (empieza con https://res.cloudinary.com/). Si la foto está en tu celular, usá «Subir».'
+      return
+    }
+    err.textContent = ''
+    url.value = ''
+    alElegir({ url: v })
+  })
+  const det = el('details', { class: 'pegar-url' }, [el('summary', {}, ['O pegar un enlace']), el('div', { class: 'fila' }, [url, usar]), err])
+  box.append(subir, det)
+  return box
+}
+
+async function vistaProductos(data: Datos) {
+  const id = rutaAdmin().split('/')[2]
+  if (id) return asistenteProducto(data, id === 'nuevo' ? null : id)
+  const box = el('div')
+  box.append(el('div', { class: 'ad-titular' }, [el('h1', {}, ['Productos']), enlace('/productos/nuevo', [icono('plus', 18), 'Subir producto'], { class: 'btn' })]))
+  box.append(ayuda('Cambiá el precio y tocá «Guardar», o sumá unidades con «+ Reponer». Para fotos y textos, tocá «Editar».'))
+  const productos = Object.values(data.catalogo).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''))
+  if (!productos.length) {
+    box.append(el('div', { class: 'card estado-vacio' }, [el('p', {}, ['Todavía no cargaste productos.']), enlace('/productos/nuevo', ['Subir el primero'], { class: 'btn' })]))
+    return box
+  }
+  const buscar = entrada('', { type: 'search', placeholder: 'Buscar por nombre…', 'aria-label': 'Buscar producto' })
+  box.append(el('div', { class: 'campo buscador' }, [buscar]))
+  const lista = el('div', { class: 'pl-lista' })
+  const umbral = data.config.stock?.umbralBajo ?? 3
+  for (const p of productos) {
+    const item = el('article', { class: 'pl-item' })
+    item.dataset.nombre = (p.nombre || '').toLowerCase()
+    const f = p.fotos?.[0]
+    const src = f ? urlEntrega({ url: f.url, publicId: f.publicId, cloud: data.config.cloudinary?.cloudName, tamano: 'mini' }) : ''
+    item.append(src ? el('img', { class: 'pl-foto', src, alt: '', width: '64', height: '64', loading: 'lazy' }) : el('div', { class: 'pl-foto pl-sinfoto' }, [icono('image', 22)]))
+    const info = el('div', { class: 'pl-info' })
+    info.append(enlace('/productos/' + p.id, [p.nombre], { class: 'pl-nombre' }))
+    const badges = el('div', { class: 'fila pl-badges' })
+    badges.append(el('span', { class: 'ad-badge ' + (p.visible === false ? 'ad-badge--neutro' : 'ad-badge--exito') }, [p.visible === false ? 'Archivado' : 'En la tienda']))
+    if (p.stock <= 0) badges.append(el('span', { class: 'ad-badge ad-badge--error' }, ['Sin stock']))
+    else if (p.stock <= umbral) badges.append(el('span', { class: 'ad-badge ad-badge--aviso' }, ['Quedan ' + p.stock]))
+    else badges.append(el('span', { class: 'ad-badge ad-badge--neutro' }, [p.stock + ' en stock']))
+    info.append(badges)
+    const precio = entrada(String(p.precio), { inputmode: 'numeric', 'aria-label': 'Precio de ' + p.nombre })
+    const guardar = el('button', { class: 'btn sec', type: 'button' }, ['Guardar'])
+    guardar.addEventListener('click', async () => {
+      const nuevo = Math.round(Number(precio.value))
+      if (!(nuevo > 0)) {
+        toast('Poné un precio mayor a 0.')
+        return
+      }
+      const antes = p.precio
+      await update(ref(db, nodo('catalogo/' + p.id)), { precio: nuevo })
+      await publicarIndice()
+      toast('Precio de «' + p.nombre + '» guardado.', {
+        texto: 'Deshacer',
+        alHacer: async () => {
+          await update(ref(db, nodo('catalogo/' + p.id)), { precio: antes })
+          await publicarIndice()
+          void pintar()
+        },
+      })
+    })
+    const sumar = entrada('1', { inputmode: 'numeric', 'aria-label': 'Unidades a sumar de ' + p.nombre, class: 'pl-cant' })
     const reponer = el('button', { class: 'btn sec', type: 'button' }, ['+ Reponer'])
     reponer.addEventListener('click', async () => {
       const cantidad = Math.round(Number(sumar.value))
@@ -408,173 +661,303 @@ async function vistaProductos(data: Awaited<ReturnType<typeof leer>>) {
       const token = await user?.getIdToken()
       const res = await fetch(apiUrl('/api/admin-accion'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ accion: 'reponer', id: p.id, cantidad }),
       })
       if (!res.ok) toast('No pudimos sumar el stock.')
-      else toast(`Sumaste ${cantidad} unidades a «${p.nombre}».`)
-      pintar()
+      else toast('Sumaste ' + cantidad + ' unidades a «' + p.nombre + '».')
+      void pintar()
     })
-    const stockCelda = el('div', { class: 'fila' }, [String(p.stock), sumar, reponer])
-    const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar'])
-    guardar.addEventListener('click', async () => {
-      const antes = p.precio
-      await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: Number(precio.value) })
+    const archivar = el('button', { class: 'btn sec', type: 'button' }, [p.visible === false ? 'Volver a mostrar' : 'Archivar'])
+    archivar.addEventListener('click', async () => {
+      if (p.visible !== false) {
+        const ok = await modal({ titulo: '¿Archivar «' + p.nombre + '»?', cuerpo: 'Deja de verse en la tienda y en la búsqueda. No se borra: lo podés volver a mostrar cuando quieras.', confirmar: 'Archivar' })
+        if (!ok) return
+      }
+      await update(ref(db, nodo('catalogo/' + p.id)), { visible: p.visible === false, actualizado: Date.now() })
       await publicarIndice()
-      toast(`Precio de «${p.nombre}» guardado.`)
-      const des = el('button', { class: 'btn sec', type: 'button' }, ['Deshacer'])
-      des.addEventListener('click', async () => {
-        await update(ref(db, nodo(`catalogo/${p.id}`)), { precio: antes })
-        await publicarIndice()
-        pintar()
-      })
-      tr.append(el('td', {}, [des]))
+      toast(p.visible === false ? 'Volvió a la tienda.' : 'Producto archivado.')
+      void pintar()
     })
-    const ed = el('a', { href: `/productos/${p.id}` }, [p.nombre])
-    ed.addEventListener('click', (ev) => {
-      ev.preventDefault()
-      history.pushState({}, '', `/productos/${p.id}`)
-      pintar()
-    })
-    tr.append(el('td', {}, [ed]), el('td', {}, [precio]), el('td', {}, [stockCelda]), el('td', {}, [p.visible === false ? 'No' : 'Sí']), el('td', {}, [guardar]))
-    table.append(tr)
+    const acciones = el('div', { class: 'pl-acciones' })
+    acciones.append(
+      el('div', { class: 'pl-grupo' }, [el('span', {}, ['Precio']), precio, guardar]),
+      el('div', { class: 'pl-grupo' }, [el('span', {}, ['Stock']), sumar, reponer]),
+      el('div', { class: 'pl-grupo' }, [enlace('/productos/' + p.id, [icono('pencil', 16), 'Editar'], { class: 'btn sec' }), archivar]),
+    )
+    item.append(info, acciones)
+    lista.append(item)
   }
-  box.append(table)
+  buscar.addEventListener('input', () => {
+    const q = buscar.value.trim().toLowerCase()
+    lista.querySelectorAll<HTMLElement>('.pl-item').forEach((it) => {
+      it.hidden = Boolean(q) && !(it.dataset.nombre || '').includes(q)
+    })
+  })
+  box.append(lista)
   return box
 }
 
-function editorProducto(data: Awaited<ReturnType<typeof leer>>, id: string | null) {
+type FotoBorrador = { publicId?: string; url?: string; alt?: string; previa?: string; archivo?: File }
+
+function asistenteProducto(data: Datos, id: string | null) {
   const p = id ? data.catalogo[id] : null
-  const box = el('form', { class: 'card' })
-  box.append(el('h1', {}, [p ? p.nombre : 'Nuevo producto']))
-  box.append(campo('Nombre', 'nombre', 'text', p?.nombre || ''))
-  box.append(campo('Precio de lista', 'precio', 'number', String(p?.precio || '')))
-  box.append(campo('Stock', 'stock', 'number', String(p?.stock ?? 0)))
-  box.append(campo('Slug', 'slug', 'text', p?.slug || ''))
-  box.append(campo('Código', 'codigo', 'text', p?.codigo || ''))
-  box.append(campo('Dato corto', 'dato', 'text', p?.dato || ''))
-  box.append(campo('Descripción corta', 'descripcionCorta', 'text', p?.descripcionCorta || ''))
-  const sel = el('select', { name: 'catId' })
-  for (const c of Object.values(data.categorias).filter((c) => c.tipo !== 'enlace' && !c.archivado)) {
-    const o = el('option', { value: c.id }, [c.ruta])
-    if (p?.catId === c.id) o.setAttribute('selected', '')
-    sel.append(o)
+  const box = el('div', { class: 'asistente' })
+  box.append(enlace('/productos', [icono('arrow-left', 16), 'Volver a productos'], { class: 'ad-volver' }))
+  if (id && !p) {
+    box.append(el('h1', {}, ['No encontramos ese producto']), el('p', {}, ['Puede que lo hayan borrado. Volvé a la lista.']))
+    return box
   }
-  box.append(el('label', { class: 'campo' }, [el('span', {}, ['Categoría (hoja)']), sel]))
-  const vis = el('input', { type: 'checkbox', name: 'visible' }) as HTMLInputElement
-  if (p?.visible !== false) vis.checked = true
-  box.append(el('label', {}, [vis, ' Visible']))
-  const dest = el('input', { type: 'checkbox', name: 'destacado' }) as HTMLInputElement
-  if (p?.destacado) dest.checked = true
-  box.append(el('label', {}, [dest, ' Destacado']))
-  box.append(el('p', { class: 'aviso' }, ['Las fotos se comprimen en el navegador y se suben a Cloudinary. En la base solo se guarda el enlace (secure_url) y el public_id.']))
-  const fotosQuitadas: string[] = []
-  const fotosActuales: { publicId?: string; url?: string; alt?: string; orden?: number }[] = (p?.fotos ?? []).map((f) => ({
-    publicId: f.publicId,
-    url: f.url,
-    alt: f.alt,
-    orden: f.orden,
-  }))
-  const listaFotos = el('div')
-  const estado = el('p')
-  const pintarFotos = () => {
-    vaciar(listaFotos)
-    if (!fotosActuales.length) listaFotos.append(el('p', {}, ['Sin foto. En la tienda se ve «Foto próximamente».']))
-    fotosActuales.forEach((foto, index) => {
-      const fila = el('div', { class: 'fila' })
-      const src = urlEntrega({ url: foto.url, publicId: foto.publicId, cloud: data.config.cloudinary?.cloudName, tamano: 'mini' })
-      if (src) fila.append(el('img', { src, alt: foto.alt || p?.nombre || '', width: '72', height: '72' }))
-      const alt = el('input', { value: foto.alt || '', 'aria-label': 'Texto alternativo' }) as HTMLInputElement
-      alt.addEventListener('change', () => {
-        fotosActuales[index].alt = alt.value
+  const pid = p?.id || 'pb' + Date.now().toString().slice(-8)
+  const promoId = 'of-' + pid
+  const propia = data.promociones[promoId]
+  const cats = Object.values(data.categorias).filter((c) => c.tipo !== 'enlace' && !c.archivado).sort((a, b) => a.ruta.localeCompare(b.ruta))
+  const b = {
+    nombre: p?.nombre || '',
+    catId: p?.catId || cats[0]?.id || '',
+    dato: p?.dato || '',
+    descripcionCorta: p?.descripcionCorta || '',
+    slug: p?.slug || '',
+    codigo: p?.codigo || '',
+    precio: p?.precio ?? 0,
+    stock: p?.stock ?? 1,
+    combo: Boolean(p?.combo),
+    visible: p?.visible !== false,
+    destacado: Boolean(p?.destacado),
+    oferta: propia && propia.activa && !propia.archivada && propia.tipo === 'porcentaje' ? propia.valor : 0,
+    hasta: propia?.hasta ? new Date(propia.hasta - 3 * 3600000).toISOString().slice(0, 10) : '',
+  }
+  const fotos: FotoBorrador[] = (p?.fotos ?? []).map((f) => ({ publicId: f.publicId, url: f.url, alt: f.alt }))
+  const quitadas: string[] = []
+  const srcFoto = (f: FotoBorrador | undefined, tam: 'mini' | 'grande' = 'mini') => (f ? f.previa || urlEntrega({ url: f.url, publicId: f.publicId, cloud: data.config.cloudinary?.cloudName, tamano: tam }) : '')
+  box.append(el('h1', {}, [p ? 'Editar «' + p.nombre + '»' : 'Subir un producto nuevo']))
+  const previa = el('aside', { class: 'asis-previa', 'aria-label': 'Vista previa' })
+  const pintarPrevia = () => {
+    vaciar(previa)
+    previa.append(el('p', { class: 'pv-rotulo' }, [icono('eye', 16), 'Así lo ve el cliente en el catálogo']))
+    const pv = marcoTienda(data.config.diseno)
+    const borrador = { ...(p ?? {}), id: pid, nombre: b.nombre, dato: b.dato, precio: b.precio, stock: b.stock, combo: b.combo, catId: b.catId, catPath: p?.catPath ?? [b.catId] } as Producto
+    const otras = Object.values(data.promociones).filter((x) => x.id !== promoId)
+    if (b.oferta > 0) otras.push({ id: promoId, nombre: 'Oferta', tipo: 'porcentaje', valor: b.oferta, alcance: { productos: [pid] }, activa: true })
+    const sec = el('div', { class: 'pv-sec' })
+    sec.append(tarjetaPrevia(borrador, otras, srcFoto(fotos[0]), data.config.stock?.umbralBajo ?? 3))
+    pv.append(sec)
+    previa.append(pv)
+    if (!b.visible) previa.append(el('p', { class: 'aviso' }, ['Está archivado: no se ve en la tienda.']))
+    const r = resolverPrecio(borrador, otras)
+    if (r.promo && r.promo.id !== promoId) previa.append(el('p', { class: 'ad-ayuda' }, ['También le aplica la promo «' + (r.promo.nombreVisible || r.promo.nombre) + '».']))
+  }
+  const estado = el('p', { class: 'campo-error', role: 'alert' })
+  const guardar = el('button', { class: 'btn', type: 'button' }, [p ? 'Guardar cambios' : 'Publicar producto'])
+  const flujo = pasos(['Foto', 'Nombre y categoría', 'Precio y stock'], (i, panel) => {
+    if (i === 0) {
+      panel.append(ayuda('La primera foto es la que se ve en la grilla del catálogo y en la búsqueda. Todas aparecen en la ficha del producto.'))
+      const lista = el('div', { class: 'fotos-lista' })
+      const dibujarFotos = () => {
+        vaciar(lista)
+        if (!fotos.length) lista.append(el('p', { class: 'estado-vacio' }, ['Todavía no hay fotos. Sin foto, en la tienda se ve «Foto próximamente».']))
+        fotos.forEach((f, idx) => {
+          const item = el('div', { class: 'foto-item' })
+          item.append(el('img', { src: srcFoto(f), alt: '' }))
+          if (idx === 0) item.append(el('span', { class: 'ad-badge ad-badge--info' }, ['Principal']))
+          const acc = el('div', { class: 'fila' })
+          if (idx > 0) {
+            const principal = el('button', { class: 'btn sec', type: 'button' }, ['Hacer principal'])
+            principal.addEventListener('click', () => {
+              fotos.unshift(...fotos.splice(idx, 1))
+              dibujarFotos()
+              pintarPrevia()
+            })
+            acc.append(principal)
+          }
+          const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
+          quitar.addEventListener('click', () => {
+            if (f.publicId && !f.archivo) quitadas.push(f.publicId)
+            fotos.splice(idx, 1)
+            dibujarFotos()
+            pintarPrevia()
+          })
+          acc.append(quitar)
+          item.append(acc)
+          lista.append(item)
+        })
+      }
+      dibujarFotos()
+      panel.append(lista, selectorImagen((img) => {
+        fotos.push(img)
+        dibujarFotos()
+        pintarPrevia()
+      }, true))
+      panel.append(el('small', { class: 'campo-ayuda' }, ['Las fotos se achican solas antes de subir y se guardan en Cloudinary cuando tocás «' + guardar.textContent + '».']))
+    }
+    if (i === 1) {
+      const nombre = entrada(b.nombre, { maxlength: '80', autocomplete: 'off' })
+      nombre.addEventListener('input', () => {
+        b.nombre = nombre.value
+        pintarPrevia()
       })
-      const reemplazar = el('input', { type: 'file', accept: 'image/*', 'aria-label': 'Reemplazar foto' }) as HTMLInputElement
-      reemplazar.addEventListener('change', async () => {
-        const archivo = reemplazar.files?.[0]
-        if (!archivo) return
+      panel.append(campoGuiado({ label: 'Nombre', ayuda: 'Se ve en la tarjeta, en la ficha y en la búsqueda. Ej: «Bicicleta MTB Rodado 29».', input: nombre }))
+      const sel = el('select') as HTMLSelectElement
+      for (const c of cats) {
+        const o = el('option', { value: c.id }, [c.ruta.split('/').join(' › ')])
+        if (c.id === b.catId) o.selected = true
+        sel.append(o)
+      }
+      sel.addEventListener('change', () => {
+        b.catId = sel.value
+        pintarPrevia()
+      })
+      panel.append(campoGuiado({ label: 'Categoría', ayuda: 'La sección del menú donde aparece el producto.', input: sel }))
+      const dato = entrada(b.dato, { maxlength: '80' })
+      dato.addEventListener('input', () => {
+        b.dato = dato.value
+        pintarPrevia()
+      })
+      panel.append(campoGuiado({ label: 'Dato corto (opcional)', ayuda: 'Una línea chica debajo del nombre en la tarjeta. Ej: «21 cambios · frenos a disco».', input: dato }))
+      const desc = el('textarea', { maxlength: '400', rows: '3' }) as HTMLTextAreaElement
+      desc.value = b.descripcionCorta
+      desc.addEventListener('input', () => {
+        b.descripcionCorta = desc.value
+      })
+      panel.append(campoGuiado({ label: 'Descripción corta', ayuda: 'Se lee en la ficha del producto, cuando el cliente lo abre.', input: desc }))
+      const slug = entrada(b.slug, { placeholder: 'se arma sola desde el nombre' })
+      slug.addEventListener('input', () => (b.slug = slug.value))
+      const codigo = entrada(b.codigo)
+      codigo.addEventListener('input', () => (b.codigo = codigo.value))
+      panel.append(el('details', { class: 'avanzado' }, [el('summary', {}, ['Opciones avanzadas']), campoGuiado({ label: 'Dirección web (slug)', input: slug }), campoGuiado({ label: 'Código interno', input: codigo })]))
+    }
+    if (i === 2) {
+      const precio = entrada(b.precio ? String(b.precio) : '', { inputmode: 'numeric', placeholder: 'Ej: 250000' })
+      precio.addEventListener('input', () => {
+        b.precio = Math.round(Number(precio.value.replace(/\D/g, ''))) || 0
+        pintarPrevia()
+      })
+      panel.append(campoGuiado({ label: 'Precio', ayuda: 'El precio normal, sin descuento. Solo números.', input: precio }))
+      const oferta = entrada(b.oferta ? String(b.oferta) : '', { inputmode: 'numeric', placeholder: '0 = sin oferta' })
+      oferta.addEventListener('input', () => {
+        b.oferta = Math.max(0, Math.min(90, Math.round(Number(oferta.value)) || 0))
+        pintarPrevia()
+      })
+      const hasta = el('input', { type: 'date', value: b.hasta }) as HTMLInputElement
+      hasta.addEventListener('input', () => (b.hasta = hasta.value))
+      panel.append(el('div', { class: 'fila-campos' }, [
+        campoGuiado({ label: 'Oferta: % de descuento', ayuda: 'En la tarjeta se ve el precio tachado y la etiqueta «-X%».', input: oferta }),
+        campoGuiado({ label: 'Oferta hasta (opcional)', input: hasta }),
+      ]))
+      const combo = el('input', { type: 'checkbox' }) as HTMLInputElement
+      combo.checked = b.combo
+      combo.addEventListener('change', () => {
+        b.combo = combo.checked
+        pintarPrevia()
+      })
+      panel.append(el('label', { class: 'interruptor' }, [combo, el('span', {}, ['Es un combo ', el('small', {}, ['(muestra la etiqueta «Combo»)'])])]))
+      const stock = entrada(String(b.stock), { inputmode: 'numeric' })
+      stock.addEventListener('input', () => {
+        b.stock = Math.max(0, Math.round(Number(stock.value)) || 0)
+        pintarPrevia()
+      })
+      panel.append(campoGuiado({ label: 'Stock (unidades disponibles)', ayuda: 'Con 0 se ve «Sin stock» y el botón «Avisame». Con pocas, «¡Últimas unidades!».', input: stock }))
+      const vis = el('input', { type: 'checkbox' }) as HTMLInputElement
+      vis.checked = b.visible
+      vis.addEventListener('change', () => {
+        b.visible = vis.checked
+        pintarPrevia()
+      })
+      const dest = el('input', { type: 'checkbox' }) as HTMLInputElement
+      dest.checked = b.destacado
+      dest.addEventListener('change', () => (b.destacado = dest.checked))
+      panel.append(el('label', { class: 'interruptor' }, [vis, el('span', {}, ['Mostrar en la tienda'])]), el('label', { class: 'interruptor' }, [dest, el('span', {}, ['Destacar en el inicio'])]))
+    }
+    panel.append(estado)
+  }, guardar)
+  guardar.addEventListener('click', async () => {
+    const nombre = b.nombre.trim()
+    if (nombre.length < 2) {
+      flujo.mostrar(1)
+      estado.textContent = 'Falta el nombre del producto (mínimo 2 letras).'
+      return
+    }
+    if (!(b.precio > 0)) {
+      flujo.mostrar(2)
+      estado.textContent = 'Poné un precio mayor a 0.'
+      return
+    }
+    guardar.disabled = true
+    guardar.setAttribute('aria-busy', 'true')
+    const textoAntes = guardar.textContent
+    guardar.textContent = 'Guardando…'
+    try {
+      const finales: FotoRef[] = []
+      for (const f of fotos) {
+        if (f.archivo) {
+          const subida = await subirCloudinary(f.archivo)
+          if (subida.cloudName && !data.config.cloudinary?.cloudName) await update(ref(db, nodo('config/cloudinary')), { cloudName: subida.cloudName })
+          finales.push({ publicId: subida.publicId, url: subida.url, alt: nombre, orden: finales.length })
+        } else finales.push({ publicId: f.publicId, url: f.url, alt: f.alt || nombre, orden: finales.length })
+      }
+      const catPath: string[] = []
+      let cur: string | null | undefined = b.catId
+      const guard = new Set<string>()
+      while (cur && data.categorias[cur] && !guard.has(cur)) {
+        guard.add(cur)
+        catPath.unshift(cur)
+        cur = data.categorias[cur].parentId
+      }
+      const producto: Producto = {
+        ...(p ?? { id: pid }),
+        id: pid,
+        nombre,
+        slug: slugify(b.slug || nombre) || pid,
+        precio: b.precio,
+        stock: b.stock,
+        codigo: b.codigo,
+        dato: b.dato,
+        descripcionCorta: b.descripcionCorta,
+        catId: b.catId,
+        catPath,
+        visible: b.visible,
+        destacado: b.destacado,
+        combo: b.combo,
+        fotos: finales,
+        actualizado: Date.now(),
+      }
+      await set(ref(db, nodo('catalogo/' + pid)), JSON.parse(JSON.stringify(producto)))
+      if (b.oferta > 0) {
+        await set(ref(db, nodo('promociones/' + promoId)), {
+          id: promoId,
+          nombre: ('Oferta ' + nombre).slice(0, 80),
+          tipo: 'porcentaje',
+          valor: b.oferta,
+          hasta: b.hasta ? Date.parse(b.hasta + 'T23:59:00-03:00') : null,
+          alcance: { productos: [pid] },
+          activa: true,
+          prioridad: 2,
+          archivada: false,
+          actualizado: Date.now(),
+        })
+      } else if (propia?.activa) await update(ref(db, nodo('promociones/' + promoId)), { activa: false, actualizado: Date.now() })
+      for (const publicId of quitadas) {
         try {
-          const subida = await subirCloudinary(archivo, foto.publicId)
-          const anterior = foto.publicId
-          fotosActuales[index] = { publicId: subida.publicId, url: subida.url, alt: alt.value || p?.nombre || '', orden: index }
-          if (anterior && anterior !== subida.publicId) fotosQuitadas.push(anterior)
-          pintarFotos()
-        } catch (err) {
-          estado.textContent = err instanceof Error ? err.message : 'No se pudo reemplazar la foto.'
+          await borrarCloudinary(publicId)
+        } catch {
+          /* la foto queda sin usar en Cloudinary */
         }
-      })
-      const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
-      quitar.addEventListener('click', () => {
-        if (foto.publicId) fotosQuitadas.push(foto.publicId)
-        fotosActuales.splice(index, 1)
-        pintarFotos()
-        toast('Foto quitada. Se borra de Cloudinary cuando guardes el producto.')
-      })
-      fila.append(alt, reemplazar, quitar)
-      listaFotos.append(fila)
-    })
-  }
-  pintarFotos()
-  box.append(listaFotos)
-  const file = el('input', { type: 'file', accept: 'image/*', 'aria-label': 'Subir foto' }) as HTMLInputElement
-  box.append(file)
-  box.append(estado)
-  box.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar']))
-  box.addEventListener('submit', async (ev) => {
-    ev.preventDefault()
-    const fd = new FormData(box)
-    const nombre = String(fd.get('nombre') || '').trim()
-    const catId = String(fd.get('catId') || '')
-    const nuevoId = p?.id || 'pb' + Date.now().toString().slice(-8)
-    const slug = slugify(String(fd.get('slug') || nombre)) || nuevoId
-    const catPath: string[] = []
-    let cur: string | null | undefined = catId
-    const guard = new Set<string>()
-    while (cur && data.categorias[cur] && !guard.has(cur)) {
-      guard.add(cur)
-      catPath.unshift(cur)
-      cur = data.categorias[cur].parentId
-    }
-    const fotos = fotosActuales.map((f, orden) => ({ publicId: f.publicId, url: f.url, alt: f.alt || nombre, orden }))
-    if (file.files?.[0]) {
-      try {
-        const subida = await subirCloudinary(file.files[0])
-        fotos.push({ publicId: subida.publicId, url: subida.url, alt: nombre, orden: fotos.length })
-        if (subida.cloudName) await update(ref(db, nodo('config/cloudinary')), { cloudName: subida.cloudName })
-      } catch (err) {
-        estado.textContent = err instanceof Error ? err.message : 'No se pudo subir la foto.'
-        return
       }
+      await publicarIndice()
+      toast(p ? 'Cambios guardados. Ya se ven en la tienda.' : 'Producto publicado. Ya está en la tienda.')
+      ir('/productos')
+    } catch (err) {
+      estado.textContent = err instanceof Error ? err.message : 'No pudimos guardar. Probá de nuevo.'
+      guardar.disabled = false
+      guardar.removeAttribute('aria-busy')
+      guardar.textContent = textoAntes
     }
-    const producto: Producto = {
-      ...(p ?? { id: nuevoId, variantes: undefined }),
-      id: nuevoId,
-      nombre,
-      slug,
-      precio: Number(fd.get('precio')),
-      stock: Number(fd.get('stock')),
-      codigo: String(fd.get('codigo') || ''),
-      dato: String(fd.get('dato') || ''),
-      descripcionCorta: String(fd.get('descripcionCorta') || ''),
-      catId,
-      catPath,
-      visible: vis.checked,
-      destacado: dest.checked,
-      fotos,
-      actualizado: Date.now(),
-    }
-    await set(ref(db, nodo(`catalogo/${nuevoId}`)), producto)
-    for (const publicId of fotosQuitadas) {
-      try {
-        await borrarCloudinary(publicId)
-      } catch {
-        toast('La foto ya no está en el producto, pero no pudimos borrarla de Cloudinary. Queda sin usar.')
-      }
-    }
-    await publicarIndice()
-    toast('Producto guardado.')
-    history.pushState({}, '', `/productos/${nuevoId}`)
-    pintar()
   })
+  const cuerpo = el('div', { class: 'asis-cuerpo' })
+  cuerpo.append(el('div', { class: 'card asis-panel' }, [flujo.ol, flujo.panel, flujo.nav]), previa)
+  box.append(cuerpo)
+  flujo.mostrar(0)
+  pintarPrevia()
   return box
 }
 
@@ -674,7 +1057,7 @@ function nivelesExtra(cats: Record<string, Categoria>, id: string): number {
   return max
 }
 
-function vistaCategorias(data: Awaited<ReturnType<typeof leer>>) {
+function vistaCategorias(data: Datos) {
   const box = el('div')
   box.append(el('h1', {}, ['Categorías']))
   box.append(el('p', {}, ['Máximo 3 niveles. Las vacías no se muestran en la tienda. No se archiva una rama con productos o hijos.']))
@@ -991,7 +1374,8 @@ function vistaBanners(data: Awaited<ReturnType<typeof leer>>) {
 
 function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
-  box.append(el('h1', {}, ['Contenido del sitio']))
+  box.append(el('h1', {}, ['Datos del negocio']))
+  box.append(ayuda('Datos legales, horarios y cuotas. El logo, los colores y los textos están en «Diseño y marca»; la portada y los avisos, en «Portada y textos».'))
   const n = data.config.negocio
   const form = el('form', { class: 'card' })
   form.append(el('h2', {}, ['Negocio']))
@@ -1002,9 +1386,6 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.append(campo('Email', 'email', 'text', n.email || ''))
   form.append(campo('CUIT', 'cuit', 'text', n.cuit || ''))
   form.append(campo('Razón social', 'razonSocial', 'text', n.razonSocial || ''))
-  form.append(campo('Logo línea 1', 'linea1', 'text', data.config.logo?.linea1 || ''))
-  form.append(campo('Logo acento', 'acento', 'text', data.config.logo?.acento || ''))
-  form.append(campo('Logo bajada', 'bajada', 'text', data.config.logo?.bajada || ''))
   form.append(el('h2', {}, ['Horarios']))
   form.append(campo('Lun a vie abre', 'lvA', 'text', data.config.horarios.lun_vie.abre))
   form.append(campo('Lun a vie cierra', 'lvC', 'text', data.config.horarios.lun_vie.cierra))
@@ -1012,13 +1393,6 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.append(campo('Sábado cierra', 'saC', 'text', data.config.horarios.sab.cierra))
   form.append(campo('Domingo abre', 'doA', 'text', data.config.horarios.dom.abre))
   form.append(campo('Domingo cierra', 'doC', 'text', data.config.horarios.dom.cierra))
-  form.append(el('h2', {}, ['Aviso superior']))
-  const avisoOn = el('input', { type: 'checkbox', name: 'avisoActivo' }) as HTMLInputElement
-  avisoOn.checked = data.config.aviso?.activo !== false && Boolean(data.config.aviso?.texto)
-  form.append(el('label', {}, [avisoOn, ' Mostrar el aviso']))
-  form.append(campo('Texto', 'aviso', 'text', data.config.aviso?.texto || ''))
-  form.append(el('h2', {}, ['Nota de envío']))
-  form.append(campo('Nota', 'notaEnvio', 'text', data.config.envio?.nota || ''))
   form.append(el('h2', {}, ['Cuotas en la ficha']))
   form.append(el('p', {}, ['Si lo activás, el producto dice «Hasta N cuotas…» con Mercado Pago. No se calcula el monto de cada cuota. El pago sigue siendo online.']))
   const cuotasOn = el('input', { type: 'checkbox', name: 'cuotasActivo' }) as HTMLInputElement
@@ -1051,14 +1425,11 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
         cuit: String(fd.get('cuit')),
         razonSocial: String(fd.get('razonSocial')),
       },
-      logo: { ...(data.config.logo ?? {}), linea1: String(fd.get('linea1')), acento: String(fd.get('acento')), bajada: String(fd.get('bajada')) },
       horarios: {
         lun_vie: { abre: String(fd.get('lvA')), cierra: String(fd.get('lvC')) },
         sab: { abre: String(fd.get('saA')), cierra: String(fd.get('saC')) },
         dom: { abre: String(fd.get('doA')), cierra: String(fd.get('doC')) },
       },
-      aviso: { activo: fd.get('avisoActivo') === 'on', texto: String(fd.get('aviso')) },
-      envio: { ...data.config.envio, nota: String(fd.get('notaEnvio')) },
       pagos: {
         cuotas: {
           activo: cuotasActivas,
@@ -1070,38 +1441,389 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
     pintar()
   })
   box.append(form)
-  const textos = el('form', { class: 'card' })
-  textos.append(el('h2', {}, ['Textos de la tienda']))
-  const area = el('textarea', { name: 'textos', style: 'min-height:240px' }) as HTMLTextAreaElement
-  area.value = JSON.stringify(data.config.textos, null, 2)
-  textos.append(area)
-  textos.append(el('button', { class: 'btn', type: 'submit' }, ['Guardar textos']))
-  textos.addEventListener('submit', async (ev) => {
-    ev.preventDefault()
-    let parsed: Record<string, string>
-    try {
-      const valor = JSON.parse(area.value) as unknown
-      if (!valor || typeof valor !== 'object' || Array.isArray(valor)) throw new Error('forma')
-      parsed = valor as Record<string, string>
-    } catch {
-      textos.append(el('p', { class: 'alerta' }, ['Esos textos no se pudieron leer. Revisá que sea un objeto JSON.']))
+  return box
+}
+
+
+function vistaDiseno(data: Datos) {
+  const config = data.config
+  const d: Diseno = { ...DISENO_BASE, logoModo: config.logo?.url || config.logo?.publicId ? 'imagen' : 'texto', ...(config.diseno ?? {}) }
+  d.marca = { linea1: config.logo?.linea1 || '', acento: config.logo?.acento || '', bajada: config.logo?.bajada || '', ...(config.diseno?.marca ?? {}) }
+  if (!d.logo && (config.logo?.url || config.logo?.publicId)) d.logo = { url: config.logo.url, publicId: config.logo.publicId, alt: config.logo.alt }
+  let logoNuevo: { archivo?: File; previa?: string } | null = null
+  let nombreTienda = config.negocio?.nombre || ''
+  const textos: Record<string, string> = { ...(config.textos ?? {}) }
+  const box = el('div', { class: 'asistente' })
+  box.append(el('h1', {}, ['Diseño y marca']))
+  box.append(ayuda('Elegí cómo se ve tu tienda. A la derecha (o abajo en el celular) ves el cambio al instante. Se publica cuando tocás «Guardar cambios».'))
+  const previa = el('aside', { class: 'asis-previa', 'aria-label': 'Vista previa' })
+  const muestra = Object.values(data.catalogo).find((p) => p.visible !== false && p.fotos?.length) || Object.values(data.catalogo)[0]
+  const pintarPrevia = () => {
+    vaciar(previa)
+    previa.append(el('p', { class: 'pv-rotulo' }, [icono('eye', 16), 'Vista previa de la tienda']))
+    const pv = marcoTienda(d)
+    if (config.aviso?.activo && config.aviso.texto) pv.append(el('div', { class: 'pv-aviso' }, [config.aviso.texto]))
+    pv.append(el('div', { class: 'pv-head' }, [logoPrevia({ ...config, negocio: { ...config.negocio, nombre: nombreTienda } }, d, logoNuevo?.previa), icono('shopping-cart', 20)]))
+    const s = config.hero?.[0]
+    const hero = el('div', { class: 'pv-hero' })
+    const himg = s?.imagen ? urlEntrega({ url: s.imagen.url, publicId: s.imagen.publicId, cloud: config.cloudinary?.cloudName, tamano: 'grande' }) : ''
+    if (himg) hero.style.backgroundImage = 'linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.35)),url("' + himg + '")'
+    hero.append(el('h3', {}, [s?.titulo || 'Título de la portada']))
+    if (s?.subtitulo) hero.append(el('p', {}, [s.subtitulo]))
+    hero.append(el('span', { class: 'pv-btn' }, [s?.boton || 'Ver productos']))
+    pv.append(hero)
+    const sec = el('div', { class: 'pv-sec' })
+    sec.append(el('h4', { class: 'pv-titulo' }, [textos.departamentos || 'Departamentos']))
+    sec.append(el('p', { class: 'pv-texto' }, ['Así se lee el texto común de la tienda, con su tamaño y tipo de letra.']))
+    if (muestra) {
+      const f = muestra.fotos?.[0]
+      sec.append(tarjetaPrevia(muestra, Object.values(data.promociones), f ? urlEntrega({ url: f.url, publicId: f.publicId, cloud: config.cloudinary?.cloudName, tamano: 'mini' }) : '', config.stock?.umbralBajo ?? 3))
+    }
+    pv.append(sec)
+    previa.append(pv)
+    const c = contraste(d.colorTexto || '#1A1A1A', d.colorFondo || '#FFFFFF')
+    if (c < 4.5) previa.append(el('p', { class: 'aviso' }, ['Ojo: el texto se lee poco sobre ese fondo. Probá un texto más oscuro o un fondo más claro.']))
+  }
+  const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar cambios'])
+  const estado = el('p', { class: 'campo-error', role: 'alert' })
+  const flujo = pasos(['Logo', 'Colores', 'Letra', 'Textos'], (i, panel) => {
+    if (i === 0) {
+      panel.append(ayuda('El logo va arriba a la izquierda en todas las páginas de la tienda.'))
+      const modos = el('div', { class: 'opciones', role: 'radiogroup', 'aria-label': 'Tipo de logo' })
+      for (const [val, txt] of [['texto', 'Usar texto'], ['imagen', 'Usar una imagen']] as const) {
+        const r = el('input', { type: 'radio', name: 'logoModo', value: val }) as HTMLInputElement
+        r.checked = d.logoModo === val
+        r.addEventListener('change', () => {
+          d.logoModo = val
+          flujo.mostrar(0)
+          pintarPrevia()
+        })
+        modos.append(el('label', { class: 'opcion' }, [r, el('span', {}, [txt])]))
+      }
+      panel.append(modos)
+      if (d.logoModo === 'imagen') {
+        const actual = logoNuevo?.previa || (d.logo ? urlEntrega({ url: d.logo.url, publicId: d.logo.publicId, cloud: config.cloudinary?.cloudName, tamano: 'mini' }) : '')
+        if (actual) panel.append(el('div', { class: 'logo-actual' }, [el('img', { src: actual, alt: 'Logo actual' })]))
+        panel.append(selectorImagen((img) => {
+          if (img.url) {
+            d.logo = { url: img.url, alt: nombreTienda }
+            logoNuevo = null
+          } else logoNuevo = img
+          flujo.mostrar(0)
+          pintarPrevia()
+        }))
+        panel.append(el('small', { class: 'campo-ayuda' }, ['Ideal: PNG con fondo transparente, horizontal. Se ve sobre la barra oscura de arriba.']))
+      } else {
+        const m = d.marca!
+        for (const [k, lab, ay] of [['linea1', 'Nombre en el logo', 'Ej: «PUNTO»'], ['acento', 'Palabra en color', 'Va pegada y en el color principal. Ej: «BICI»'], ['bajada', 'Bajada chica (opcional)', 'Una línea fina abajo. Ej: «MAR DEL PLATA»']] as const) {
+          const inp = entrada(m[k] || '', { maxlength: '30' })
+          inp.addEventListener('input', () => {
+            m[k] = inp.value
+            pintarPrevia()
+          })
+          panel.append(campoGuiado({ label: lab, ayuda: ay, input: inp }))
+        }
+      }
+    }
+    if (i === 1) {
+      panel.append(ayuda('Elegí una combinación lista con un toque, o ajustá cada color a mano.'))
+      const grid = el('div', { class: 'paletas' })
+      for (const pal of PALETAS) {
+        const bt = el('button', { type: 'button', class: 'paleta', 'aria-pressed': String(d.paleta === pal.id) }, [
+          el('span', { class: 'paleta-muestras', 'aria-hidden': 'true' }, [pal.colorOscuro, pal.colorPrincipal, pal.colorFondo].map((c) => el('i', { style: 'background:' + c }))),
+          pal.nombre,
+        ])
+        bt.addEventListener('click', () => {
+          Object.assign(d, { paleta: pal.id, colorPrincipal: pal.colorPrincipal, colorFondo: pal.colorFondo, colorTexto: pal.colorTexto, colorOscuro: pal.colorOscuro })
+          flujo.mostrar(1)
+          pintarPrevia()
+        })
+        grid.append(bt)
+      }
+      panel.append(grid)
+      for (const [k, lab, ay] of [
+        ['colorPrincipal', 'Color principal', 'Botones «Agregar al carrito», ofertas y detalles.'],
+        ['colorOscuro', 'Color de la barra de arriba', 'La cabecera con el logo y la barra de avisos.'],
+        ['colorFondo', 'Color de fondo', 'El fondo de las páginas.'],
+        ['colorTexto', 'Color del texto', 'Títulos y textos comunes.'],
+      ] as const) {
+        const inp = el('input', { type: 'color', value: (d[k] as string) || '#000000' }) as HTMLInputElement
+        inp.addEventListener('input', () => {
+          d[k] = inp.value.toUpperCase()
+          d.paleta = 'propia'
+          pintarPrevia()
+        })
+        panel.append(campoGuiado({ label: lab, ayuda: ay, input: el('div', { class: 'color-fila' }, [inp, el('code', {}, [(d[k] as string) || ''])]) }))
+      }
+    }
+    if (i === 2) {
+      panel.append(ayuda('Todas son fáciles de leer en el celular. Tocá una y mirá la vista previa.'))
+      const grupo = (titulo: string, campo: 'fuente' | 'fuenteTitulos', lista: typeof FUENTES) => {
+        const g = el('fieldset', { class: 'opciones' })
+        g.append(el('legend', {}, [titulo]))
+        for (const f of lista) {
+          const r = el('input', { type: 'radio', name: campo, value: f.id }) as HTMLInputElement
+          r.checked = d[campo] === f.id
+          r.addEventListener('change', () => {
+            d[campo] = f.id
+            pintarPrevia()
+          })
+          g.append(el('label', { class: 'opcion' }, [r, el('span', { style: 'font-family:' + f.pila + (f.cursiva ? ';font-style:italic;font-weight:800' : '') }, [f.nombre])]))
+        }
+        return g
+      }
+      panel.append(grupo('Letra de los textos', 'fuente', FUENTES.filter((f) => !f.soloTitulos)))
+      panel.append(grupo('Letra de los títulos', 'fuenteTitulos', FUENTES))
+      const t = el('fieldset', { class: 'opciones opciones--fila' })
+      t.append(el('legend', {}, ['Tamaño del texto']))
+      for (const [id, info] of Object.entries(TAMANOS)) {
+        const r = el('input', { type: 'radio', name: 'tamano', value: id }) as HTMLInputElement
+        r.checked = d.tamano === id
+        r.addEventListener('change', () => {
+          d.tamano = id as Diseno['tamano']
+          pintarPrevia()
+        })
+        t.append(el('label', { class: 'opcion' }, [r, el('span', {}, [info.nombre])]))
+      }
+      panel.append(t)
+    }
+    if (i === 3) {
+      panel.append(ayuda('El nombre de la tienda y los textos fijos que se ven en botones, títulos y avisos.'))
+      const nom = entrada(nombreTienda, { maxlength: '80' })
+      nom.addEventListener('input', () => {
+        nombreTienda = nom.value
+        pintarPrevia()
+      })
+      panel.append(campoGuiado({ label: 'Nombre de la tienda', ayuda: 'Aparece en la pestaña del navegador, en el pie y cuando compartís el link.', input: nom }))
+      const buscar = entrada('', { type: 'search', placeholder: 'Buscar un texto…', 'aria-label': 'Buscar un texto' })
+      panel.append(el('div', { class: 'campo buscador' }, [buscar]))
+      const lista = el('div', { class: 'textos-lista' })
+      for (const k of Object.keys(textos).sort()) {
+        const inp = entrada(textos[k], { maxlength: '2000' })
+        inp.addEventListener('input', () => {
+          textos[k] = inp.value
+          if (k === 'departamentos') pintarPrevia()
+        })
+        const lab = campoGuiado({ label: k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()), input: inp })
+        lab.dataset.buscar = (k + ' ' + textos[k]).toLowerCase()
+        lista.append(lab)
+      }
+      buscar.addEventListener('input', () => {
+        const q = buscar.value.trim().toLowerCase()
+        lista.querySelectorAll<HTMLElement>('.campo').forEach((c) => (c.hidden = Boolean(q) && !(c.dataset.buscar || '').includes(q)))
+      })
+      panel.append(lista)
+    }
+    panel.append(estado)
+  }, guardar)
+  const volver = el('button', { class: 'btn sec', type: 'button' }, ['Volver al diseño original'])
+  volver.addEventListener('click', async () => {
+    const ok = await modal({ titulo: '¿Volver al diseño original?', cuerpo: 'Vuelven los colores rojo y negro, la letra y el tamaño de siempre. El logo y los textos no cambian.', confirmar: 'Volver al original' })
+    if (!ok) return
+    Object.assign(d, DISENO_BASE, { paleta: 'punto-bici' })
+    flujo.mostrar(flujo.actual())
+    pintarPrevia()
+  })
+  guardar.addEventListener('click', async () => {
+    if (!nombreTienda.trim()) {
+      flujo.mostrar(3)
+      estado.textContent = 'La tienda necesita un nombre.'
       return
     }
-    await update(ref(db, nodo('config')), { textos: parsed, version: Date.now() })
-    pintar()
+    guardar.disabled = true
+    guardar.setAttribute('aria-busy', 'true')
+    guardar.textContent = 'Guardando…'
+    try {
+      if (d.logoModo === 'imagen' && logoNuevo?.archivo) {
+        const subida = await subirCloudinary(logoNuevo.archivo)
+        d.logo = { publicId: subida.publicId, url: subida.url, alt: nombreTienda }
+        logoNuevo = null
+      }
+      const limpio = JSON.parse(JSON.stringify({ ...d, actualizado: Date.now() })) as Diseno
+      await update(ref(db, nodo('config')), { diseno: limpio, textos, 'negocio/nombre': nombreTienda.trim(), version: Date.now() })
+      toast('Diseño guardado. Ya se ve en la tienda.')
+      void pintar()
+    } catch (err) {
+      estado.textContent = err instanceof Error ? err.message : 'No pudimos guardar. Probá de nuevo.'
+      guardar.disabled = false
+      guardar.removeAttribute('aria-busy')
+      guardar.textContent = 'Guardar cambios'
+    }
   })
-  box.append(textos)
-  const hero = el('div', { class: 'card' })
-  hero.append(el('h2', {}, ['Hero']))
-  for (const s of data.config.hero ?? []) hero.append(el('p', {}, [`${s.titulo} → ${s.botonHref || ''}`]))
-  box.append(hero)
+  flujo.nav.append(volver)
+  const cuerpo = el('div', { class: 'asis-cuerpo' })
+  cuerpo.append(el('div', { class: 'card asis-panel' }, [flujo.ol, flujo.panel, flujo.nav]), previa)
+  box.append(cuerpo)
+  flujo.mostrar(0)
+  pintarPrevia()
+  return box
+}
+
+function vistaPortada(data: Datos) {
+  const config = data.config
+  const s0: HeroSlide = { id: 'h1', titulo: '', activo: true, ...(config.hero?.[0] ?? {}) }
+  const atajos: Atajo[] = (config.atajos ?? []).slice(0, 3).map((a) => ({ ...a }))
+  while (atajos.length < 3) atajos.push({ id: 'a' + (atajos.length + 1), titulo: '', href: '/productos' })
+  const v = {
+    avisoActivo: config.aviso?.activo !== false && Boolean(config.aviso?.texto),
+    avisoTexto: config.aviso?.texto || '',
+    notaEnvio: config.envio?.nota || '',
+    gratisDesde: config.envio?.gratisDesde ? String(config.envio.gratisDesde) : '',
+    whatsapp: config.negocio?.whatsapp || '',
+    telefono: config.negocio?.telefono || '',
+    direccion: config.negocio?.direccion || '',
+  }
+  let heroNueva: { archivo?: File; previa?: string } | null = null
+  const box = el('div', { class: 'asistente' })
+  box.append(el('h1', {}, ['Portada, avisos y textos']))
+  box.append(ayuda('Lo primero que ve quien entra a la tienda. Cuando tocás un campo, en la vista previa se marca qué parte cambia.'))
+  const previa = el('aside', { class: 'asis-previa', 'aria-label': 'Vista previa' })
+  let zonaOn = ''
+  const pintarPrevia = () => {
+    vaciar(previa)
+    previa.append(el('p', { class: 'pv-rotulo' }, [icono('eye', 16), 'Así queda la página de inicio']))
+    const pv = marcoTienda(config.diseno)
+    const zona = (id: string, nombre: string, kids: (Node | string)[], clase = '') => {
+      const z = el('div', { class: 'pv-zona ' + clase + (zonaOn === id ? ' on' : ''), 'data-nombre': nombre }, kids)
+      return z
+    }
+    pv.append(zona('barra', 'Barra de avisos', [v.avisoActivo && v.avisoTexto ? v.avisoTexto : '(barra de avisos apagada)'], 'pv-aviso' + (v.avisoActivo ? '' : ' pv-apagado')))
+    pv.append(el('div', { class: 'pv-head' }, [logoPrevia(config, config.diseno), icono('shopping-cart', 20)]))
+    const h = zona('hero', 'Portada', [], 'pv-hero')
+    const himg = heroNueva?.previa || (s0.imagen ? urlEntrega({ url: s0.imagen.url, publicId: s0.imagen.publicId, cloud: config.cloudinary?.cloudName, tamano: 'grande' }) : '')
+    if (himg) h.style.backgroundImage = 'linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.35)),url("' + himg + '")'
+    h.append(el('h3', {}, [s0.titulo || 'Título de la portada']))
+    if (s0.subtitulo) h.append(el('p', {}, [s0.subtitulo]))
+    if (s0.boton) h.append(el('span', { class: 'pv-btn' }, [s0.boton]))
+    pv.append(h)
+    pv.append(zona('atajos', 'Atajos', atajos.filter((a) => a.titulo).map((a) => el('div', { class: 'pv-atajo' }, [el('strong', {}, [a.titulo]), a.texto ? el('small', {}, [a.texto]) : ''])), 'pv-atajos'))
+    pv.append(zona('envios', 'Envíos', [el('strong', {}, ['Envíos']), el('small', {}, [v.notaEnvio || 'Sin nota de envíos']), v.gratisDesde ? el('small', {}, ['Gratis desde ' + formato$(Number(v.gratisDesde))]) : ''], 'pv-sec pv-info'))
+    pv.append(zona('contacto', 'Contacto', [el('strong', {}, ['Contacto']), el('small', {}, [v.direccion || 'Dirección']), el('small', {}, [v.whatsapp ? 'WhatsApp ' + v.whatsapp : 'Sin WhatsApp']), v.telefono ? el('small', {}, ['Tel. ' + v.telefono]) : ''], 'pv-sec pv-info pv-pie'))
+    previa.append(pv)
+    const on = pv.querySelector('.pv-zona.on')
+    if (on && matchMedia('(min-width:1024px)').matches) on.scrollIntoView({ block: 'nearest' })
+  }
+  const marcar = (lab: HTMLElement, zona: string) => {
+    lab.addEventListener('focusin', () => {
+      zonaOn = zona
+      pintarPrevia()
+    })
+    return lab
+  }
+  const texto = (valor: string, alCambiar: (s: string) => void, attrs: Record<string, string> = {}) => {
+    const i = entrada(valor, attrs)
+    i.addEventListener('input', () => {
+      alCambiar(i.value)
+      pintarPrevia()
+    })
+    return i
+  }
+  const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar cambios'])
+  const estado = el('p', { class: 'campo-error', role: 'alert' })
+  const flujo = pasos(['Barra de avisos', 'Portada', 'Atajos', 'Envíos', 'Contacto'], (i, panel) => {
+    if (i === 0) {
+      panel.append(ayuda('La franja finita arriba de todo. Sirve para avisos cortos: «Envíos gratis en MdP», «Cerrado el feriado».'))
+      const on = el('input', { type: 'checkbox' }) as HTMLInputElement
+      on.checked = v.avisoActivo
+      on.addEventListener('change', () => {
+        v.avisoActivo = on.checked
+        zonaOn = 'barra'
+        pintarPrevia()
+      })
+      panel.append(marcar(el('label', { class: 'interruptor' }, [on, el('span', {}, ['Mostrar la barra de avisos'])]), 'barra'))
+      panel.append(marcar(campoGuiado({ label: 'Texto del aviso', input: texto(v.avisoTexto, (s) => (v.avisoTexto = s), { maxlength: '140' }) }), 'barra'))
+    }
+    if (i === 1) {
+      panel.append(ayuda('El cartel grande de la página de inicio: imagen, título, frase y botón.'))
+      const imgActual = heroNueva?.previa || (s0.imagen ? urlEntrega({ url: s0.imagen.url, publicId: s0.imagen.publicId, cloud: config.cloudinary?.cloudName, tamano: 'mini' }) : '')
+      const zonaImg = marcar(el('div', { class: 'campo', tabindex: '-1' }, [el('span', {}, ['Imagen de portada'])]), 'hero')
+      if (imgActual) zonaImg.append(el('div', { class: 'logo-actual' }, [el('img', { src: imgActual, alt: '' })]))
+      zonaImg.append(selectorImagen((img) => {
+        if (img.url) {
+          s0.imagen = { url: img.url, alt: s0.titulo }
+          heroNueva = null
+        } else heroNueva = img
+        zonaOn = 'hero'
+        flujo.mostrar(1)
+        pintarPrevia()
+      }))
+      zonaImg.append(el('small', { class: 'campo-ayuda' }, ['Mejor una foto horizontal. Le ponemos un velo oscuro para que el texto se lea.']))
+      panel.append(zonaImg)
+      panel.append(marcar(campoGuiado({ label: 'Título', ayuda: 'Corto y en mayúsculas queda mejor. Ej: «TODO PARA TU BICI».', input: texto(s0.titulo, (s) => (s0.titulo = s), { maxlength: '60' }) }), 'hero'))
+      panel.append(marcar(campoGuiado({ label: 'Frase de abajo', input: texto(s0.subtitulo || '', (s) => (s0.subtitulo = s), { maxlength: '140' }) }), 'hero'))
+      panel.append(el('div', { class: 'fila-campos' }, [
+        marcar(campoGuiado({ label: 'Texto del botón', input: texto(s0.boton || '', (s) => (s0.boton = s), { maxlength: '30' }) }), 'hero'),
+        marcar(campoGuiado({ label: 'A dónde lleva', ayuda: 'Ej: /productos, /ofertas o /servicios', input: texto(s0.botonHref || '/productos', (s) => (s0.botonHref = s)) }), 'hero'),
+      ]))
+    }
+    if (i === 2) {
+      panel.append(ayuda('Tres accesos rápidos debajo de la portada. Ej: «Service» → /servicios.'))
+      atajos.forEach((a, idx) => {
+        const g = el('fieldset', { class: 'grupo' }, [el('legend', {}, ['Atajo ' + (idx + 1)])])
+        g.append(marcar(campoGuiado({ label: 'Título', input: texto(a.titulo, (s) => (a.titulo = s), { maxlength: '40' }) }), 'atajos'))
+        g.append(marcar(campoGuiado({ label: 'Texto chico', input: texto(a.texto || '', (s) => (a.texto = s), { maxlength: '80' }) }), 'atajos'))
+        g.append(marcar(campoGuiado({ label: 'A dónde lleva', input: texto(a.href, (s) => (a.href = s)) }), 'atajos'))
+        panel.append(g)
+      })
+    }
+    if (i === 3) {
+      panel.append(ayuda('Se lee en el carrito y en la ficha de cada producto, donde dice cómo llega la compra.'))
+      panel.append(marcar(campoGuiado({ label: 'Nota de envíos', input: texto(v.notaEnvio, (s) => (v.notaEnvio = s), { maxlength: '200' }) }), 'envios'))
+      panel.append(marcar(campoGuiado({ label: 'Envío gratis desde ($, opcional)', input: texto(v.gratisDesde, (s) => (v.gratisDesde = s.replace(/\D/g, '')), { inputmode: 'numeric' }) }), 'envios'))
+    }
+    if (i === 4) {
+      panel.append(ayuda('Va en el pie de la tienda y en el botón verde de WhatsApp.'))
+      panel.append(marcar(campoGuiado({ label: 'WhatsApp', ayuda: 'Con código de país, sin espacios. Ej: 5492231234567', input: texto(v.whatsapp, (s) => (v.whatsapp = s), { inputmode: 'tel', maxlength: '20' }) }), 'contacto'))
+      panel.append(marcar(campoGuiado({ label: 'Teléfono', input: texto(v.telefono, (s) => (v.telefono = s), { inputmode: 'tel' }) }), 'contacto'))
+      panel.append(marcar(campoGuiado({ label: 'Dirección del local', input: texto(v.direccion, (s) => (v.direccion = s)) }), 'contacto'))
+    }
+    panel.append(estado)
+  }, guardar)
+  guardar.addEventListener('click', async () => {
+    guardar.disabled = true
+    guardar.setAttribute('aria-busy', 'true')
+    guardar.textContent = 'Guardando…'
+    try {
+      if (heroNueva?.archivo) {
+        const subida = await subirCloudinary(heroNueva.archivo)
+        s0.imagen = { publicId: subida.publicId, url: subida.url, alt: s0.titulo }
+        heroNueva = null
+      }
+      const hero = [...(config.hero ?? [])]
+      hero[0] = s0
+      const nuevosAtajos = [...atajos.filter((a) => a.titulo.trim()), ...(config.atajos ?? []).slice(3)]
+      await update(ref(db, nodo('config')), JSON.parse(JSON.stringify({
+        aviso: { activo: v.avisoActivo, texto: v.avisoTexto },
+        hero,
+        atajos: nuevosAtajos,
+        'envio/nota': v.notaEnvio,
+        'envio/gratisDesde': v.gratisDesde ? Number(v.gratisDesde) : null,
+        'negocio/whatsapp': v.whatsapp.replace(/\D/g, ''),
+        'negocio/telefono': v.telefono,
+        'negocio/direccion': v.direccion,
+        version: Date.now(),
+      })))
+      toast('Portada guardada. Ya se ve en la tienda.')
+      void pintar()
+    } catch (err) {
+      estado.textContent = err instanceof Error ? err.message : 'No pudimos guardar. Probá de nuevo.'
+      guardar.disabled = false
+      guardar.removeAttribute('aria-busy')
+      guardar.textContent = 'Guardar cambios'
+    }
+  })
+  const cuerpo = el('div', { class: 'asis-cuerpo' })
+  cuerpo.append(el('div', { class: 'card asis-panel' }, [flujo.ol, flujo.panel, flujo.nav]), previa)
+  box.append(cuerpo)
+  flujo.mostrar(0)
+  pintarPrevia()
   return box
 }
 
 function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Pedidos']))
-  const table = el('table')
+  const table = el('table', { class: 'tabla-tarjetas' })
   table.append(el('caption', { class: 'sr' }, ['Pedidos']))
   const head = el('thead')
   head.append(el('tr', {}, [el('th', { scope: 'col' }, ['N°']), el('th', { scope: 'col' }, ['Fecha']), el('th', { scope: 'col' }, ['Cliente']), el('th', { scope: 'col' }, ['Estado']), el('th', { scope: 'col' }, ['Total']), el('th', { scope: 'col' }, ['Acción'])]))
@@ -1138,7 +1860,7 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
     }
     const cuando = p.creado ? new Date(p.creado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
     const total = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(p.total || 0)
-    tr.append(el('th', { scope: 'row' }, [p.id]), el('td', {}, [cuando]), el('td', {}, [p.cliente?.nombre || '']), el('td', {}, [etiquetaPedido(p.estado)]), el('td', {}, [total]), el('td', {}, [acc]))
+    tr.append(el('th', { scope: 'row', 'data-etiqueta': 'N°' }, [p.id]), el('td', { 'data-etiqueta': 'Fecha' }, [cuando]), el('td', { 'data-etiqueta': 'Cliente' }, [p.cliente?.nombre || '']), el('td', { 'data-etiqueta': 'Estado' }, [el('span', { class: 'ad-badge ad-badge--' + (['entregado', 'listo'].includes(p.estado) ? 'exito' : ['cancelado', 'reembolsado', 'rechazado'].includes(p.estado) ? 'neutro' : p.estado === 'pendiente' ? 'aviso' : 'info') }, [etiquetaPedido(p.estado)])]), el('td', { 'data-etiqueta': 'Total' }, [total]), el('td', { 'data-etiqueta': 'Acción' }, [acc]))
     body.append(tr)
   }
   table.append(body)

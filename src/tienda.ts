@@ -28,6 +28,7 @@ import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { formatPrecio, horaCorta, fechaCorta, tpl } from '../shared/formato.ts'
 import { estadoLocal, partesAR, franjaDelDia } from '../shared/horas.ts'
 import { linkSeguro } from '../shared/links.ts'
+import { variablesDiseno } from '../shared/diseno.ts'
 import { cotizar, TOPE_CANTIDAD } from '../shared/pedido.ts'
 import { emailValido, limpiarTelefono, nombreValido, sugerirEmail, telefonoValido } from '../shared/validar.ts'
 import type { Categoria, Producto } from '../shared/tipos.ts'
@@ -282,6 +283,7 @@ function aplicarColores() {
   if (c.carbon && /^#[0-9A-Fa-f]{6}$/.test(c.carbon)) root.style.setProperty('--pb-carbon', c.carbon)
   if (c.tinta && /^#[0-9A-Fa-f]{6}$/.test(c.tinta)) root.style.setProperty('--pb-tinta', c.tinta)
   if (c.wa && /^#[0-9A-Fa-f]{6}$/.test(c.wa)) root.style.setProperty('--pb-wa', c.wa)
+  for (const [k, v] of Object.entries(variablesDiseno(getDatos()?.config.diseno))) root.style.setProperty(k, v)
 }
 
 function textoAbierto(): { texto: string; clase: string } {
@@ -301,18 +303,21 @@ function textoAbierto(): { texto: string; clase: string } {
 function logo(): HTMLElement {
   const d = getDatos()!
   const a = el('a', { class: 'logo', href: '/', 'aria-label': d.config.negocio.nombre })
-  const foto = urlFoto(d.config.logo, cloud(), 'mini')
+  const dz = d.config.diseno
+  const logoRef = dz?.logoModo === 'texto' ? undefined : dz?.logoModo === 'imagen' && dz.logo ? dz.logo : d.config.logo
+  const foto = urlFoto(logoRef ?? undefined, cloud(), 'mini')
   if (foto) {
-    const img = el('img', { src: foto, alt: d.config.logo?.alt || d.config.negocio.nombre, width: '160', height: '44' })
+    const img = el('img', { src: foto, alt: logoRef?.alt || d.config.negocio.nombre, width: '160', height: '44' })
     a.append(img)
     return a
   }
   const marca = el('span', { class: 'logo-marca' })
   const linea = el('strong')
-  linea.append(d.config.logo?.linea1 || d.config.negocio.nombre)
-  if (d.config.logo?.acento) linea.append(el('span', {}, [d.config.logo.acento]))
+  const txt = { ...(d.config.logo ?? {}), ...(dz?.marca ?? {}) }
+  linea.append(txt.linea1 || d.config.negocio.nombre)
+  if (txt.acento) linea.append(el('span', {}, [txt.acento]))
   marca.append(linea)
-  if (d.config.logo?.bajada) marca.append(el('small', {}, [d.config.logo.bajada]))
+  if (txt.bajada) marca.append(el('small', {}, [txt.bajada]))
   a.append(icono('bike', 28), marca)
   return a
 }
