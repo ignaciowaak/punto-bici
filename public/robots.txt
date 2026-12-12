@@ -5,4 +5,4 @@ Disallow: /pedido
 Disallow: /buscar
 Allow: /
 
-Sitemap: /sitemap.xml
+Sitemap: https://punto-bici.netlify.app/sitemap.xml

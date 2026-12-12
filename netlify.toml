@@ -3,6 +3,11 @@
   publish = "dist"
   functions = "netlify/functions"
 
+# Dato público (no es secreto). Sin esto el build no sabe dónde leer el catálogo
+# y la tienda muestra "No pudimos cargar la tienda" a quien no tiene caché.
+[build.environment]
+  VITE_FIREBASE_DATABASE_URL = "https://the-pic-c437e-default-rtdb.firebaseio.com"
+
 [dev]
   command = "npx vite --host 127.0.0.1 --port 5173"
   targetPort = 5173

@@ -50,6 +50,22 @@ function avisar() {
   listeners.forEach((fn) => fn())
 }
 
+/** Safari privado, WebViews y almacenamiento lleno lanzan al leer o escribir: nunca deben romper el catálogo. */
+function leerAlmacen(tipo: 'sessionStorage' | 'localStorage'): string | null {
+  try {
+    return window[tipo].getItem(CACHE)
+  } catch {
+    return null
+  }
+}
+function guardarAlmacen(tipo: 'sessionStorage' | 'localStorage', valor: string) {
+  try {
+    window[tipo].setItem(CACHE, valor)
+  } catch {
+    /* sin almacenamiento: se sigue en memoria */
+  }
+}
+
 async function getJson<T>(path: string): Promise<T | null> {
   const res = await fetch(`${baseDatos()}/${nodo(path)}.json`)
   if (!res.ok) throw new Error(String(res.status))
@@ -59,7 +75,7 @@ async function getJson<T>(path: string): Promise<T | null> {
 export async function cargarDatos(): Promise<void> {
   try {
     const version = await getJson<number>('config/version')
-    const cacheRaw = sessionStorage.getItem(CACHE)
+    const cacheRaw = leerAlmacen('sessionStorage')
     if (cacheRaw) {
       const cache = JSON.parse(cacheRaw) as Datos & { version?: number }
       if (cache.version != null && cache.version === version && cache.config) {
@@ -89,18 +105,22 @@ export async function cargarDatos(): Promise<void> {
       banners: Object.values(banners ?? {}),
       detalle: {},
     }
-    sessionStorage.setItem(CACHE, JSON.stringify({ ...datos, version: config.version }))
+    guardarAlmacen('sessionStorage', JSON.stringify({ ...datos, version: config.version }))
     errorCarga = null
   } catch {
-    const local = localStorage.getItem(CACHE)
+    const local = leerAlmacen('localStorage')
     if (local) {
-      datos = JSON.parse(local) as Datos
-      errorCarga = null
+      try {
+        datos = JSON.parse(local) as Datos
+        errorCarga = null
+      } catch {
+        errorCarga = 'carga'
+      }
     } else {
       errorCarga = 'carga'
     }
   }
-  if (datos) localStorage.setItem(CACHE, JSON.stringify(datos))
+  if (datos) guardarAlmacen('localStorage', JSON.stringify(datos))
   avisar()
 }
 
