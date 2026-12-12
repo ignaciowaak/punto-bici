@@ -838,17 +838,14 @@ function paginaInicio(main: HTMLElement) {
     const slide = el('article', { class: 'slide', role: 'group', 'aria-roledescription': 'diapositiva', 'aria-label': `${i + 1} de ${slides.length}` })
     if (i > 0) slide.setAttribute('inert', '')
     const img = urlFoto(s.imagen, cloud(), 'zoom')
-    if (img) {
-      slide.classList.add('slide-foto')
-      slide.style.backgroundImage = `linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.35)),url("${img}")`
-      slide.style.backgroundSize = 'cover'
-      slide.style.backgroundPosition = 'center'
-    }
-    const box = el('div', { style: 'max-width:640px' })
-    const titulo = i === 0 ? el('h1', {}, [s.titulo]) : el('h2', {}, [s.titulo])
+    const foto = el('img', { class: 'slide-portada revelar', src: img || '/img/portada-local.jpg', alt: s.alt || '', width: '1536', height: '1024', decoding: 'async' })
+    if (i > 0) foto.setAttribute('loading', 'lazy')
+    slide.append(foto)
+    const box = el('div', { class: 'slide-texto', style: 'max-width:640px' })
+    const titulo = i === 0 ? el('h1', { class: 'revelar' }, [s.titulo]) : el('h2', { class: 'revelar' }, [s.titulo])
     box.append(titulo)
-    if (s.subtitulo) box.append(el('p', {}, [s.subtitulo]))
-    const acciones = el('div', { style: 'display:flex;gap:12px;flex-wrap:wrap;align-items:center' })
+    if (s.subtitulo) box.append(el('p', { class: 'revelar' }, [s.subtitulo]))
+    const acciones = el('div', { class: 'revelar', style: 'display:flex;gap:12px;flex-wrap:wrap;align-items:center' })
     if (s.boton && s.botonHref) acciones.append(el('a', { class: 'btn btn-rojo btn-lg', href: linkSeguro(s.botonHref) || '/' }, [s.boton]))
     if (s.enlace && s.enlaceHref) acciones.append(el('a', { href: linkSeguro(s.enlaceHref) || '/', style: 'color:#fff' }, [s.enlace]))
     box.append(acciones)
@@ -892,6 +889,7 @@ function paginaInicio(main: HTMLElement) {
   }
   hero.append(side)
   main.append(hero)
+  revelarAlEntrar(hero)
   const cont = el('div', { class: 'contenedor' })
   const atajos = el('div', { class: 'atajos atajos-movil' })
   for (const at of d.config.atajos ?? []) {
@@ -2192,3 +2190,24 @@ function jsonldLocal() {
 
 void menuAbierto
 void franjaDelDia
+
+// Aparición progresiva de la portada: cada elemento se revela al entrar en pantalla, con un leve escalonamiento.
+function revelarAlEntrar(hero: HTMLElement) {
+  const items = [...hero.querySelectorAll<HTMLElement>('.revelar')]
+  const mostrar = (n: HTMLElement) => n.classList.add('visible')
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    items.forEach(mostrar)
+    return
+  }
+  const orden = new Map<Element, number>()
+  hero.querySelectorAll('.slide').forEach((sl) => sl.querySelectorAll('.revelar').forEach((n, k) => orden.set(n, k)))
+  items.forEach((n) => { n.style.transitionDelay = `${(orden.get(n) ?? 0) * 140}ms` })
+  const io = new IntersectionObserver((entradas) => {
+    for (const e of entradas) {
+      if (!e.isIntersecting) continue
+      mostrar(e.target as HTMLElement)
+      io.unobserve(e.target)
+    }
+  }, { threshold: 0.2 })
+  items.forEach((n) => io.observe(n))
+}
