@@ -890,6 +890,8 @@ function paginaInicio(main: HTMLElement) {
   hero.append(side)
   main.append(hero)
   revelarAlEntrar(hero)
+  // El foco inicial en <main> desplazaba la página y cortaba el borde superior de la foto: volver arriba al cargar.
+  if (window.scrollY === 0) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' })))
   const cont = el('div', { class: 'contenedor' })
   const atajos = el('div', { class: 'atajos atajos-movil' })
   for (const at of d.config.atajos ?? []) {
