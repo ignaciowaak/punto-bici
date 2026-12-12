@@ -82,7 +82,7 @@ main{min-height:50dvh}
 .hero-track::-webkit-scrollbar{display:none}
 .slide{flex:0 0 100%;scroll-snap-align:start;min-height:320px;display:flex;align-items:flex-end;padding:24px 16px 56px;background:
   linear-gradient(100deg,rgba(13,13,13,.78) 0%,rgba(13,13,13,.42) 48%,rgba(13,13,13,.12) 100%),
-  url('/img/hero-taller.svg') center/cover no-repeat,#2a1414}
+  url('/img/portada-local.jpg') center/cover no-repeat,#2a1414}
 .slide-foto{background-color:#140808}
 .slide h1,.slide h2{font-family:var(--fuente-titulo);font-style:var(--titulo-estilo,italic);font-weight:800;font-size:calc(32px * var(--pb-escala,1));line-height:1.05;letter-spacing:-.01em;margin:0 0 8px;text-transform:uppercase}
 .hero-ui{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:8px;align-items:center}
