@@ -162,6 +162,7 @@ export type Config = {
   textos: Record<string, string>
   filtrosNombres?: Record<string, string>
   og?: FotoRef
+  diseno?: Diseno
 }
 
 export type HeroSlide = {
@@ -179,3 +180,19 @@ export type HeroSlide = {
 }
 
 export type Atajo = { id: string; titulo: string; texto?: string; href: string; icono?: string; accion?: string }
+
+/** Diseño visible de la tienda. Se edita en «Diseño y marca» del panel. */
+export type Diseno = {
+  paleta?: string
+  colorPrincipal?: string
+  colorFondo?: string
+  colorTexto?: string
+  colorOscuro?: string
+  fuente?: string
+  fuenteTitulos?: string
+  tamano?: 'compacto' | 'normal' | 'grande'
+  logoModo?: 'texto' | 'imagen'
+  logo?: FotoRef | null
+  marca?: { linea1?: string; acento?: string; bajada?: string }
+  actualizado?: number
+}
