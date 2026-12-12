@@ -756,6 +756,10 @@ function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, ta
   if (!prioridad) img.setAttribute('loading', 'lazy')
   else img.setAttribute('fetchpriority', 'high')
   box.append(img)
+  // Sacar el fondo borroso cuando la foto nítida ya cargó (si no, se ve en los bordes por object-fit:contain).
+  const sacarFondo = () => box.querySelector('img[aria-hidden]')?.remove()
+  if (img.complete && img.naturalWidth > 0) sacarFondo()
+  else img.addEventListener('load', sacarFondo, { once: true })
   return box
 }
 
