@@ -128,7 +128,7 @@ async function leer() {
     catalogo: (catalogo.val() || {}) as Record<string, Producto>,
     promociones: (promociones.val() || {}) as Record<string, Promo>,
     banners: (banners.val() || {}) as Record<string, { id: string; texto?: string; titulo?: string; href?: string; ubicacion?: string; activa?: boolean; orden?: number }>,
-    pedidos: (pedidos.val() || {}) as Record<string, { id: string; estado: string; total?: number; cliente?: { nombre?: string; email?: string }; creado?: number; items?: { id: string; nombre: string; cantidad: number }[] }>,
+    pedidos: (pedidos.val() || {}) as Record<string, { id: string; estado: string; total?: number; cliente?: { nombre?: string; email?: string }; creado?: number; items?: { id: string; nombre: string; cantidad: number; precio?: number }[] }>,
     turnos: (turnos.val() || {}) as Record<string, { id: string; nombre?: string; servicio?: string; estado?: string; telefono?: string }>,
     avisos: (avisos.val() || {}) as Record<string, { productoId?: string; contacto?: string }>,
     arrepentimientos: (arrepentimientos.val() || {}) as Record<string, { codigo?: string; pedido?: string; email?: string; estado?: string }>,
@@ -2049,13 +2049,20 @@ function vistaPortada(data: Datos) {
   return box
 }
 
+function productosPedido(items?: { nombre: string; cantidad: number; precio?: number }[]) {
+  const ul = el('ul', { style: 'margin:0;padding-left:1.1em' })
+  const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 })
+  for (const it of items ?? []) ul.append(el('li', {}, [it.nombre + ' × ' + it.cantidad + (it.precio ? ' · ' + pesos.format(it.precio) : '')]))
+  return ul
+}
+
 function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Pedidos']))
   const table = el('table', { class: 'tabla-tarjetas' })
   table.append(el('caption', { class: 'sr' }, ['Pedidos']))
   const head = el('thead')
-  head.append(el('tr', {}, [el('th', { scope: 'col' }, ['N°']), el('th', { scope: 'col' }, ['Fecha']), el('th', { scope: 'col' }, ['Cliente']), el('th', { scope: 'col' }, ['Estado']), el('th', { scope: 'col' }, ['Total']), el('th', { scope: 'col' }, ['Acción'])]))
+  head.append(el('tr', {}, [el('th', { scope: 'col' }, ['N°']), el('th', { scope: 'col' }, ['Fecha']), el('th', { scope: 'col' }, ['Cliente']), el('th', { scope: 'col' }, ['Productos']), el('th', { scope: 'col' }, ['Estado']), el('th', { scope: 'col' }, ['Total']), el('th', { scope: 'col' }, ['Acción'])]))
   table.append(head)
   const body = el('tbody')
   for (const p of Object.values(data.pedidos).sort((a, b) => (b.creado || 0) - (a.creado || 0))) {
@@ -2089,7 +2096,7 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
     }
     const cuando = p.creado ? new Date(p.creado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
     const total = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(p.total || 0)
-    tr.append(el('th', { scope: 'row', 'data-etiqueta': 'N°' }, [p.id]), el('td', { 'data-etiqueta': 'Fecha' }, [cuando]), el('td', { 'data-etiqueta': 'Cliente' }, [p.cliente?.nombre || '']), el('td', { 'data-etiqueta': 'Estado' }, [el('span', { class: 'ad-badge ad-badge--' + (['entregado', 'listo'].includes(p.estado) ? 'exito' : ['cancelado', 'reembolsado', 'rechazado'].includes(p.estado) ? 'neutro' : p.estado === 'pendiente' ? 'aviso' : 'info') }, [etiquetaPedido(p.estado)])]), el('td', { 'data-etiqueta': 'Total' }, [total]), el('td', { 'data-etiqueta': 'Acción' }, [acc]))
+    tr.append(el('th', { scope: 'row', 'data-etiqueta': 'N°' }, [p.id]), el('td', { 'data-etiqueta': 'Fecha' }, [cuando]), el('td', { 'data-etiqueta': 'Cliente' }, [p.cliente?.nombre || '']), el('td', { 'data-etiqueta': 'Productos' }, [productosPedido(p.items)]), el('td', { 'data-etiqueta': 'Estado' }, [el('span', { class: 'ad-badge ad-badge--' + (['entregado', 'listo'].includes(p.estado) ? 'exito' : ['cancelado', 'reembolsado', 'rechazado'].includes(p.estado) ? 'neutro' : p.estado === 'pendiente' ? 'aviso' : 'info') }, [etiquetaPedido(p.estado)])]), el('td', { 'data-etiqueta': 'Total' }, [total]), el('td', { 'data-etiqueta': 'Acción' }, [acc]))
     body.append(tr)
   }
   table.append(body)
