@@ -1,0 +1,80 @@
+/* ───────── Cadena de bici con ofertas colgadas (home) ─────────
+   Técnica: CSS scroll-driven animations (animation-timeline) y,
+   donde no hay soporte, src/cadena-ofertas.ts publica el avance en --cad-p. Solo transform.
+   Con «reducir movimiento» todo queda quieto y la fila se desplaza con el dedo. */
+.cadena-ofertas{
+  --cad-p:0; --cad-eslabon:72px; --cad-hueco:20px; --cad-recorrido:1296px; --cad-ciclo:1728px; --cad-deriva:96s;
+  --cad-paso:calc(var(--cad-eslabon) * 3);
+  --cad-alto:calc(var(--cad-eslabon) * .4);
+  --cad-cadena:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 24%22%3E%3Cdefs%3E%3ClinearGradient id=%22a%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23EEF0F2%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%239AA1A8%22/%3E%3Cstop offset=%221%22 stop-color=%22%23555B61%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22b%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%238D949B%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%234C5258%22/%3E%3Cstop offset=%221%22 stop-color=%22%2325292D%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M-30 5Q-15.0 10.2 0 5A7 7 0 0 1 0 19Q-15.0 13.8 -30 19A7 7 0 0 1 -30 5Z%22 fill=%22url(%23b)%22 stroke=%22%230D0D0D%22 stroke-width=%22.8%22/%3E%3Cpath d=%22M30 5Q45.0 10.2 60 5A7 7 0 0 1 60 19Q45.0 13.8 30 19A7 7 0 0 1 30 5Z%22 fill=%22url(%23b)%22 stroke=%22%230D0D0D%22 stroke-width=%22.8%22/%3E%3Cpath d=%22M0 3.4000000000000004Q15.0 9.4 30 3.4000000000000004A8.6 8.6 0 0 1 30 20.6Q15.0 14.6 0 20.6A8.6 8.6 0 0 1 0 3.4000000000000004Z%22 fill=%22url(%23a)%22 stroke=%22%230D0D0D%22 stroke-width=%22.8%22/%3E%3Cpath d=%22M60 3.4000000000000004Q75.0 9.4 90 3.4000000000000004A8.6 8.6 0 0 1 90 20.6Q75.0 14.6 60 20.6A8.6 8.6 0 0 1 60 3.4000000000000004Z%22 fill=%22url(%23a)%22 stroke=%22%230D0D0D%22 stroke-width=%22.8%22/%3E%3Ccircle cx=%220%22 cy=%2212%22 r=%223.6%22 fill=%22%23D00A0A%22 stroke=%22%230D0D0D%22 stroke-width=%22.7%22/%3E%3Ccircle cx=%220%22 cy=%2212%22 r=%221.3%22 fill=%22%230D0D0D%22/%3E%3Ccircle cx=%22-1%22 cy=%2210.8%22 r=%22.7%22 fill=%22%23FF8A8A%22/%3E%3Ccircle cx=%2230%22 cy=%2212%22 r=%223.6%22 fill=%22%23D00A0A%22 stroke=%22%230D0D0D%22 stroke-width=%22.7%22/%3E%3Ccircle cx=%2230%22 cy=%2212%22 r=%221.3%22 fill=%22%230D0D0D%22/%3E%3Ccircle cx=%2229%22 cy=%2210.8%22 r=%22.7%22 fill=%22%23FF8A8A%22/%3E%3Ccircle cx=%2260%22 cy=%2212%22 r=%223.6%22 fill=%22%23D00A0A%22 stroke=%22%230D0D0D%22 stroke-width=%22.7%22/%3E%3Ccircle cx=%2260%22 cy=%2212%22 r=%221.3%22 fill=%22%230D0D0D%22/%3E%3Ccircle cx=%2259%22 cy=%2210.8%22 r=%22.7%22 fill=%22%23FF8A8A%22/%3E%3C/svg%3E");
+  position:relative; height:200vh; background:#0D0D0D; color:#fff;
+}
+.cadena-ofertas__escena{
+  position:sticky; top:0; height:100vh; height:100svh; overflow:hidden;
+  display:flex; flex-direction:column; justify-content:center;
+  padding:calc(var(--header-h, 0px) + 12px) 0 var(--bottom, 0px);
+}
+.cadena-ofertas__cab{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.cadena-ofertas__cab .titulo{color:#fff; margin:0}
+.cadena-ofertas__kicker{margin:0 0 6px; font-size:13px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#FF4B4B}
+.cadena-ofertas__riel{margin-top:clamp(20px, 6svh, 64px); overflow:hidden}
+
+/* Pista: la cadena (fondo repetido) y los productos colgados, todo se mueve junto. */
+.cadena-ofertas__pista{
+  position:relative; display:flex; gap:var(--cad-hueco); width:max-content; margin:0; padding:var(--cad-alto) 0 0; list-style:none;
+  transform:translate3d(calc(var(--cad-recorrido) * var(--cad-p) * -1), 0, 0);
+  will-change:transform;
+}
+.cadena-ofertas__pista::before{
+  content:""; position:absolute; top:0; left:0; right:0; height:var(--cad-alto);
+  background:var(--cad-cadena) repeat-x 0 0 / var(--cad-eslabon) 100%;
+}
+.cadena-ofertas__item{
+  flex:0 0 calc(var(--cad-paso) - var(--cad-hueco)); position:relative; padding-top:12px;
+  transform-origin:50% calc(var(--cad-alto) * -.5);
+}
+/* Gancho rojo que sale de la cadena y entra detrás de la tarjeta. */
+.cadena-ofertas__item::before{
+  content:""; position:absolute; z-index:0; top:calc(var(--cad-alto) * -.5 - 4px); left:calc(50% - 8px);
+  width:16px; height:34px; border:3px solid #D00A0A; border-radius:9px;
+}
+.cadena-ofertas__card{
+  position:relative; z-index:1; display:flex; flex-direction:column; gap:6px; padding:10px;
+  background:#fff; color:var(--pb-tinta, #1A1A1A); border-radius:14px; text-decoration:none;
+  box-shadow:0 14px 28px rgba(0,0,0,.55);
+}
+.cadena-ofertas__card .nombre-prod{font-size:14px; min-height:2.5em}
+.cadena-ofertas__card .precio{font-size:calc(18px * var(--pb-escala, 1))}
+
+/* Balanceo leve de cada producto y deriva automática de toda la fila (un ciclo = un juego completo). */
+@media (prefers-reduced-motion: no-preference) {
+  .cadena-ofertas__deriva{animation:cad-deriva var(--cad-deriva) linear infinite; will-change:transform}
+  .cadena-ofertas__item{animation:cad-balanceo 3.6s ease-in-out infinite alternate}
+  .cadena-ofertas__item:nth-child(3n+1){animation-delay:-.7s}
+  .cadena-ofertas__item:nth-child(3n+2){animation-delay:-1.9s; animation-duration:4.1s}
+  .cadena-ofertas__item:nth-child(3n){animation-delay:-2.8s; animation-duration:3.3s}
+}
+@keyframes cad-deriva{ to{ transform:translate3d(calc(var(--cad-ciclo) * -1), 0, 0) } }
+@keyframes cad-balanceo{ from{ transform:rotate(-2.2deg) } to{ transform:rotate(2.2deg) } }
+
+/* Navegadores con scroll-driven animations: el avance lo hace el CSS. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .cadena-ofertas{ view-timeline-name:--cad-seccion; view-timeline-axis:block; }
+    .cadena-ofertas__pista{ animation:cad-avance linear both; animation-timeline:--cad-seccion; animation-range:contain 0% contain 100%; }
+  }
+}
+@keyframes cad-avance{
+  from{ transform:translate3d(0, 0, 0) }
+  to{ transform:translate3d(calc(var(--cad-recorrido) * -1), 0, 0) }
+}
+
+/* Reducir movimiento: todo estático; la fila se desliza con el dedo y sin repeticiones. */
+@media (prefers-reduced-motion: reduce) {
+  .cadena-ofertas{height:auto}
+  .cadena-ofertas__escena{position:relative; height:auto; padding-bottom:36px}
+  .cadena-ofertas__riel{overflow-x:auto; scroll-snap-type:x proximity; padding-bottom:8px}
+  .cadena-ofertas__pista{transform:none; will-change:auto; min-width:100%}
+  .cadena-ofertas__item{scroll-snap-align:start; animation:none}
+  .cadena-ofertas__item[aria-hidden="true"]{display:none}
+}

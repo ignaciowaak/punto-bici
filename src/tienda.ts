@@ -1,5 +1,6 @@
 import { iniciarAnimaciones, limpiarAnimaciones } from './animaciones.ts'
 import { iniciarAnimacionScroll, marcarAparicion, seccionRuedaScroll } from './animacion-scroll.ts'
+import { iniciarCadenaOfertas, seccionCadenaOfertas } from './cadena-ofertas.ts'
 import { volarAlCarrito } from './carrito-elastico.ts'
 import { galeriaDesdeCatalogo, normalizarAnimaciones } from '../shared/animaciones-config.ts'
 import type { AnimacionesConfig } from '../shared/tipos.ts'
@@ -187,24 +188,24 @@ function seccionResenas(): HTMLElement | null {
   return sec
 }
 
-function seccionOfertas(): HTMLElement {
+/** Cadena de bici con las ofertas colgadas: mismos productos y criterio que «Ofertas y promociones». Sin ofertas, no se muestra. */
+function seccionCadenaHome(): HTMLElement | null {
   const ofertas = productosConPromo().slice(0, 8)
-  const sec = el('section', { class: 'seccion seccion-ofertas', id: 'ofertas' })
-  const cab = el('div', { class: 'seccion-cab' })
-  cab.append(el('h2', { class: 'titulo' }, ['Ofertas y promociones']), el('a', { class: 'btn btn-rojo', href: '/ofertas' }, ['Ver todas']))
-  sec.append(cab)
-  if (!ofertas.length) {
-    sec.append(el('p', {}, [t('sinOfertas')]))
-    return sec
-  }
-  const g = el('div', { class: 'tira' })
-  ofertas.forEach((p, i) => {
-    const wrap = el('div', { style: 'flex:0 0 200px' })
-    wrap.append(tarjeta(p, i))
-    g.append(wrap)
-  })
-  sec.append(el('div', { class: 'tira-wrap' }, [g]))
-  return sec
+  return seccionCadenaOfertas(ofertas.length, (i) => colganteOferta(ofertas[i % ofertas.length]))
+}
+
+function colganteOferta(p: Producto): HTMLElement {
+  const precio = resolverPrecio(p, getDatos()!.promos)
+  const card = el('a', { class: 'cadena-ofertas__card', href: `/producto/${p.slug}` })
+  card.append(fotoBox(p, 'mini'))
+  if (etiquetaPromo(precio) === 'oferta') card.append(el('span', { class: 'badge' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
+  card.append(el('div', { class: 'nombre-prod' }, [p.nombre]))
+  const variantes = p.variantes ? Object.values(p.variantes) : []
+  const precioEl = el('div', { class: 'precio' })
+  precioEl.append(variantes.length ? `Desde ${formatPrecio(Math.min(...variantes.map((v) => v.precio ?? p.precio)))}` : formatPrecio(precio.precio))
+  if (!variantes.length && precio.precio < precio.lista) precioEl.append(el('span', { class: 'antes' }, [formatPrecio(precio.lista)]))
+  card.append(precioEl)
+  return card
 }
 
 function seccionTaller(): HTMLElement {
@@ -431,6 +432,7 @@ function pintar() {
   if (ruta() === '/') marcarAparicion(main)
   iniciarAnimaciones(main, ruta())
   iniciarAnimacionScroll(main)
+  iniciarCadenaOfertas(main)
   if (!minimo) {
     app.append(footer())
     app.append(bottom())
@@ -1107,7 +1109,13 @@ function paginaInicioCarrusel(main: HTMLElement) {
 
 function restoInicio(main: HTMLElement, cont: HTMLElement) {
   const d = getDatos()!
-  cont.append(seccionOfertas())
+  // La cadena con las ofertas ocupa todo el ancho: corta el contenedor y sigue con uno nuevo.
+  const cadena = seccionCadenaHome()
+  if (cadena) {
+    main.append(cont)
+    main.append(cadena)
+    cont = el('div', { class: 'contenedor' })
+  }
   cont.append(seccionTaller())
   const secCats = el('section', { class: 'seccion' })
   secCats.append(el('h2', { class: 'titulo' }, [t('departamentos')]))
