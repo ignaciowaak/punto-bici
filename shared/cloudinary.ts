@@ -128,12 +128,18 @@ export function planificarMigracion(opts: {
 export type CloudinaryConfig = { cloudName?: string; uploadPreset?: string }
 export type TipoSubida = 'image' | 'video'
 
-/** Combina la config guardada en Firebase con las variables de entorno opcionales. Lo guardado gana. */
+/**
+ * Valores por defecto de Punto Bici: cuenta w8tmvcpi y upload preset sin firmar «Puntobici».
+ * Un upload preset sin firmar no es un secreto (va en cada subida desde el navegador).
+ */
+export const CLOUDINARY_POR_DEFECTO: { cloudName: string; uploadPreset: string } = { cloudName: 'w8tmvcpi', uploadPreset: 'Puntobici' }
+
+/** Combina la config guardada en Firebase con las variables de entorno opcionales y, al final, los valores por defecto. Lo guardado gana si no está vacío. */
 export function resolverCloudinary(guardada: CloudinaryConfig | null | undefined, entorno: CloudinaryConfig = {}): { cloudName: string; uploadPreset: string } {
   const limpiar = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   return {
-    cloudName: limpiar(guardada?.cloudName) || limpiar(entorno.cloudName),
-    uploadPreset: limpiar(guardada?.uploadPreset) || limpiar(entorno.uploadPreset),
+    cloudName: limpiar(guardada?.cloudName) || limpiar(entorno.cloudName) || CLOUDINARY_POR_DEFECTO.cloudName,
+    uploadPreset: limpiar(guardada?.uploadPreset) || limpiar(entorno.uploadPreset) || CLOUDINARY_POR_DEFECTO.uploadPreset,
   }
 }
 

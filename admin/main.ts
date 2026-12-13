@@ -1488,8 +1488,10 @@ function formCloudinary(config: Config) {
   const listo = cloudinaryListo()
   form.append(el('h2', {}, ['Fotos y videos (Cloudinary) ', el('span', { class: 'ad-badge ' + (listo ? 'ad-badge--exito' : 'ad-badge--aviso') }, [listo ? 'Listo' : 'Falta configurar'])]))
   form.append(ayuda('Las fotos (logo, portada, productos) y los videos se suben directo a tu cuenta de Cloudinary, sin servidor.'))
-  form.append(campo('Cloud name', 'cloudName', 'text', actual.cloudName || cloudinaryEntorno.cloudName || ''))
-  form.append(campo('Upload preset (sin firmar)', 'uploadPreset', 'text', actual.uploadPreset || cloudinaryEntorno.uploadPreset || ''))
+  // Precarga lo que realmente se usa para subir: Firebase → variables de entorno → w8tmvcpi / Puntobici.
+  const precarga = resolverCloudinary(actual, cloudinaryEntorno)
+  form.append(campo('Cloud name', 'cloudName', 'text', precarga.cloudName))
+  form.append(campo('Upload preset (sin firmar)', 'uploadPreset', 'text', precarga.uploadPreset))
   form.append(el('small', { class: 'campo-ayuda' }, ['Cómo crearlo: en Cloudinary, Settings → Upload → Upload presets → «Add upload preset», elegí «Signing mode: Unsigned», guardá y copiá su nombre acá.']))
   const err = el('p', { class: 'campo-error', role: 'alert' })
   form.append(err, el('button', { class: 'btn', type: 'submit' }, ['Guardar Cloudinary']))
