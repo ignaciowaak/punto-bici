@@ -98,7 +98,7 @@ async function responder(event: Evento) {
     if (reserva.value?.pedidoId && reserva.value.pedidoId !== pedidoId) pedidoId = reserva.value.pedidoId
   }
   const acceso = crypto.randomUUID().replace(/-/g, '')
-  const urlBase = baseUrl(event)
+  const urlBase = baseUrl(event).replace(/^http:\/\//, 'https://')
   const urlVuelta = urlTienda(event)
   const preference = {
     items: [

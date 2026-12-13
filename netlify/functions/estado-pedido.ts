@@ -1,4 +1,4 @@
-import { aplicarPago } from './_lib/pago.ts'
+import { aplicarPago, sincronizarPagosPedido } from './_lib/pago.ts'
 import { dbGet } from './_lib/db.ts'
 import { json, type Evento } from './_lib/http.ts'
 import { ipDe, limitarAccion } from './_lib/limite.ts'
@@ -34,14 +34,22 @@ async function responder(event: Evento) {
   const dniOk = Boolean(q.dni && pedido.cliente?.dni && q.dni.replace(/\D/g, '') === pedido.cliente.dni.slice(-3))
   const emailOk = Boolean(email && pedido.cliente?.email && email === pedido.cliente.email.toLowerCase())
   if (!tokenOk && !(emailOk && dniOk)) return json(404, { error: 'no' })
-  if (q.payment_id) {
+  if (q.payment_id && /^\d+$/.test(q.payment_id)) {
     try {
       await aplicarPago(q.payment_id, id)
     } catch {
       /* el webhook puede llegar después */
     }
   }
-  const fresco = (await dbGet<typeof pedido>(`pedidos/${id}`)) || pedido
+  let fresco = (await dbGet<typeof pedido>(`pedidos/${id}`)) || pedido
+  if (fresco.estado === 'pendiente_pago') {
+    try {
+      await sincronizarPagosPedido(id)
+      fresco = (await dbGet<typeof pedido>(`pedidos/${id}`)) || fresco
+    } catch {
+      /* se reintenta en el próximo poll */
+    }
+  }
   return json(200, {
     id: fresco.id,
     estado: fresco.estado,

@@ -4,7 +4,7 @@ import { dbTx } from './db.ts'
 const golpes = new Map<string, number[]>()
 
 export function ipDe(headers: Record<string, string | undefined> | undefined): string {
-  const crudo = headers?.['x-nf-client-connection-ip'] || headers?.['x-forwarded-for'] || '0'
+  const crudo = headers?.['cf-connecting-ip'] || headers?.['x-nf-client-connection-ip'] || headers?.['x-forwarded-for'] || '0'
   return crudo.split(',')[0].trim()
 }
 

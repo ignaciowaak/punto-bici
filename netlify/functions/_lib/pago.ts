@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Producto } from '../../../shared/tipos.ts'
 import { decidirPago, type DecisionPago } from '../../../shared/pago-estado.ts'
 import { dbGet, dbSet, dbTx } from './db.ts'
-import { enviarCorreo } from './correo.ts'
+import { enviarCorreo, htmlPedido, type PedidoCorreo } from './correo.ts'
 import { tokenMercadoPago } from './mp.ts'
 
 type PagoMP = {
@@ -12,6 +12,8 @@ type PagoMP = {
   external_reference?: string
   transaction_amount?: number
   currency_id?: string
+  payment_type_id?: string
+  payment_method_id?: string
 }
 
 type Item = { id: string; variante?: string; cantidad: number; nombre?: string; precio?: number }
@@ -21,10 +23,14 @@ type Pedido = {
   cliente?: { nombre?: string; email?: string; dni?: string }
   items?: Item[]
   total?: number
+  creado?: number
+  entrega?: { tipo?: string }
+  envio?: number
+  emailEnviado?: boolean
   stockDescontado?: boolean
   stockDevuelto?: boolean
   stockClaimId?: string
-  mp?: { payments?: Record<string, string>; preferenceId?: string; status?: string; statusDetail?: string }
+  mp?: { payments?: Record<string, string>; preferenceId?: string; status?: string; statusDetail?: string; medio?: string; metodo?: string }
   historial?: { t: number; texto: string }[]
 }
 
@@ -56,7 +62,10 @@ async function moverStock(item: Item, delta: number): Promise<boolean> {
   return true
 }
 
+let medioPago: { medio?: string; metodo?: string } = {}
+
 export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
+  medioPago = {}
   const token = await tokenMercadoPago()
   if (!token) throw new Error('mp')
   const res = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
@@ -66,6 +75,7 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
   const pago = (await res.json()) as PagoMP
   const pedidoId = pago.external_reference
   if (!pedidoId || !pago.status) return
+  medioPago = { medio: pago.payment_type_id, metodo: pago.payment_method_id }
   if (pedidoEsperado && pedidoEsperado !== pedidoId) return
   const pid = String(pago.id || paymentId)
   const status = pago.status
@@ -94,6 +104,8 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
         payments,
         status: otra.accion === 'ignorar' ? cur.mp?.status : status,
         statusDetail: otra.accion === 'ignorar' ? cur.mp?.statusDetail : pago.status_detail,
+        medio: medioPago.medio ?? cur.mp?.medio,
+        metodo: medioPago.metodo ?? cur.mp?.metodo,
       },
       historial: [...(cur.historial ?? []), { t: Date.now(), texto: `Mercado Pago: ${pago.status}` }],
     }
@@ -158,10 +170,44 @@ async function sumarCliente(pedido: Pedido, signo: number) {
 }
 
 async function avisar(pedido: Pedido, tipo: string) {
-  await enviarCorreo({
-    tipo,
-    para: pedido.cliente?.email,
-    asunto: `Pedido ${pedido.id}`,
-    texto: `Estado ${pedido.estado}`,
+  if (tipo !== 'pago-aprobado') {
+    await enviarCorreo({ tipo, para: pedido.cliente?.email, asunto: `Pedido ${pedido.id}`, texto: `Estado ${pedido.estado}` })
+    return
+  }
+  // Idempotente: solo el primer llamado se queda con el envío (webhook y vuelta del checkout pueden coincidir).
+  const claim = await dbTx<Pedido>(`pedidos/${pedido.id}`, (cur) => {
+    if (!cur || cur.emailEnviado) return undefined
+    return { ...cur, emailEnviado: true }
   })
+  if (!claim.committed) return
+  const actual = (await dbGet<Pedido>(`pedidos/${pedido.id}`)) || pedido
+  const listo = actual.estado === 'listo'
+  const estadoTexto = listo ? 'Listo para retirar en sucursal' : 'En proceso'
+  const siguiente = listo
+    ? 'tu pedido está listo para retirar en la sucursal.'
+    : actual.entrega?.tipo === 'envio'
+      ? 'tu pedido está en proceso. Te avisamos cuando salga el envío.'
+      : 'tu pedido está en proceso. Te avisamos por este medio cuando esté listo para retirar en la sucursal.'
+  const { html, texto } = htmlPedido(actual as PedidoCorreo, '¡Gracias por tu compra!', estadoTexto, siguiente)
+  const ok = await enviarCorreo({ tipo, para: actual.cliente?.email, asunto: `Pedido ${actual.id} · ${estadoTexto} | Punto Bici`, texto, html })
+  if (!ok) {
+    // Sin clave o error de Brevo: se libera la marca para poder reintentar más adelante.
+    await dbTx<Pedido>(`pedidos/${pedido.id}`, (cur) => (cur ? { ...cur, emailEnviado: false } : undefined)).catch(() => undefined)
+  }
 }
+
+/** Busca en Mercado Pago los pagos de un pedido (por external_reference) y los aplica. Sirve si el webhook no llegó. */
+export async function sincronizarPagosPedido(pedidoId: string) {
+  const token = await tokenMercadoPago()
+  if (!token) return
+  const res = await fetch(
+    `https://api.mercadopago.com/v1/payments/search?sort=date_created&criteria=desc&external_reference=${encodeURIComponent(pedidoId)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  if (!res.ok) return
+  const data = (await res.json()) as { results?: { id?: number | string }[] }
+  for (const p of data.results ?? []) {
+    if (p.id) await aplicarPago(String(p.id), pedidoId)
+  }
+}
+

@@ -2331,10 +2331,41 @@ function paginaPago(main: HTMLElement) {
   const local = guardado ? (JSON.parse(guardado) as { id?: string; email?: string; token?: string }) : {}
   const pedido = params.get('pedido') || params.get('external_reference') || local.id || ''
   const token = params.get('t') || local.token || ''
+  const estadoMp = params.get('status') || params.get('collection_status') || ''
+  const circulo = el('div', { class: 'circulo', style: 'background:#E8F5EC' }, [icono('loader-circle', 32)])
   const titulo = el('h1', { class: 'h1' }, [t('confirmando')])
   const texto = el('p', { 'aria-live': 'polite' }, [t('confirmando')])
-  cont.append(el('div', { class: 'circulo', style: 'background:#E8F5EC' }, [icono('loader-circle', 32)]), titulo, texto)
+  const detalle = el('div', { class: 'pago-detalle', style: 'max-width:520px;margin:16px auto 0;text-align:left' })
+  cont.append(circulo, titulo, texto, detalle)
   main.append(cont)
+  const ars = (n: number) => '$' + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(n || 0)
+  type DatosPedido = { id?: string; estado?: string; total?: number; entrega?: string; items?: { nombre: string; cantidad: number; precio: number }[] }
+  const mostrarDetalle = (data: DatosPedido, estadoTexto: string) => {
+    vaciar(detalle)
+    const caja = el('div', { style: 'border:1px solid #E5E5E5;border-radius:12px;padding:16px;background:#fff' })
+    const fila = (k: string, v: string, fuerte = false) => {
+      const f = el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:4px 0' + (fuerte ? ';font-weight:700' : '') })
+      f.append(el('span', {}, [k]), el('span', {}, [v]))
+      caja.append(f)
+    }
+    if (pedido || data.id) fila('Número de pedido', data.id || pedido, true)
+    fila('Estado', estadoTexto, true)
+    for (const it of data.items ?? []) fila(`${it.cantidad} × ${it.nombre}`, ars(it.precio * it.cantidad))
+    if (typeof data.total === 'number') fila('Total', `${ars(data.total)} ARS`, true)
+    detalle.append(caja)
+  }
+  const acciones = (reintentar = false) => {
+    const fila = el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px' })
+    if (reintentar) fila.append(el('a', { class: 'btn btn-rojo', href: '/checkout' }, [t('reintentarPago')]))
+    fila.append(el('a', { class: 'btn btn-sec', href: '/pedido' }, [t('seguirPedido')]))
+    fila.append(el('a', { class: 'btn btn-sec', href: '/' }, ['Volver a la tienda']))
+    detalle.append(fila)
+  }
+  const terminarCirculo = (ok: boolean) => {
+    vaciar(circulo)
+    circulo.append(icono(ok ? 'check' : 'loader-circle', 32))
+    if (!ok) circulo.style.background = '#FFF3DC'
+  }
   let n = 0
   const tick = async () => {
     n++
@@ -2343,25 +2374,59 @@ function paginaPago(main: HTMLElement) {
     if (token) q.set('t', token)
     if (local.email) q.set('email', local.email)
     const paymentId = params.get('payment_id') || params.get('collection_id')
-    if (paymentId) q.set('payment_id', paymentId)
-    const res = await fetch(API + '/api/estado-pedido?' + q.toString())
-    const data = await res.json().catch(() => ({}))
-    if (res.ok && (data.estado === 'pagado' || data.estado === 'pagado_revisar_stock' || data.estado === 'preparando')) {
+    if (paymentId && /^\d+$/.test(paymentId)) q.set('payment_id', paymentId)
+    let res: Response | null = null
+    let data: DatosPedido = {}
+    try {
+      res = await fetch(API + '/api/estado-pedido?' + q.toString())
+      data = (await res.json().catch(() => ({}))) as DatosPedido
+    } catch {
+      res = null
+    }
+    const ok = Boolean(res?.ok)
+    if (ok && ['pagado', 'pagado_revisar_stock', 'pagado_revisar_monto', 'preparando', 'listo', 'entregado'].includes(data.estado || '')) {
+      terminarCirculo(true)
       titulo.textContent = t('pagoOkTitulo')
-      texto.textContent = `${data.id || pedido}`
+      const listo = data.estado === 'listo'
+      const estadoTexto = listo ? 'Listo para retirar en sucursal' : data.estado === 'entregado' ? 'Entregado' : 'En proceso'
+      texto.textContent = listo
+        ? 'Tu pedido está listo para retirar en la sucursal.'
+        : data.entrega === 'envio'
+          ? 'Recibimos tu pago. Tu pedido está en proceso; te avisamos cuando salga el envío.'
+          : 'Recibimos tu pago. Tu pedido está en proceso; te avisamos cuando esté listo para retirar en la sucursal.'
+      mostrarDetalle(data, estadoTexto)
+      acciones()
       vaciarCarrito()
       sessionStorage.removeItem('pb_pedido_pendiente')
       return
     }
-    if (res.ok && (data.estado === 'cancelado' || cual === 'error') && data.estado && data.estado !== 'pendiente_pago') {
+    if (ok && (data.estado === 'cancelado' || data.estado === 'reembolsado' || (cual === 'error' && estadoMp === 'rejected'))) {
+      terminarCirculo(false)
       titulo.textContent = t('pagoErrorTitulo')
       texto.textContent = t('pagoErrorTexto')
-      cont.append(el('a', { class: 'btn btn-rojo', href: '/checkout' }, [t('reintentarPago')]))
+      mostrarDetalle(data, 'Pago no completado')
+      acciones(true)
       return
     }
-    if (n >= 7) {
-      titulo.textContent = cual === 'error' ? t('pagoErrorTitulo') : cual === 'pendiente' ? t('pagoPendTitulo') : t('enRevision')
-      texto.textContent = cual === 'pendiente' ? t('pagoPendTexto') : t('enRevision')
+    const maxIntentos = cual === 'error' ? 3 : 10
+    if (n >= maxIntentos) {
+      terminarCirculo(false)
+      if (cual === 'error') {
+        titulo.textContent = t('pagoErrorTitulo')
+        texto.textContent = t('pagoErrorTexto')
+        mostrarDetalle(ok ? data : {}, 'Pago no completado')
+        acciones(true)
+        return
+      }
+      const aprobadoSegunMp = estadoMp === 'approved' || cual === 'exito'
+      titulo.textContent = aprobadoSegunMp ? '¡Gracias! Recibimos tu pago' : cual === 'pendiente' ? t('pagoPendTitulo') : t('enRevision')
+      texto.textContent = aprobadoSegunMp
+        ? 'Mercado Pago aprobó el pago y lo estamos registrando. Guardá tu número de pedido; te vamos a escribir por email con el detalle.'
+        : cual === 'pendiente'
+          ? t('pagoPendTexto')
+          : 'Tu pago todavía no figura acreditado. Si ya pagaste, guardá tu número de pedido y consultá el estado en unos minutos.'
+      mostrarDetalle(ok ? data : {}, aprobadoSegunMp ? 'Pago aprobado por Mercado Pago · en confirmación' : 'Pendiente de confirmación')
+      acciones()
       return
     }
     setTimeout(() => void tick(), 3000)
