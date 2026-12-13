@@ -35,7 +35,14 @@ describe('Cloudinary sin servidor (upload preset sin firmar)', () => {
 
   it('usa lo guardado en Firebase y, si falta, las variables de entorno', () => {
     assert.deepEqual(resolverCloudinary({ cloudName: 'puntobici' }, { cloudName: 'otro', uploadPreset: 'env_preset' }), { cloudName: 'puntobici', uploadPreset: 'env_preset' })
-    assert.deepEqual(resolverCloudinary(undefined, {}), { cloudName: '', uploadPreset: '' })
+    assert.deepEqual(resolverCloudinary(undefined, {}), { cloudName: 'w8tmvcpi', uploadPreset: 'Puntobici' })
+  })
+
+  it('un string vacío en Firebase no pisa el entorno ni el valor por defecto (w8tmvcpi / Puntobici)', () => {
+    assert.deepEqual(resolverCloudinary({ cloudName: '', uploadPreset: '  ' }, { cloudName: 'otro', uploadPreset: 'env_preset' }), { cloudName: 'otro', uploadPreset: 'env_preset' })
+    assert.deepEqual(resolverCloudinary({ cloudName: '' }, {}), { cloudName: 'w8tmvcpi', uploadPreset: 'Puntobici' })
+    assert.deepEqual(resolverCloudinary({ cloudName: '  ', uploadPreset: '' }, { cloudName: '', uploadPreset: '' }), { cloudName: 'w8tmvcpi', uploadPreset: 'Puntobici' })
+    assert.deepEqual(faltaCloudinary(resolverCloudinary({ cloudName: '' }, {})), [])
     assert.deepEqual(faltaCloudinary({ cloudName: 'puntobici' }), ['uploadPreset'])
     assert.deepEqual(faltaCloudinary({}), ['cloudName', 'uploadPreset'])
     assert.deepEqual(faltaCloudinary({ cloudName: 'puntobici', uploadPreset: 'ok_1' }), [])
