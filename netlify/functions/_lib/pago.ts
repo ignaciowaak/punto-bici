@@ -27,6 +27,7 @@ type Pedido = {
   entrega?: { tipo?: string }
   envio?: number
   emailEnviado?: boolean
+  emailListoEnviado?: boolean
   stockDescontado?: boolean
   stockDevuelto?: boolean
   stockClaimId?: string
@@ -194,6 +195,22 @@ async function avisar(pedido: Pedido, tipo: string) {
     // Sin clave o error de Brevo: se libera la marca para poder reintentar más adelante.
     await dbTx<Pedido>(`pedidos/${pedido.id}`, (cur) => (cur ? { ...cur, emailEnviado: false } : undefined)).catch(() => undefined)
   }
+}
+
+/** Mail «Listo para retirar» cuando el admin pasa el pedido a «listo». Idempotente con emailListoEnviado. */
+export async function avisarListo(pedidoId: string) {
+  const claim = await dbTx<Pedido>('pedidos/' + pedidoId, (cur) => {
+    if (!cur || cur.emailListoEnviado) return undefined
+    return { ...cur, emailListoEnviado: true }
+  })
+  if (!claim.committed || !claim.value) return
+  const p = claim.value
+  const envio = p.entrega?.tipo === 'envio'
+  const estadoTexto = envio ? 'Listo para enviar' : 'Listo para retirar en sucursal'
+  const siguiente = envio ? 'tu pedido ya está listo y lo despachamos a la brevedad.' : 'tu pedido está listo para retirar en la sucursal.'
+  const { html, texto } = htmlPedido(p as PedidoCorreo, '¡Tu pedido está listo!', estadoTexto, siguiente)
+  const ok = await enviarCorreo({ tipo: 'pedido-listo', para: p.cliente?.email, asunto: 'Pedido ' + p.id + ' · ' + estadoTexto + ' | Punto Bici', texto, html })
+  if (!ok) await dbTx<Pedido>('pedidos/' + pedidoId, (cur) => (cur ? { ...cur, emailListoEnviado: false } : undefined)).catch(() => undefined)
 }
 
 /** Busca en Mercado Pago los pagos de un pedido (por external_reference) y los aplica. Sirve si el webhook no llegó. */

@@ -2,7 +2,7 @@ import type { Producto } from '../../shared/tipos.ts'
 import { SIGUIENTE } from '../../shared/pedidos.ts'
 import { dbTx, uidSiAdmin } from './_lib/db.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
-import { ajustarItem } from './_lib/pago.ts'
+import { ajustarItem, avisarListo } from './_lib/pago.ts'
 import { conCors, opciones, rechazarOrigen } from './_lib/cors.ts'
 
 type Pedido = {
@@ -44,6 +44,13 @@ export const handler = async (event: Evento) => {
     if ((estado === 'cancelado' || estado === 'reembolsado') && tx.value.stockDescontado && !tx.value.stockDevuelto) {
       for (const item of tx.value.items ?? []) await ajustarItem(item, item.cantidad)
       await dbTx<Pedido>(`pedidos/${id}`, (cur) => (cur ? { ...cur, stockDevuelto: true } : undefined))
+    }
+    if (estado === 'listo') {
+      try {
+        await avisarListo(id)
+      } catch (e) {
+        console.error('correo-listo', String(e))
+      }
     }
     return conCors(event, json(200, { ok: true }))
   }

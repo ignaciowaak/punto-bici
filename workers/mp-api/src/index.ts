@@ -7,6 +7,13 @@ import { handler as h_crear_pedido } from '../../../netlify/functions/crear-pedi
 import { handler as h_mp_webhook } from '../../../netlify/functions/mp-webhook.ts'
 import { handler as h_estado_pedido } from '../../../netlify/functions/estado-pedido.ts'
 import { handler as h_pagos_disponibles } from '../../../netlify/functions/pagos-disponibles.ts'
+import { handler as h_admin_accion } from '../../../netlify/functions/admin-accion.ts'
+import { handler as h_registrar_visita } from '../../../netlify/functions/registrar-visita.ts'
+import { handler as h_registrar_clic } from '../../../netlify/functions/registrar-clic.ts'
+import { handler as h_avisar_stock } from '../../../netlify/functions/avisar-stock.ts'
+import { handler as h_solicitar_turno } from '../../../netlify/functions/solicitar-turno.ts'
+import { handler as h_arrepentimiento } from '../../../netlify/functions/arrepentimiento.ts'
+import { conCorsTienda, opcionesTienda, rechazarOrigenTienda } from '../../../netlify/functions/_lib/cors.ts'
 import type { Evento } from '../../../netlify/functions/_lib/http.ts'
 
 type Env = Record<string, string | undefined>
@@ -14,6 +21,17 @@ type Res = { statusCode: number; headers?: Record<string, string>; body: string 
 type Handler = (event: Evento) => Promise<Res>
 
 /** Con nodejs_compat (compatibility_date >= 2025-04-01) process.env se llena con vars y secrets del Worker. */
+/** Las funciones públicas chicas no traen CORS propio (en Netlify eran del mismo sitio): acá se les agrega el de la tienda. */
+function conTienda(h: (e: Evento) => Promise<unknown>): Handler {
+  return async (event) => {
+    const pre = opcionesTienda(event)
+    if (pre) return pre as Res
+    const rechazo = rechazarOrigenTienda(event)
+    if (rechazo) return rechazo as Res
+    return conCorsTienda(event, (await h(event)) as Res) as Res
+  }
+}
+
 const RUTAS: Record<string, Handler> = {
   '/api/mp-oauth-start': oauthStart as Handler,
   '/api/mp-oauth-callback': oauthCallback as Handler,
@@ -33,6 +51,13 @@ const RUTAS: Record<string, Handler> = {
   '/.netlify/functions/estado-pedido': h_estado_pedido as Handler,
   '/api/pagos-disponibles': h_pagos_disponibles as Handler,
   '/.netlify/functions/pagos-disponibles': h_pagos_disponibles as Handler,
+  '/api/admin-accion': h_admin_accion as Handler,
+  '/.netlify/functions/admin-accion': h_admin_accion as Handler,
+  '/api/registrar-visita': conTienda(h_registrar_visita),
+  '/api/registrar-clic': conTienda(h_registrar_clic),
+  '/api/avisar-stock': conTienda(h_avisar_stock),
+  '/api/solicitar-turno': conTienda(h_solicitar_turno),
+  '/api/arrepentimiento': conTienda(h_arrepentimiento),
 }
 
 async function aEvento(request: Request): Promise<Evento> {
