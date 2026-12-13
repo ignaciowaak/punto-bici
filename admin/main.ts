@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { get, getDatabase, ref, set, update } from 'firebase/database'
-import { atraparFoco, el, foco, vaciar } from '../src/dom.ts'
+import { atraparFoco, conBase, el, foco, sinBase, vaciar } from '../src/dom.ts'
 import { icono } from '../src/iconos.ts'
 import { modal, toast } from './ui/dialogo.ts'
 import './css/tokens.css'
@@ -148,7 +148,7 @@ const SECCIONES: [string, ItemNav[]][] = [
 const TITULOS: Record<string, string> = Object.fromEntries(SECCIONES.flatMap(([, items]) => items.map(([h, t]) => [h, t])))
 
 function ir(href: string) {
-  history.pushState({}, '', href)
+  history.pushState({}, '', conBase(href))
   void pintar()
 }
 
@@ -255,7 +255,7 @@ function layout(activo: string, contenido: Node) {
 }
 
 function rutaAdmin() {
-  let path = location.pathname
+  let path = sinBase(location.pathname)
   if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length)
   if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
   return path || '/'

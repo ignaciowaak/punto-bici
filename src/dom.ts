@@ -1,3 +1,29 @@
+/** Prefijo de publicación ('' en la raíz, '/punto-bici' en GitHub Pages). */
+export const BASE = String(import.meta.env?.BASE_URL || '/').replace(/\/$/, '')
+
+/** Agrega el prefijo a una ruta interna absoluta ("/productos"). */
+export function conBase(p: string): string {
+  if (!BASE || !p.startsWith('/') || p.startsWith('//') || p === BASE || p.startsWith(BASE + '/')) return p
+  return BASE + p
+}
+
+/** Saca el prefijo de una ruta del navegador. */
+export function sinBase(p: string): string {
+  if (BASE && (p === BASE || p.startsWith(BASE + '/'))) return p.slice(BASE.length) || '/'
+  return p
+}
+
+/** Ruta actual sin el prefijo. */
+export function ruta(): string {
+  return sinBase(location.pathname)
+}
+
+// Respaldo de 404.html en GitHub Pages: vuelve a la ruta pedida.
+if (typeof location !== 'undefined') {
+  const r = new URLSearchParams(location.search).get('__r')
+  if (r && r.startsWith('/')) history.replaceState(null, '', r)
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attrs: Record<string, string | number | boolean | null | undefined> = {},
@@ -9,6 +35,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     if (k === 'class') node.className = String(v)
     else if (k === 'for') node.setAttribute('for', String(v))
     else if (v === true) node.setAttribute(k, '')
+    else if ((k === 'href' || k === 'src') && typeof v === 'string') node.setAttribute(k, conBase(v))
     else node.setAttribute(k, String(v))
   }
   for (const kid of kids) {
