@@ -49,6 +49,16 @@
               ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || newData.val().beginsWith('https://')))"
             }
           }
+        },
+        "videos": {
+          "$i": {
+            "url": {
+              ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 500"
+            },
+            "poster": {
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().beginsWith('https://'))"
+            }
+          }
         }
       }
     },

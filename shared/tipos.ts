@@ -5,6 +5,15 @@ export type FotoRef = {
   orden?: number
 }
 
+/** Video de un producto. Retrocompatible: los productos viejos no tienen «videos». */
+export type VideoProducto = {
+  url: string
+  publicId?: string
+  poster?: string
+  titulo?: string
+  orden?: number
+}
+
 export type Variante = { nombre: string; stock: number; precio?: number }
 
 export type Producto = {
@@ -28,6 +37,7 @@ export type Producto = {
   compat?: string
   specs?: { nombre: string; valor: string }[]
   fotos?: FotoRef[]
+  videos?: VideoProducto[]
   palabras?: string[]
   seoTitulo?: string
   seoDescripcion?: string
@@ -154,7 +164,8 @@ export type Config = {
   colores?: Record<string, string>
   logo?: { publicId?: string; url?: string; alt?: string; linea1?: string; acento?: string; bajada?: string }
   favicon?: { publicId?: string; url?: string }
-  cloudinary?: { cloudName?: string }
+  /** Subida directa desde el panel: cloud name y upload preset SIN firmar (no son secretos). */
+  cloudinary?: { cloudName?: string; uploadPreset?: string }
   hero?: HeroSlide[]
   atajos?: Atajo[]
   servicios?: {

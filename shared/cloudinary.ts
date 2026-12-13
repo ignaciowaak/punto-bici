@@ -121,3 +121,119 @@ export function planificarMigracion(opts: {
   }
   return plan
 }
+
+
+/* ───────── Subida directa sin servidor (upload preset sin firmar) ───────── */
+
+export type CloudinaryConfig = { cloudName?: string; uploadPreset?: string }
+export type TipoSubida = 'image' | 'video'
+
+/** Combina la config guardada en Firebase con las variables de entorno opcionales. Lo guardado gana. */
+export function resolverCloudinary(guardada: CloudinaryConfig | null | undefined, entorno: CloudinaryConfig = {}): { cloudName: string; uploadPreset: string } {
+  const limpiar = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  return {
+    cloudName: limpiar(guardada?.cloudName) || limpiar(entorno.cloudName),
+    uploadPreset: limpiar(guardada?.uploadPreset) || limpiar(entorno.uploadPreset),
+  }
+}
+
+/** Lo que falta para poder subir. Vacío = listo. */
+export function faltaCloudinary(cfg: CloudinaryConfig | null | undefined): ('cloudName' | 'uploadPreset')[] {
+  const falta: ('cloudName' | 'uploadPreset')[] = []
+  if (!cfg?.cloudName || !validarCloudName(cfg.cloudName)) falta.push('cloudName')
+  if (!cfg?.uploadPreset || !validarUploadPreset(cfg.uploadPreset)) falta.push('uploadPreset')
+  return falta
+}
+
+export function validarCloudName(v: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(v.trim())
+}
+
+export function validarUploadPreset(v: string): boolean {
+  return /^[A-Za-z0-9_-]{1,100}$/.test(v.trim())
+}
+
+export const MENSAJE_FALTA_CLOUDINARY =
+  'Para subir fotos o videos desde la compu o el celular, primero cargá el «Cloud name» y el «Upload preset (sin firmar)» de Cloudinary en Datos del negocio → Fotos y videos. Mientras tanto podés pegar un enlace.'
+
+/** Arma la subida directa: endpoint y campos del FormData (sin firma ni secretos). */
+export function armarSubidaUnsigned(opts: { cloudName: string; uploadPreset: string; tipo?: TipoSubida; carpeta?: string }): { url: string; campos: Record<string, string> } {
+  const tipo = opts.tipo ?? 'image'
+  const campos: Record<string, string> = { upload_preset: opts.uploadPreset.trim() }
+  if (opts.carpeta) campos.folder = opts.carpeta
+  return { url: `https://api.cloudinary.com/v1_1/${encodeURIComponent(opts.cloudName.trim())}/${tipo}/upload`, campos }
+}
+
+/** Mensaje claro cuando Cloudinary rechaza la subida. */
+export function mensajeErrorSubida(status: number, mensaje?: string): string {
+  const m = (mensaje || '').toLowerCase()
+  if (m.includes('preset') && (m.includes('not found') || m.includes('unknown'))) return 'Cloudinary no encuentra ese «Upload preset». Revisá el nombre en Datos del negocio → Fotos y videos.'
+  if (m.includes('unsigned') || m.includes('whitelisted') || m.includes('must be')) return 'El «Upload preset» tiene que ser «Unsigned» (sin firmar). Cambialo en Cloudinary → Settings → Upload.'
+  if (m.includes('too large') || m.includes('file size')) return 'El archivo es muy pesado para Cloudinary. Probá con uno más liviano.'
+  if (status === 401 || status === 404) return 'Cloudinary no reconoce la cuenta. Revisá el «Cloud name» en Datos del negocio → Fotos y videos.'
+  return 'Cloudinary rechazó el archivo' + (mensaje ? ': ' + mensaje : '.')
+}
+
+/* ───────── Videos ───────── */
+
+export const EXT_VIDEO = /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i
+
+export function esUrlVideoCloudinary(url: string | undefined | null): boolean {
+  return typeof url === 'string' && url.startsWith('https://res.cloudinary.com/') && url.includes('/video/upload/')
+}
+
+/** Video aceptable: de Cloudinary o un enlace https a .mp4/.webm/.mov. */
+export function esUrlVideo(url: string | undefined | null): boolean {
+  if (typeof url !== 'string' || !url.startsWith('https://') || url.includes('data:')) return false
+  return esUrlVideoCloudinary(url) || EXT_VIDEO.test(url)
+}
+
+/** Imagen pegada a mano: cualquier https que no sea un dato embebido. */
+export function esUrlImagen(url: string | undefined | null): boolean {
+  if (typeof url !== 'string') return false
+  const v = url.trim()
+  if (!v.startsWith('https://') || v.includes('data:') || /\s/.test(v)) return false
+  try {
+    return Boolean(new URL(v).hostname)
+  } catch {
+    return false
+  }
+}
+
+function partesVideo(url: string): { base: string; resto: string } | null {
+  const marca = '/video/upload/'
+  const i = url.indexOf(marca)
+  if (i < 0) return null
+  const partes = url.slice(i + marca.length).split('/')
+  while (partes.length > 1 && !/^v\d+$/.test(partes[0]) && (partes[0].includes('_') || partes[0].includes(','))) partes.shift()
+  return { base: url.slice(0, i + marca.length), resto: partes.join('/') }
+}
+
+/** Entrega de video: Cloudinary con calidad y formato automáticos y ancho tope. Otro https, tal cual. */
+export function urlEntregaVideo(video: { url?: string; publicId?: string; cloud?: string }, ancho = 1280): string {
+  if (esUrlVideoCloudinary(video.url)) {
+    const p = partesVideo(video.url as string)
+    if (p) return `${p.base}q_auto,c_limit,w_${ancho}/${p.resto}`
+  }
+  if (video.publicId && video.cloud) return `https://res.cloudinary.com/${video.cloud}/video/upload/q_auto,c_limit,w_${ancho}/${video.publicId.replace(/^\//, '')}.mp4`
+  if (esUrlVideo(video.url)) return video.url as string
+  return ''
+}
+
+/** Póster automático de un video de Cloudinary: primer cuadro en .jpg. Otro origen: sin póster. */
+export function posterVideo(video: { url?: string; publicId?: string; cloud?: string; poster?: string }, ancho = 900): string {
+  if (video.poster && video.poster.startsWith('https://')) return video.poster
+  let base = ''
+  let resto = ''
+  if (esUrlVideoCloudinary(video.url)) {
+    const p = partesVideo(video.url as string)
+    if (!p) return ''
+    base = p.base
+    resto = p.resto
+  } else if (video.publicId && video.cloud) {
+    base = `https://res.cloudinary.com/${video.cloud}/video/upload/`
+    resto = video.publicId.replace(/^\//, '')
+  } else return ''
+  const sinExt = resto.replace(/\.[a-z0-9]{2,5}$/i, '')
+  return `${base}so_0,f_jpg,q_auto,c_limit,w_${ancho}/${sinExt}.jpg`
+}
