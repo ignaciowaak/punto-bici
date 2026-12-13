@@ -1,0 +1,12 @@
+name = "punto-bici-mp-api"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Las funciones de netlify/functions se reutilizan tal cual; solo se reemplaza firebase-admin
+# (no corre en Workers) por un adaptador liviano sobre la REST API de Realtime Database.
+[alias]
+"firebase-admin" = "./src/firebase-admin-shim.ts"
+
+# Secrets (wrangler secret put): MP_CLIENT_SECRET, MP_TOKEN_ENC_KEY, FIREBASE_SERVICE_ACCOUNT_JSON
+# Vars: MP_CLIENT_ID, MP_REDIRECT_URI, FIREBASE_DATABASE_URL, FIREBASE_ADMIN_UID, ADMIN_ORIGIN, ADMIN_URL, CONTEXT

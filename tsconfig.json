@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["src", "admin", "shared", "data", "scripts", "tests", "netlify", "src/vite-env.d.ts"]
+  "include": ["src", "admin", "shared", "data", "scripts", "tests", "netlify", "workers", "src/vite-env.d.ts"]
 }
