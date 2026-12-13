@@ -3,7 +3,7 @@ import type { FotoRef } from '../shared/tipos.ts'
 
 export function urlFoto(foto: FotoRef | undefined, cloud: string | undefined, tamano: TamanoFoto = 'mini'): string {
   if (!foto) return ''
-  return urlEntrega({ url: foto.url, mini: foto.mini, publicId: foto.publicId, cloud, tamano })
+  return urlEntrega({ url: foto.url, publicId: foto.publicId, cloud, tamano })
 }
 
 export function srcsetFoto(foto: FotoRef | undefined, cloud: string | undefined): string {
@@ -15,8 +15,7 @@ export function srcsetFoto(foto: FotoRef | undefined, cloud: string | undefined)
   return pares
     .map(([tamano, ancho]) => {
       const u = urlFoto(foto, cloud, tamano)
-      // srcset solo para enlaces https (las fotos guardadas en Firebase se cargan aparte).
-      return u && u.startsWith('https://') ? `${u} ${ancho}w` : ''
+      return u ? `${u} ${ancho}w` : ''
     })
     .filter(Boolean)
     .join(', ')
