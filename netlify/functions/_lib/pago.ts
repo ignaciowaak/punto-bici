@@ -4,6 +4,7 @@ import { decidirPago, type DecisionPago } from '../../../shared/pago-estado.ts'
 import { dbGet, dbSet, dbTx } from './db.ts'
 import { enviarCorreo, htmlPedido, type PedidoCorreo } from './correo.ts'
 import { tokenMercadoPago } from './mp.ts'
+import { crearEnvioPedidosYa } from './pedidosya.ts'
 
 type PagoMP = {
   id?: number | string
@@ -143,6 +144,11 @@ export async function aplicarPago(paymentId: string, pedidoEsperado?: string) {
       await sumarCliente(pedido, 1)
     }
     await avisar(pedido, 'pago-aprobado')
+    // Envío con PedidosYa: nunca debe romper el pago; sin PEDIDOSYA_TOKEN no hace nada.
+    if (!revisar && pedido.entrega?.tipo === 'envio') {
+      const cfg = await dbGet<{ negocio?: { ciudad?: string; nombre?: string } }>('config').catch(() => null)
+      await crearEnvioPedidosYa(pedidoId, cfg?.negocio?.ciudad || 'Mar del Plata', cfg?.negocio?.nombre || 'Punto Bici').catch(() => undefined)
+    }
   }
   if (accion === 'devolver' && pedido.stockDescontado && !pedido.stockDevuelto) {
     for (const item of items) await moverStock(item, item.cantidad)

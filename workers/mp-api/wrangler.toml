@@ -9,4 +9,7 @@ compatibility_flags = ["nodejs_compat"]
 "firebase-admin" = "./src/firebase-admin-shim.ts"
 
 # Secrets (wrangler secret put): MP_CLIENT_SECRET, MP_TOKEN_ENC_KEY, FIREBASE_SERVICE_ACCOUNT_JSON
+# PedidosYa Envíos (opcional; sin PEDIDOSYA_TOKEN todo queda apagado):
+#   Secrets: PEDIDOSYA_TOKEN, PEDIDOSYA_WEBHOOK_KEY
+#   Vars: PEDIDOSYA_TEST="true" (pasar a "false" para envíos reales), PEDIDOSYA_ORIGEN_DIRECCION, PEDIDOSYA_ORIGEN_LAT, PEDIDOSYA_ORIGEN_LNG, PEDIDOSYA_ORIGEN_TELEFONO
 # Vars: MP_CLIENT_ID, MP_REDIRECT_URI, FIREBASE_DATABASE_URL, FIREBASE_ADMIN_UID, ADMIN_ORIGIN, ADMIN_URL, CONTEXT

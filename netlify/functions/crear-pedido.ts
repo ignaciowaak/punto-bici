@@ -13,6 +13,7 @@ import { ipDe, limitarAccion, turnstileOk } from './_lib/limite.ts'
 import { tokenMercadoPago } from './_lib/mp.ts'
 import { conCorsTienda, opcionesTienda, rechazarOrigenTienda } from './_lib/cors.ts'
 import { crearPreferencia } from './_lib/mp-cuenta.ts'
+import { cotizacionVigente } from './_lib/pedidosya.ts'
 
 export const handler = async (event: Evento) => {
   const pre = opcionesTienda(event)
@@ -142,6 +143,8 @@ async function responder(event: Evento) {
   const pref = await crearPreferencia(fetch, token, preference)
   if (!pref.ok) return json(502, { error: 'mp', detalle: pref.detalle })
   const initPoint = pref.initPoint
+  // Cotización PedidosYa (opcional): solo se acepta un estimateId generado por cotizar-envio para esta misma dirección.
+  const cotPY = tipo === 'envio' ? await cotizacionVigente((body.envioPedidosYa as { estimateId?: unknown } | undefined)?.estimateId, calle, barrio).catch(() => null) : null
   const pedido = {
     id: pedidoId,
     token: acceso,
@@ -157,6 +160,7 @@ async function responder(event: Evento) {
     total: cot.total,
     nota: textoCorto(body.nota, 500) ?? '',
     mp: { preferenceId: pref.id, initPoint },
+    ...(cotPY ? { courier: { proveedor: 'pedidosya', estimateId: cotPY.estimateId, deliveryOfferId: cotPY.deliveryOfferId, costo: cotPY.costo, estado: 'cotizado' } } : {}),
     stockDescontado: false,
     historial: [{ t: Date.now(), texto: 'Pendiente de pago' }],
   }

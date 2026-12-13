@@ -27,6 +27,7 @@ async function responder(event: Evento) {
     items?: { nombre: string; cantidad: number; precio: number }[]
     total?: number
     entrega?: { tipo?: string }
+    courier?: { trackingUrl?: string; estado?: string }
   }>(`pedidos/${id}`)
   if (!pedido) return json(404, { error: 'no' })
   const email = (q.email || '').trim().toLowerCase()
@@ -55,6 +56,7 @@ async function responder(event: Evento) {
     estado: fresco.estado,
     total: fresco.total,
     entrega: fresco.entrega?.tipo,
+    ...(fresco.courier?.trackingUrl ? { trackingUrl: fresco.courier.trackingUrl, envioEstado: fresco.courier.estado } : {}),
     items: (fresco.items ?? []).map((it) => ({ nombre: it.nombre, cantidad: it.cantidad, precio: it.precio })),
     dni: enmascararDni(fresco.cliente?.dni || ''),
   })

@@ -2177,6 +2177,7 @@ function paginaCheckout(main: HTMLElement) {
   form.append(el('p', {}, [t('pagoSeguro')]))
   form.append(el('p', {}, [t('aceptas') + ' ', el('a', { href: '/terminos' }, ['Términos']), ' · ', el('a', { href: '/privacidad' }, ['Privacidad'])]))
   const resumen = el('aside', { class: 'resumen' })
+  let cotPY: { estimateId: string; costo: number } | null = null
   const pintarResumen = () => {
     vaciar(resumen)
     resumen.append(el('h2', {}, [t('resumen')]))
@@ -2196,6 +2197,7 @@ function paginaCheckout(main: HTMLElement) {
     }
     resumen.append(el('p', {}, [`${t('subtotal')}: ${formatPrecio(cot.subtotal)}`]))
     resumen.append(el('p', {}, [`${t('envio')}: ${formatPrecio(cot.envio)}${d.config.envio.ejemplo && cot.envio ? ' (' + t('envioEjemplo') + ')' : ''}`]))
+    if (eIn.checked && cotPY) resumen.append(el('p', { class: 'dato' }, [`Envío PedidosYa (cotización): ${formatPrecio(cotPY.costo)}`]))
     const total = el('p', { 'aria-live': 'polite' })
     total.append(el('strong', {}, [`${t('total')}: ${formatPrecio(cot.total)}`]))
     resumen.append(total)
@@ -2204,13 +2206,39 @@ function paginaCheckout(main: HTMLElement) {
   }
   rIn.addEventListener('change', () => {
     dir.classList.add('oculto')
-    pintarResumen()
+    cotizarPY()
   })
   eIn.addEventListener('change', () => {
     dir.classList.remove('oculto')
-    pintarResumen()
+    cotizarPY()
   })
-  sel.addEventListener('change', pintarResumen)
+  // Cotiza el envío con PedidosYa (debounce). Si responde disponible:false o falla, el checkout queda como antes.
+  let tCot = 0
+  const cotizarPY = () => {
+    window.clearTimeout(tCot)
+    cotPY = null
+    const campo = (n: string) => String((form.querySelector(`[name=${n}]`) as HTMLInputElement | null)?.value || '').trim()
+    if (!eIn.checked || campo('calle').length < 3 || !sel.value) {
+      pintarResumen()
+      return
+    }
+    tCot = window.setTimeout(async () => {
+      try {
+        const r = await fetch(API + '/api/cotizar-envio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: getCarrito(), entrega: { calle: campo('calle'), piso: campo('piso'), barrio: sel.value }, cliente: { nombre: campo('nombre'), telefono: campo('telefono') } }),
+        })
+        const j = (await r.json().catch(() => ({}))) as { disponible?: boolean; estimateId?: string; precio?: number }
+        cotPY = j.disponible && j.estimateId && typeof j.precio === 'number' ? { estimateId: j.estimateId, costo: j.precio } : null
+      } catch {
+        cotPY = null
+      }
+      pintarResumen()
+    }, 700)
+  }
+  sel.addEventListener('change', cotizarPY)
+  form.querySelector('[name=calle]')?.addEventListener('input', cotizarPY)
   pintarResumen()
   const guardado = localStorage.getItem('pb_cliente')
   if (guardado) {
@@ -2272,6 +2300,7 @@ function paginaCheckout(main: HTMLElement) {
           empresa: String(fd.get('empresa') || ''),
           turnstile: String(fd.get('cf-turnstile-response') || ''),
           envioVisto: cot.envio,
+          ...(eIn.checked && cotPY ? { envioPedidosYa: { estimateId: cotPY.estimateId } } : {}),
         }),
       })
     } catch {
@@ -2339,7 +2368,7 @@ function paginaPago(main: HTMLElement) {
   cont.append(circulo, titulo, texto, detalle)
   main.append(cont)
   const ars = (n: number) => '$' + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(n || 0)
-  type DatosPedido = { id?: string; estado?: string; total?: number; entrega?: string; items?: { nombre: string; cantidad: number; precio: number }[] }
+  type DatosPedido = { trackingUrl?: string; id?: string; estado?: string; total?: number; entrega?: string; items?: { nombre: string; cantidad: number; precio: number }[] }
   const mostrarDetalle = (data: DatosPedido, estadoTexto: string) => {
     vaciar(detalle)
     const caja = el('div', { style: 'border:1px solid #E5E5E5;border-radius:12px;padding:16px;background:#fff' })
@@ -2352,6 +2381,7 @@ function paginaPago(main: HTMLElement) {
     fila('Estado', estadoTexto, true)
     for (const it of data.items ?? []) fila(`${it.cantidad} × ${it.nombre}`, ars(it.precio * it.cantidad))
     if (typeof data.total === 'number') fila('Total', `${ars(data.total)} ARS`, true)
+    if (data.trackingUrl && /^https:\/\//.test(data.trackingUrl)) caja.append(el('a', { class: 'btn btn-sec', href: data.trackingUrl, target: '_blank', rel: 'noopener', 'data-externo': '1' }, ['Seguir mi envío']))
     detalle.append(caja)
   }
   const acciones = (reintentar = false) => {

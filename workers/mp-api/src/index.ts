@@ -13,6 +13,8 @@ import { handler as h_registrar_clic } from '../../../netlify/functions/registra
 import { handler as h_avisar_stock } from '../../../netlify/functions/avisar-stock.ts'
 import { handler as h_solicitar_turno } from '../../../netlify/functions/solicitar-turno.ts'
 import { handler as h_arrepentimiento } from '../../../netlify/functions/arrepentimiento.ts'
+import { handler as h_cotizar_envio } from '../../../netlify/functions/cotizar-envio.ts'
+import { handler as h_pedidosya_webhook } from '../../../netlify/functions/pedidosya-webhook.ts'
 import { conCorsTienda, opcionesTienda, rechazarOrigenTienda } from '../../../netlify/functions/_lib/cors.ts'
 import type { Evento } from '../../../netlify/functions/_lib/http.ts'
 
@@ -53,6 +55,8 @@ const RUTAS: Record<string, Handler> = {
   '/.netlify/functions/pagos-disponibles': h_pagos_disponibles as Handler,
   '/api/admin-accion': h_admin_accion as Handler,
   '/.netlify/functions/admin-accion': h_admin_accion as Handler,
+  '/api/cotizar-envio': h_cotizar_envio as Handler,
+  '/api/pedidosya-webhook': h_pedidosya_webhook as Handler,
   '/api/registrar-visita': conTienda(h_registrar_visita),
   '/api/registrar-clic': conTienda(h_registrar_clic),
   '/api/avisar-stock': conTienda(h_avisar_stock),
