@@ -26,7 +26,7 @@ import { cuotasParaMostrar } from '../shared/pago-estado.ts'
 import { buscarIndice, stockTotal } from '../shared/buscar.ts'
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { formatPrecio, horaCorta, fechaCorta, tpl } from '../shared/formato.ts'
-import { estadoLocal, partesAR, franjaDelDia } from '../shared/horas.ts'
+import { estadoLocal, partesAR, franjaDelDia, horariosPorDia } from '../shared/horas.ts'
 import { linkSeguro } from '../shared/links.ts'
 import { variablesDiseno } from '../shared/diseno.ts'
 import { cotizar, TOPE_CANTIDAD } from '../shared/pedido.ts'
@@ -52,11 +52,179 @@ function tx(clave: string, vars: Record<string, string | number>): string {
 function cloud() {
   return getDatos()?.config.cloudinary?.cloudName ?? ''
 }
+function formatoWa(n: string): string {
+  const d = n.replace(/\D/g, '').replace(/^549/, '')
+  return d.length === 10 ? `${d.slice(0, 4)} ${d.slice(4)}` : d
+}
+
 function wa(texto: string): string {
   const n = (getDatos()?.config.negocio.whatsapp ?? '').replace(/\D/g, '')
   if (!n) return '/contacto'
   return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`
 }
+/** WhatsApp con mensaje armado para consultar compatibilidad y colocación de repuestos. */
+function waCompat(nombre?: string, codigo?: string): string {
+  if (!nombre) return wa('Hola! Quiero consultar la compatibilidad y la colocación de un repuesto para mi bici.')
+  return wa(`Hola! Quiero consultar la compatibilidad y la colocación de ${nombre}${codigo ? ` (${codigo})` : ''} para mi bici: ${location.href}`)
+}
+
+/** Medios de pago visibles. Se editan en el panel («Datos del negocio»); efectivo y transferencia están pendientes de confirmación final. */
+function mediosPago(): string[] {
+  const m = getDatos()?.config.pagos?.medios
+  return m && m.length ? m : ['Mercado Pago']
+}
+
+const VALORES_FILTRO: Record<string, string> = {
+  'disco-mecanico': 'Disco mecánico',
+  'disco-hidraulico': 'Disco hidráulico',
+  'v-brake': 'V-Brake',
+  universal: 'Universal',
+  delantero: 'Delantero',
+  trasero: 'Trasero',
+  acolchonado: 'Acolchonado',
+  deportivo: 'Deportivo',
+}
+
+function etiquetaFiltro(clave: string): string {
+  const n = getDatos()?.config.filtrosNombres?.[clave]
+  if (n) return n
+  const s = clave.replace(/[-_]+/g, ' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function etiquetaValor(clave: string, valor: string): string {
+  if (VALORES_FILTRO[valor]) return VALORES_FILTRO[valor]
+  if (clave === 'velocidades' && /^\d+$/.test(valor)) return `${valor} velocidades`
+  const s = valor.replace(/[-_]+/g, ' ').trim()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Chips «Con stock» y «En oferta»: suman o sacan ?stock=1 / ?oferta=1 de la URL actual. */
+function chipsStockOferta(): HTMLElement {
+  const box = el('div', { class: 'chips-rapidos' })
+  for (const [param, texto] of [['stock', 'Con stock'], ['oferta', 'En oferta']] as const) {
+    const p = new URLSearchParams(location.search)
+    const activo = p.get(param) === '1'
+    if (activo) p.delete(param)
+    else p.set(param, '1')
+    const qs = p.toString()
+    box.append(el('a', { class: 'chip' + (activo ? ' activo' : ''), href: location.pathname + (qs ? '?' + qs : ''), 'aria-pressed': String(activo) }, [activo ? '✓ ' + texto : texto]))
+  }
+  return box
+}
+
+function tablaHorarios(): HTMLElement {
+  const tabla = el('table', { class: 'tabla horarios' })
+  const hoy = partesAR().weekday
+  for (const { weekday, nombre, franja } of horariosPorDia(getDatos()!.config.horarios)) {
+    const tr = el('tr')
+    if (weekday === hoy) tr.className = 'horario-hoy'
+    tr.append(el('th', { scope: 'row' }, [nombre + (weekday === hoy ? ' · ' + t('hoy') : '')]))
+    tr.append(el('td', {}, [`${franja.abre} a ${franja.cierra}`]))
+    tabla.append(tr)
+  }
+  return tabla
+}
+
+function seccionUbicacion(titulo = 'Dónde estamos'): HTMLElement {
+  const n = getDatos()!.config.negocio
+  const sec = el('section', { class: 'seccion ubicacion', id: 'ubicacion' })
+  sec.append(el('h2', { class: 'titulo' }, [titulo]))
+  const grid = el('div', { class: 'ubicacion-grid' })
+  const info = el('div', { class: 'ubicacion-info' })
+  info.append(el('p', { class: 'ubicacion-dir' }, [icono('map-pin', 22), el('strong', {}, [n.direccion])]))
+  const est = textoAbierto()
+  info.append(el('p', {}, [el('i', { class: `punto ${est.clase}`, 'aria-hidden': 'true' }), est.texto]))
+  const acciones = el('div', { class: 'ubicacion-acciones' })
+  const mapa = linkSeguro(n.mapaUrl || '')
+  if (mapa) acciones.append(el('a', { class: 'btn btn-rojo', href: mapa, 'data-externo': '1', target: '_blank', rel: 'noopener' }, [icono('map-pin', 18), 'Abrir en Google Maps']))
+  acciones.append(el('a', { class: 'btn btn-wa', href: wa(t('whatsappGeneral')) }, [icono('whatsapp', 18), t('whatsapp')]))
+  const ig = linkSeguro(n.redes?.ig || '')
+  if (ig) {
+    const usuario = '@' + (ig.replace(/\/+$/, '').split('/').pop() || 'instagram')
+    acciones.append(el('a', { class: 'btn btn-sec', href: ig, 'data-externo': '1', target: '_blank', rel: 'noopener' }, [icono('instagram', 18), usuario]))
+  }
+  info.append(acciones)
+  info.append(el('h3', {}, [t('horariosTitulo')]))
+  info.append(tablaHorarios())
+  grid.append(info)
+  const embed = linkSeguro(n.mapaEmbed || '')
+  if (embed) grid.append(el('iframe', { class: 'mapa-embed', src: embed, title: 'Mapa: ' + n.direccion, loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true }))
+  sec.append(grid)
+  return sec
+}
+
+function seccionResenas(): HTMLElement | null {
+  const r = getDatos()!.config.resenas
+  if (!r?.puntaje || !r.cantidad) return null
+  const url = linkSeguro(r.url || '')
+  const sec = el('section', { class: 'seccion', id: 'resenas' })
+  sec.append(el('h2', { class: 'titulo' }, ['Lo que dicen en Google']))
+  const puntaje = Number(r.puntaje).toFixed(1).replace('.', ',')
+  const badge = el(url ? 'a' : 'div', { class: 'badge-google', href: url || undefined, 'data-externo': url ? '1' : undefined, target: url ? '_blank' : undefined, rel: url ? 'noopener' : undefined })
+  badge.append(el('span', { class: 'estrellas', 'aria-hidden': 'true' }, ['★★★★★']), el('strong', {}, [`${puntaje} estrellas · ${r.cantidad} reseñas`]), el('span', {}, ['en Google']))
+  sec.append(badge)
+  const lista = el('div', { class: 'resenas' })
+  for (const op of r.testimonios ?? []) {
+    const card = el('article', { class: 'resena' })
+    const n = Math.max(1, Math.min(5, op.estrellas ?? 5))
+    card.append(el('div', { class: 'estrellas', 'aria-label': `${n} de 5 estrellas` }, ['★'.repeat(n)]))
+    card.append(el('p', {}, [op.texto]))
+    card.append(el('div', { class: 'resena-autor' }, [el('strong', {}, [op.nombre]), op.detalle ? el('small', {}, [op.detalle]) : null]))
+    lista.append(card)
+  }
+  if (lista.childElementCount) sec.append(lista)
+  if (url) sec.append(el('p', {}, [el('a', { href: url, 'data-externo': '1', target: '_blank', rel: 'noopener' }, ['Ver todas las reseñas en Google'])]))
+  return sec
+}
+
+function seccionOfertas(): HTMLElement {
+  const ofertas = productosConPromo().slice(0, 8)
+  const sec = el('section', { class: 'seccion seccion-ofertas', id: 'ofertas' })
+  const cab = el('div', { class: 'seccion-cab' })
+  cab.append(el('h2', { class: 'titulo' }, ['Ofertas y promociones']), el('a', { class: 'btn btn-rojo', href: '/ofertas' }, ['Ver todas']))
+  sec.append(cab)
+  if (!ofertas.length) {
+    sec.append(el('p', {}, [t('sinOfertas')]))
+    return sec
+  }
+  const g = el('div', { class: 'tira' })
+  ofertas.forEach((p, i) => {
+    const wrap = el('div', { style: 'flex:0 0 200px' })
+    wrap.append(tarjeta(p, i))
+    g.append(wrap)
+  })
+  sec.append(el('div', { class: 'tira-wrap' }, [g]))
+  return sec
+}
+
+function seccionTaller(): HTMLElement {
+  const s = getDatos()!.config.servicios
+  const completo = s?.paquetes?.find((p) => p.id === 'completo')
+  const sec = el('section', { class: 'seccion', id: 'taller' })
+  const banda = el('div', { class: 'banda-service' })
+  banda.append(el('h2', { class: 'titulo', style: 'color:#fff' }, ['Taller y reparaciones']))
+  const grid = el('div', { class: 'taller-grid' })
+  grid.append(el('div', { class: 'taller-card' }, [
+    el('strong', {}, ['Service completo']),
+    el('div', { class: 'taller-precio' }, [completo?.precioDesde ? formatPrecio(completo.precioDesde) : t('desdePrecio')]),
+    el('small', {}, [completo?.nota || 'Mano de obra. Los repuestos se cotizan aparte.']),
+  ]))
+  grid.append(el('div', { class: 'taller-card' }, [
+    el('strong', {}, ['Presupuesto']),
+    el('div', { class: 'taller-precio' }, ['Sin cargo']),
+    el('small', {}, ['Te decimos qué necesita tu bici y cuánto sale.']),
+  ]))
+  banda.append(grid)
+  const acciones = el('div', { class: 'taller-acciones' })
+  acciones.append(el('a', { class: 'btn btn-rojo', href: '/servicios/turno' }, [t('pedirTurnoBtn')]))
+  acciones.append(el('a', { class: 'btn btn-wa', href: waCompat() }, [icono('whatsapp', 18), 'Consultar compatibilidad y colocación']))
+  acciones.append(el('a', { href: '/servicios', style: 'color:#fff' }, ['Ver todos los servicios']))
+  banda.append(acciones)
+  sec.append(banda)
+  return sec
+}
+
 function esExterno(href: string) {
   return href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('tel:')
 }
@@ -663,6 +831,9 @@ function footer(): HTMLElement {
   local.append(el('h3', {}, [d.config.negocio.nombre]))
   local.append(el('p', {}, [d.config.negocio.direccion]))
   local.append(el('p', {}, [textoAbierto().texto]))
+  if (linkSeguro(d.config.negocio.mapaUrl || '')) local.append(el('p', {}, [el('a', { href: linkSeguro(d.config.negocio.mapaUrl || '') || '/contacto', 'data-externo': '1', target: '_blank', rel: 'noopener' }, ['Abrir en Google Maps'])]))
+  if (d.config.negocio.whatsapp) local.append(el('p', {}, [el('a', { href: wa(t('whatsappGeneral')) }, ['WhatsApp ' + formatoWa(d.config.negocio.whatsapp)])]))
+  if (linkSeguro(d.config.negocio.redes?.ig || '')) local.append(el('p', {}, [el('a', { href: linkSeguro(d.config.negocio.redes?.ig || '') || '/', 'data-externo': '1', target: '_blank', rel: 'noopener' }, ['Instagram @' + ((d.config.negocio.redes?.ig || '').replace(/\/+$/, '').split('/').pop() || '')])]))
   if (d.config.negocio.telefono) local.append(el('p', {}, [el('a', { href: `tel:${d.config.negocio.telefono}` }, [d.config.negocio.telefono])]))
   if (d.config.negocio.email) local.append(el('p', {}, [el('a', { href: `mailto:${d.config.negocio.email}` }, [d.config.negocio.email])]))
   const legales = el('div')
@@ -677,7 +848,7 @@ function footer(): HTMLElement {
   cont.append(tienda, ayuda, local, legales)
   f.append(cont)
   const fin = el('div', { class: 'contenedor', style: 'margin-top:24px;font-size:13px' })
-  fin.append(el('p', {}, ['Mercado Pago · Visa · Mastercard · Cabal']))
+  fin.append(el('p', {}, ['Medios de pago: ' + mediosPago().join(' · ')]))
   fin.append(el('p', {}, [t('preciosFinales') + ' ' + t('derechos')]))
   f.append(fin)
   return f
@@ -901,6 +1072,8 @@ function paginaInicio(main: HTMLElement) {
   }
   cont.append(atajos)
   bannersEn(cont, 'home')
+  cont.append(seccionOfertas())
+  cont.append(seccionTaller())
   const secCats = el('section', { class: 'seccion' })
   secCats.append(el('h2', { class: 'titulo' }, [t('departamentos')]))
   const tira = el('div', { class: 'tira' })
@@ -930,19 +1103,6 @@ function paginaInicio(main: HTMLElement) {
   secD.append(grid)
   secD.append(el('p', {}, [el('a', { class: 'btn btn-sec', href: '/productos', style: 'margin-top:16px' }, [t('verTodos')])]))
   cont.append(secD)
-  const ofertas = productosConPromo().slice(0, 6)
-  if (ofertas.length) {
-    const secO = el('section', { class: 'seccion' })
-    secO.append(el('h2', { class: 'titulo' }, [t('ofertasTitulo')]))
-    const g = el('div', { class: 'tira' })
-    ofertas.forEach((p, i) => {
-      const wrap = el('div', { style: 'flex:0 0 200px' })
-      wrap.append(tarjeta(p, i))
-      g.append(wrap)
-    })
-    secO.append(g)
-    cont.append(secO)
-  }
   const secC = el('section', { class: 'seccion' })
   secC.append(el('h2', { class: 'titulo' }, [t('comoTitulo')]))
   const pasos = el('div', { class: 'pasos' })
@@ -955,13 +1115,6 @@ function paginaInicio(main: HTMLElement) {
   })
   secC.append(pasos)
   cont.append(secC)
-  const secS = el('section', { class: 'seccion' })
-  const banda = el('div', { class: 'banda-service' })
-  banda.append(el('h2', { class: 'titulo', style: 'color:#fff' }, [t('serviceTitulo')]))
-  banda.append(el('p', {}, [d.config.servicios?.intro || '']))
-  banda.append(el('a', { class: 'btn btn-rojo', href: '/servicios/turno' }, [t('pedirTurnoBtn')]))
-  secS.append(banda)
-  cont.append(secS)
   const secT = el('section', { class: 'seccion' })
   const conf = el('div', { class: 'confianza' })
   for (const c of d.config.confianza ?? []) {
@@ -971,15 +1124,11 @@ function paginaInicio(main: HTMLElement) {
     card.append(el('p', { style: 'margin:0' }, [c.texto]))
     conf.append(card)
   }
-  if (d.config.resenas?.cantidad && d.config.resenas.puntaje) {
-    const card = el('article', { class: 'conf' })
-    card.append(el('h3', {}, [`${String(d.config.resenas.puntaje).replace('.', ',')} en Google`]))
-    card.append(el('p', {}, [`${d.config.resenas.cantidad} reseñas`]))
-    if (d.config.resenas.url) card.append(el('a', { href: linkSeguro(d.config.resenas.url) || '/contacto' }, ['Ver en Google']))
-    conf.append(card)
-  }
   secT.append(conf)
   cont.append(secT)
+  const resenas = seccionResenas()
+  if (resenas) cont.append(resenas)
+  cont.append(seccionUbicacion())
   main.append(cont)
   jsonldLocal()
 }
@@ -1095,6 +1244,7 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
     navegar(`${location.pathname}?${p}`)
   })
   barraF.append(sel)
+  barraF.append(chipsStockOferta())
   const valores = (clave: string) => {
     const set = new Set<string>()
     for (const p of productosVisibles(cat?.id)) {
@@ -1106,9 +1256,11 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
     return [...set]
   }
   for (const f of [...new Set(filtros)]) {
-    for (const val of valores(f)) {
+    const vals = valores(f)
+    if (vals.length) barraF.append(el('span', { class: 'filtro-nombre' }, [etiquetaFiltro(f) + ':']))
+    for (const val of vals) {
       const activo = params.get(f) === val
-      const btn = el('button', { type: 'button', class: 'chip' + (activo ? ' activo' : '') }, [val])
+      const btn = el('button', { type: 'button', class: 'chip' + (activo ? ' activo' : ''), 'aria-pressed': String(activo) }, [etiquetaValor(f, val)])
       btn.addEventListener('click', () => {
         const p = new URLSearchParams(location.search)
         if (activo) p.delete(f)
@@ -1283,8 +1435,8 @@ function paginaProducto(main: HTMLElement) {
   })
   info.append(btn, msg)
   info.append(el('a', { class: 'btn btn-wa btn-block', href: wa(tx('whatsappProducto', { nombre: p.nombre, codigo: p.codigo || p.id, link: location.href })) }, [t('consultarWhatsapp')]))
-  info.append(el('p', {}, [t('retiroGratis')]))
-  if (d.config.envio.ejemplo) info.append(el('p', { class: 'nota-ejemplo' }, [d.config.envio.nota || '']))
+  info.append(el('a', { class: 'btn btn-sec btn-block', href: waCompat(p.nombre, p.codigo || p.id), style: 'margin-top:8px' }, [icono('wrench', 18), 'Consultar compatibilidad y colocación']))
+  info.append(el('p', {}, [t('retiroGratis') + ' · ' + d.config.negocio.direccion]))
   info.append(el('p', {}, [t('garantia')]))
   ficha.append(info)
   cont.append(ficha)
@@ -1304,7 +1456,8 @@ function paginaProducto(main: HTMLElement) {
       detHolder.append(table)
     }
     detHolder.append(el('h2', { class: 'titulo' }, [t('compatibilidad')]))
-    detHolder.append(el('p', {}, [det?.compat || t('consultarWhatsapp')]))
+    if (det?.compat) detHolder.append(el('p', {}, [det.compat]))
+    detHolder.append(el('p', {}, [el('a', { class: 'btn btn-wa', href: waCompat(p.nombre, p.codigo || p.id) }, [icono('whatsapp', 18), '¿Le sirve a tu bici? Consultá compatibilidad y colocación'])]))
     detHolder.append(el('h2', { class: 'titulo' }, [t('enviosGarantia')]))
     detHolder.append(el('p', {}, [t('garantia') + ' ' + t('cambios10')]))
   })
@@ -1388,11 +1541,14 @@ function paginaBuscar(main: HTMLElement) {
   } else {
     const mapa = new Map(d.productos.map((p) => [p.id, p]))
     const grid = el('div', { class: 'grilla' })
-    res.items.forEach((it, i) => {
-      const p = mapa.get(it.id)
-      if (p) grid.append(tarjeta(p, i))
-    })
-    cont.append(el('p', { 'aria-live': 'polite' }, [tx('resultados', { n: res.items.length })]))
+    const encontrados = res.items
+      .map((it) => mapa.get(it.id))
+      .filter((p): p is Producto => !!p)
+      .filter((p) => params.get('stock') !== '1' || stockTotal(p) > 0)
+      .filter((p) => params.get('oferta') !== '1' || !!resolverPrecio(p, d.promos).promo)
+    encontrados.forEach((p, i) => grid.append(tarjeta(p, i)))
+    if (q) cont.append(el('div', { class: 'filtros' }, [chipsStockOferta()]))
+    cont.append(el('p', { 'aria-live': 'polite' }, [tx('resultados', { n: encontrados.length })]))
     cont.append(grid)
   }
   main.append(cont)
@@ -1437,7 +1593,7 @@ function paginaServicios(main: HTMLElement) {
   cont.append(el('p', {}, [s?.intro || '']))
   cont.append(el('a', { class: 'btn btn-rojo', href: '/servicios/turno' }, [t('pedirTurnoBtn')]))
   cont.append(' ')
-  cont.append(el('a', { class: 'btn btn-wa', href: wa(t('whatsappGeneral')) }, [t('consultarWhatsapp')]))
+  cont.append(el('a', { class: 'btn btn-wa', href: waCompat() }, [icono('whatsapp', 18), 'Consultar compatibilidad y colocación']))
   const grid = el('div', { class: 'grilla', style: 'margin-top:24px' })
   for (const p of s?.paquetes ?? []) {
     const card = el('article', { class: 'card' })
@@ -1446,7 +1602,8 @@ function paginaServicios(main: HTMLElement) {
     const ul = el('ul')
     for (const i of p.incluye) ul.append(el('li', {}, [i]))
     card.append(ul)
-    card.append(el('p', {}, [p.precioDesde ? formatPrecio(p.precioDesde) : t('desdePrecio')]))
+    card.append(el('p', { class: 'precio' }, [p.precioDesde ? formatPrecio(p.precioDesde) : p.id === 'presupuesto' ? 'Sin cargo' : t('desdePrecio')]))
+    if (p.nota && p.nota !== 'Sin cargo.') card.append(el('p', { class: 'dato' }, [p.nota]))
     card.append(el('a', { class: 'btn btn-rojo btn-block', href: `/servicios/turno?servicio=${p.id}` }, [p.id === 'presupuesto' ? t('pedirPresupuesto') : t('pedirTurnoBtn')]))
     grid.append(card)
   }
@@ -1517,49 +1674,15 @@ function paginaContacto(main: HTMLElement) {
   const cont = el('div', { class: 'contenedor pagina' })
   cont.append(el('h1', { class: 'h1' }, ['Contacto']))
   cont.append(el('p', {}, [textoAbierto().texto]))
-  cont.append(el('a', { class: 'btn btn-wa btn-lg', href: wa(t('whatsappGeneral')) }, [t('whatsapp')]))
+  cont.append(el('a', { class: 'btn btn-wa btn-lg', href: wa(t('whatsappGeneral')) }, [icono('whatsapp', 18), n.whatsapp ? t('whatsapp') + ' · ' + formatoWa(n.whatsapp) : t('whatsapp')]))
   if (!n.whatsapp) cont.append(el('p', {}, [t('sinNumero')]))
   if (n.telefono) cont.append(el('p', {}, [el('a', { href: `tel:${n.telefono}` }, [n.telefono])]))
   if (n.email) cont.append(el('p', {}, [el('a', { href: `mailto:${n.email}` }, [n.email])]))
   const redes = el('div', { class: 'redes' })
   redes.append(...redesLinks())
   cont.append(redes)
-  const cols = el('div', { class: 'checkout' })
-  const donde = el('div')
-  donde.append(el('h2', {}, [t('dondeEstamos')]))
-  donde.append(el('p', {}, [`${n.direccion}${n.direccionConfirmada ? '' : ''}`]))
-  const mapa = el('div', { class: 'mapa' })
-  mapa.append(el('p', {}, [n.direccion]))
-  if (n.mapaUrl && linkSeguro(n.mapaUrl)) {
-    const btn = el('button', { class: 'btn btn-sec', type: 'button' }, [t('verMapa')])
-    btn.addEventListener('click', () => {
-      const iframe = el('iframe', { src: linkSeguro(n.mapaUrl) || '', title: t('dondeEstamos'), width: '100%', height: '280', loading: 'lazy' })
-      mapa.replaceChildren(iframe)
-    })
-    mapa.append(btn)
-    donde.append(el('p', {}, [el('a', { href: linkSeguro(n.mapaUrl) || '/contacto', 'data-externo': '1' }, [t('comoLlegar')])]))
-  }
-  donde.append(mapa)
-  const hor = el('div')
-  hor.append(el('h2', {}, [t('horariosTitulo')]))
-  const tabla = el('table', { class: 'tabla' })
-  const hoy = partesAR().weekday
-  const filas: [number[], string, { abre: string; cierra: string }][] = [
-    [[1, 2, 3, 4, 5], 'Lunes a viernes', getDatos()!.config.horarios.lun_vie],
-    [[6], 'Sábados', getDatos()!.config.horarios.sab],
-    [[0], 'Domingos', getDatos()!.config.horarios.dom],
-  ]
-  for (const [dias, nombre, f] of filas) {
-    const tr = el('tr')
-    if (dias.includes(hoy)) tr.className = 'horario-hoy'
-    tr.append(el('th', { scope: 'row' }, [nombre + (dias.includes(hoy) ? ' · ' + t('hoy') : '')]))
-    tr.append(el('td', {}, [`${f.abre} a ${f.cierra}`]))
-    tabla.append(tr)
-  }
-  hor.append(tabla)
-  for (const [fecha, c] of Object.entries(getDatos()!.config.cierres ?? {})) hor.append(el('p', {}, [`${fecha}: ${c.motivo}`]))
-  cols.append(donde, hor)
-  cont.append(cols)
+  cont.append(seccionUbicacion(t('dondeEstamos')))
+  for (const [fecha, c] of Object.entries(getDatos()!.config.cierres ?? {})) cont.append(el('p', {}, [`${fecha}: ${c.motivo}`]))
   main.append(cont)
   jsonldLocal()
 }
@@ -1570,6 +1693,7 @@ function paginaNosotros(main: HTMLElement) {
   cont.append(el('h1', { class: 'h1' }, [n?.titulo || '']))
   for (const p of n?.parrafos ?? []) cont.append(el('p', {}, [p]))
   cont.append(el('a', { class: 'btn btn-wa', href: wa(t('whatsappGeneral')) }, [t('whatsapp')]))
+  cont.append(seccionUbicacion())
   main.append(cont)
 }
 
@@ -1597,7 +1721,6 @@ function paginaLegal(main: HTMLElement, id: string) {
     const doc = getDatos()?.config.legales?.[id]
     cont.append(el('h1', { class: 'h1' }, [doc?.titulo || '']))
     if (doc?.actualizado) cont.append(el('p', { class: 'dato' }, [doc.actualizado]))
-    cont.append(el('p', { class: 'nota-ejemplo' }, [t('modeloLegal')]))
     for (const b of doc?.bloques ?? []) cont.append(el('p', {}, [b.texto]))
   }
   main.append(cont)
@@ -1746,19 +1869,23 @@ function paginaCheckout(main: HTMLElement) {
   const envio = el('label', { class: 'opcion' })
   const eIn = el('input', { type: 'radio', name: 'entrega', value: 'envio' }) as HTMLInputElement
   envio.append(eIn, el('strong', {}, [` ${t('envioDomicilio')}`]))
-  if (d.config.envio.ejemplo) envio.append(el('div', { class: 'nota-ejemplo' }, [d.config.envio.nota || t('envioEjemplo')]))
+
   const dir = el('div', { id: 'dir', class: 'oculto' })
   dir.append(campoInput(t('calle'), 'calle', 'text', 'address-line1'))
   dir.append(campoInput(t('piso'), 'piso', 'text', 'address-line2'))
   const sel = el('select', { name: 'barrio' })
   sel.append(el('option', { value: '' }, [t('elegiBarrio')]))
-  for (const z of Object.values(d.config.envio.zonas)) {
+  const zonas = Object.values(d.config.envio?.zonas ?? {})
+  for (const z of zonas) {
     for (const b of z.barrios) sel.append(el('option', { value: b }, [`${b} · ${z.nombre} · ${formatPrecio(z.costo)}`]))
   }
   dir.append(el('label', { class: 'campo' }, [el('span', {}, [t('barrio')]), sel]))
   dir.append(el('p', {}, [el('a', { href: wa(t('barrioNoEsta')) }, [t('barrioNoEsta')])]))
   envio.append(dir)
-  form.append(retiro, envio)
+  form.append(retiro)
+  // Hoy solo retiro en el local. Si se cargan zonas de envío en el panel, vuelve a aparecer la opción de envío.
+  if (zonas.length) form.append(envio)
+  form.append(el('p', { class: 'dato' }, ['Medios de pago: ' + mediosPago().join(' · ')]))
   form.append(el('h2', {}, ['3.']))
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('nota')]), el('textarea', { name: 'nota' })]))
   const err = el('div', { id: 'err-check', role: 'alert' })
@@ -1770,7 +1897,8 @@ function paginaCheckout(main: HTMLElement) {
     if (form.querySelector('[data-pagos-off]')) return
     const avisoPagos = el('p', { class: 'alerta', 'data-pagos-off': '1' })
     avisoPagos.append(t('pagosNoDisponibles') || 'Pagos no disponibles por el momento', ' ')
-    avisoPagos.append(el('a', { href: wa('Hola, quiero consultar por un pedido.'), 'data-externo': '1' }, ['Escribinos para coordinar el pedido']))
+    const lineas = getCarrito().map((it) => `- ${it.cantidad} x ${productoPorId(it.id)?.nombre || it.id}`).join('\n')
+    avisoPagos.append(el('a', { class: 'btn btn-wa', href: wa(`Hola! Quiero reservar este pedido para retirar en el local y pagar en efectivo o por transferencia:\n${lineas}`), 'data-externo': '1' }, ['Reservar por WhatsApp']))
     pagar.before(avisoPagos)
     pagar.disabled = true
   }
@@ -2186,6 +2314,14 @@ function jsonldLocal() {
     name: n.nombre,
     address: { '@type': 'PostalAddress', streetAddress: n.direccion, addressLocality: n.ciudad, addressRegion: n.provincia, addressCountry: 'AR' },
     telephone: n.telefono || undefined,
+    hasMap: n.mapaUrl || undefined,
+    sameAs: n.redes?.ig ? [n.redes.ig] : undefined,
+    openingHoursSpecification: horariosPorDia(getDatos()!.config.horarios).map((d) => ({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.weekday],
+      opens: d.franja.abre,
+      closes: d.franja.cierra,
+    })),
   })
   document.head.append(s)
 }

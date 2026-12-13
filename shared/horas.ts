@@ -43,12 +43,24 @@ export function sumarDias(fecha: string, n: number): { fecha: string; weekday: n
 }
 
 type Franja = { abre: string; cierra: string }
-type Horarios = { lun_vie: Franja; sab: Franja; dom: Franja }
+/** Claves por día de la semana (0 = domingo), como Date.getDay(). */
+export const CLAVES_DIA = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab'] as const
+export type ClaveDia = (typeof CLAVES_DIA)[number]
+export const NOMBRES_DIA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+/** lun_vie/sab/dom quedan por compatibilidad; si hay «dias», manda el horario de cada día. */
+export type Horarios = { lun_vie: Franja; sab: Franja; dom: Franja; dias?: Partial<Record<ClaveDia, Franja | null>> }
 
 export function franjaDelDia(weekday: number, h: Horarios): Franja {
+  const propia = h.dias?.[CLAVES_DIA[weekday]]
+  if (propia && propia.abre && propia.cierra) return propia
   if (weekday === 0) return h.dom
   if (weekday === 6) return h.sab
   return h.lun_vie
+}
+
+/** Los 7 días de lunes a domingo, con su franja, para mostrar el horario completo. */
+export function horariosPorDia(h: Horarios): { weekday: number; nombre: string; franja: Franja }[] {
+  return [1, 2, 3, 4, 5, 6, 0].map((weekday) => ({ weekday, nombre: NOMBRES_DIA[weekday], franja: franjaDelDia(weekday, h) }))
 }
 
 function minutos(hhmm: string): number {
