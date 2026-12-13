@@ -10,6 +10,10 @@ export type ConexionMp = {
   vence: number
   nickname?: string
   email?: string
+  /** Momento en que Ignacio autorizó la cuenta. */
+  conectadoEn?: number
+  /** true = credenciales productivas (APP_USR), false = de prueba. */
+  live_mode?: boolean
 }
 
 export type StateOAuth = { verifier: string; exp: number; usado?: boolean; uid?: string }
@@ -150,5 +154,33 @@ export function aplicarRenovacion(
     public_key: respuesta.public_key || actual.public_key,
     user_id: respuesta.user_id ?? actual.user_id,
     vence: ahora + (Number.isFinite(segundos) && segundos > 60 ? segundos : 15552000) * 1000,
+  }
+}
+
+const RENOVAR_YA_MS = 24 * 60 * 60 * 1000
+
+/** Al cobrar: si el token venció o vence en menos de un día, se renueva antes de crear la preferencia. */
+export function renovarAntesDeCobrar(vence: number, ahora: number): boolean {
+  return vence - ahora < RENOVAR_YA_MS
+}
+
+/** Lo único que la tienda puede saber de la conexión. Nunca lleva tokens. */
+export type EstadoPublicoMp = {
+  oauthConectado: boolean
+  publicKey: string
+  liveMode: boolean
+  conectadoEn: number
+  actualizado: number
+}
+
+export function estadoPublicoMp(datos: ConexionMp | null, ahora: number): EstadoPublicoMp {
+  if (!datos) return { oauthConectado: false, publicKey: '', liveMode: false, conectadoEn: 0, actualizado: ahora }
+  const pk = String(datos.public_key || '')
+  return {
+    oauthConectado: datos.vence > ahora,
+    publicKey: /^(APP_USR|TEST)-[A-Za-z0-9-]{1,110}$/.test(pk) ? pk : '',
+    liveMode: datos.live_mode ?? !pk.startsWith('TEST-'),
+    conectadoEn: Number(datos.conectadoEn) || 0,
+    actualizado: ahora,
   }
 }

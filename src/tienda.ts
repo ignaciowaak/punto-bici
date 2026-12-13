@@ -2258,20 +2258,29 @@ function paginaCheckout(main: HTMLElement) {
       promos: d.promos,
       config: d.config,
     })
-    const res = await fetch(API + '/api/crear-pedido', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: getCarrito().map((it) => ({ ...it, precioVisto: precioVisto(it) })),
-        cliente: { nombre, email, telefono: tel, dni },
-        entrega: { tipo: eIn.checked ? 'envio' : 'retiro', calle: fd.get('calle'), piso: fd.get('piso'), barrio: sel.value, indicaciones: '' },
-        nota: fd.get('nota'),
-        clave: claveCheckout(),
-        empresa: String(fd.get('empresa') || ''),
-        turnstile: String(fd.get('cf-turnstile-response') || ''),
-        envioVisto: cot.envio,
-      }),
-    })
+    let res: Response
+    try {
+      res = await fetch(API + '/api/crear-pedido', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: getCarrito().map((it) => ({ ...it, precioVisto: precioVisto(it) })),
+          cliente: { nombre, email, telefono: tel, dni },
+          entrega: { tipo: eIn.checked ? 'envio' : 'retiro', calle: fd.get('calle'), piso: fd.get('piso'), barrio: sel.value, indicaciones: '' },
+          nota: fd.get('nota'),
+          clave: claveCheckout(),
+          empresa: String(fd.get('empresa') || ''),
+          turnstile: String(fd.get('cf-turnstile-response') || ''),
+          envioVisto: cot.envio,
+        }),
+      })
+    } catch {
+      // Sin conexión con el servidor de pagos: no se rompe el checkout, se ofrece WhatsApp.
+      window.clearTimeout(lento)
+      pagar.textContent = t('pagar')
+      cortarPagos()
+      return
+    }
     window.clearTimeout(lento)
     const data = await res.json().catch(() => ({}))
     if (res.status === 409) {

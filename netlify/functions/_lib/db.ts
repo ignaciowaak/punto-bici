@@ -9,6 +9,20 @@ function databaseURL(): string {
 
 function appAdmin() {
   if (admin.apps.length) return admin.app()
+  const json = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
+  if (json) {
+    try {
+      const cuenta = JSON.parse(json) as { project_id?: string; client_email?: string; private_key?: string }
+      if (cuenta.client_email && cuenta.private_key) {
+        return admin.initializeApp({
+          credential: admin.credential.cert({ projectId: cuenta.project_id || process.env.FIREBASE_PROJECT_ID, clientEmail: cuenta.client_email, privateKey: cuenta.private_key }),
+          databaseURL: databaseURL(),
+        })
+      }
+    } catch {
+      return null
+    }
+  }
   const key = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n')
   const email = process.env.FIREBASE_CLIENT_EMAIL
   const projectId = process.env.FIREBASE_PROJECT_ID
@@ -61,6 +75,8 @@ export async function uidSiAdmin(authorization?: string): Promise<string | null>
   if (!token || !app) return null
   try {
     const decodificado = await app.auth().verifyIdToken(token)
+    const fijo = (process.env.FIREBASE_ADMIN_UID || '').trim()
+    if (fijo && decodificado.uid !== fijo) return null
     const flag = await app.database().ref(ruta(`admins/${decodificado.uid}`)).get()
     return flag.val() === true ? decodificado.uid : null
   } catch {

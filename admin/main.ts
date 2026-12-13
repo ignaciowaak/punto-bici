@@ -311,10 +311,11 @@ function vistaInicio(data: Datos) {
   if (qMp.get('mp')) {
     const motivo = qMp.get('motivo') || ''
     const textos: Record<string, string> = {
-      state: 'El permiso venció o ya se usó. Empezá de nuevo con «Conectar Mercado Pago».',
+      state: 'El permiso venció o ya se usó. Empezá de nuevo con «Conectar con Mercado Pago».',
       token: 'Mercado Pago no nos devolvió la autorización. Probá de nuevo.',
       guardar: 'Mercado Pago autorizó la cuenta, pero no pudimos guardar la conexión. Probá de nuevo.',
       config: 'Falta configurar la integración con Mercado Pago en el servidor.',
+      cancelado: 'Cancelaste la autorización en Mercado Pago. Podés intentarlo de nuevo cuando quieras.',
     }
     if (qMp.get('mp') === 'conectado') toast('Mercado Pago quedó conectado. La tienda ya puede cobrar.')
     else box.append(el('p', { class: 'aviso', role: 'alert' }, [textos[motivo] || 'No se pudo conectar Mercado Pago. Probá de nuevo desde esta pantalla.']))
@@ -390,6 +391,26 @@ function vistaMercadoPago() {
   return box
 }
 
+type EstadoConexionMp = { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number; conectadoEn?: number; liveMode?: boolean; alerta?: string }
+
+/** Solo se sale hacia la página oficial de autorización de Mercado Pago. */
+function esUrlAutorizacionMp(url: string): boolean {
+  return /^https:\/\/auth\.mercadopago\.com(\.[a-z]{2})?\/authorization\?/.test(url)
+}
+
+/** Estado legible de la cuenta conectada. Nunca muestra tokens: el servidor no los manda. */
+function textoConexionMp(data: EstadoConexionMp): string {
+  const fecha = (n?: number) => (n ? new Date(n).toLocaleDateString('es-AR') : '')
+  const cuenta = [data.nickname, data.email].filter(Boolean).join(' · ')
+  const partes = ['Conectado']
+  if (data.userId) partes.push('cuenta ' + data.userId)
+  if (cuenta) partes.push(cuenta)
+  if (data.conectadoEn) partes.push('desde ' + fecha(data.conectadoEn))
+  if (data.vence) partes.push('el permiso se renueva solo (vence ' + fecha(data.vence) + ')')
+  if (data.liveMode === false) partes.push('modo prueba')
+  return partes.join(' · ')
+}
+
 function tarjetaMercadoPago() {
   const card = el('div', { class: 'card' })
   card.append(el('h2', {}, ['Mercado Pago']))
@@ -399,17 +420,23 @@ function tarjetaMercadoPago() {
   const estado = el('p', {}, ['Consultando la conexión…'])
   card.append(estado)
   const fila = el('div', { class: 'fila' })
-  const conectar = el('button', { class: 'btn', type: 'button' }, ['Conectar Mercado Pago'])
+  const conectar = el('button', { class: 'btn', type: 'button' }, ['Conectar con Mercado Pago'])
   const reconectar = el('button', { class: 'btn', type: 'button' }, ['Reconectar'])
   const desconectar = el('button', { class: 'btn sec', type: 'button' }, ['Desconectar'])
   fila.append(conectar, reconectar, desconectar)
   card.append(fila)
   const aviso = el('p')
   card.append(aviso)
+  const nota = el('p', { class: 'ad-ayuda' }, [
+    'Al conectar, te llevamos a la página oficial de Mercado Pago: entrás con tu cuenta (DNI o email, contraseña y la verificación que te pida) y aceptás. La tienda nunca ve tu contraseña. Desconectar borra el permiso guardado acá; si además querés quitarle el acceso desde tu cuenta, entrá en Mercado Pago a Seguridad › Aplicaciones conectadas (',
+    el('a', { href: 'https://www.mercadopago.com.ar/ayuda/26873', target: '_blank', rel: 'noopener noreferrer' }, ['cómo hacerlo']),
+    ').',
+  ])
+  card.append(nota)
   conectar.hidden = true
   reconectar.hidden = true
   desconectar.hidden = true
-  const pintarEstado = (data: { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number; alerta?: string }) => {
+  const pintarEstado = (data: EstadoConexionMp) => {
     aviso.textContent = data.alerta || ''
     if (data.reconectar) {
       estado.textContent = 'Mercado Pago pidió volver a autorizar la cuenta. Hasta que lo hagas, la tienda no puede cobrar.'
@@ -425,30 +452,28 @@ function tarjetaMercadoPago() {
       desconectar.hidden = true
       return
     }
-    const cuando = data.vence ? new Date(data.vence).toLocaleDateString('es-AR') : ''
-    const cuenta = [data.nickname, data.email].filter(Boolean).join(' · ')
-    estado.textContent = `Conectado${data.userId ? ` · cuenta ${data.userId}` : ''}${cuenta ? ` · ${cuenta}` : ''}${cuando ? ` · vence ${cuando}` : ''}`
+    estado.textContent = textoConexionMp(data)
     conectar.hidden = true
     reconectar.hidden = true
     desconectar.hidden = false
   }
   const cargar = async () => {
     const token = await user?.getIdToken()
-    const res = await fetch(apiUrl('/api/mp-conexion'), { headers: { Authorization: `Bearer ${token}` } })
-    if (!res.ok) {
+    const res = await fetch(apiUrl('/api/mp-conexion'), { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+    if (!res?.ok) {
       estado.textContent = 'No pudimos leer el estado de Mercado Pago.'
       conectar.hidden = false
       return
     }
-    pintarEstado((await res.json()) as { conectado?: boolean; reconectar?: boolean; userId?: string; nickname?: string; email?: string; vence?: number })
+    pintarEstado((await res.json()) as EstadoConexionMp)
   }
   const irAMercadoPago = async (boton: HTMLButtonElement) => {
     boton.disabled = true
     const token = await user?.getIdToken()
-    const res = await fetch(apiUrl('/api/mp-oauth-start'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
-    const data = (await res.json().catch(() => ({}))) as { url?: string }
-    if (!res.ok || !data.url) {
-      estado.textContent = 'No se pudo iniciar la conexión.'
+    const res = await fetch(apiUrl('/api/mp-oauth-start'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+    const data = (await res?.json().catch(() => ({}))) as { url?: string; error?: string } | undefined
+    if (!res?.ok || !data?.url || !esUrlAutorizacionMp(data.url)) {
+      estado.textContent = data?.error === 'mp_no_configurado' ? 'Falta configurar la integración con Mercado Pago en el servidor.' : 'No se pudo iniciar la conexión.'
       boton.disabled = false
       return
     }
@@ -465,8 +490,8 @@ function tarjetaMercadoPago() {
     })
     if (!sigue) return
     const token = await user?.getIdToken()
-    const res = await fetch(apiUrl('/api/mp-desconectar'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
-    if (!res.ok) {
+    const res = await fetch(apiUrl('/api/mp-desconectar'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+    if (!res?.ok) {
       estado.textContent = 'No se pudo desconectar.'
       return
     }

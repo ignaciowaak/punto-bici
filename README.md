@@ -210,3 +210,35 @@ La tienda no abre el SDK de Firebase: lee por REST y guarda el catálogo en el n
 ## Legales
 
 Los textos de términos, privacidad, cambios, envíos y medios de pago son un modelo para que los revise el contador o el abogado del local. El botón de arrepentimiento (Resolución 424/2020) está en el pie y en `/arrepentimiento`, sin registro, y devuelve un código `ARR-…`.
+
+## Mercado Pago por OAuth (cobros directo a tu cuenta)
+
+El panel tiene **«Conectar con Mercado Pago»** (sección *Tienda › Mercado Pago*). El flujo es el
+`authorization_code` oficial de Mercado Pago, con PKCE (S256) y `state` de un solo uso:
+
+1. El botón llama a `POST /api/mp-oauth-start` con el Firebase ID token del admin. La función
+   guarda `state` + `code_verifier` en `oauthMp/states/*` (privado) y devuelve la URL de
+   `https://auth.mercadopago.com/authorization`.
+2. Entrás con tu cuenta en la página oficial de Mercado Pago (DNI o email, contraseña y la
+   verificación que pida) y aceptás. La tienda nunca ve la contraseña.
+3. Mercado Pago vuelve a `MP_REDIRECT_URI` (`/api/mp-oauth-callback`). La función valida el
+   `state`, cambia el `code` en `POST https://api.mercadopago.com/oauth/token` con `client_secret`
+   y `code_verifier`, cifra los tokens (AES-256-GCM, `MP_TOKEN_ENC_KEY`) y los guarda en
+   `mpConexion` (reglas: nadie lo lee ni escribe desde el navegador). En `config/mercadopago`
+   queda solo el estado público: `oauthConectado`, `publicKey`, `liveMode`, `conectadoEn`.
+4. Al cobrar, `crear-pedido` usa el token de la cuenta conectada para crear la preferencia de
+   Checkout Pro: la plata entra directo a tu billetera, sin comisión de plataforma. Si el token
+   venció o vence en menos de un día se renueva solo con el refresh token (además del cron diario
+   `mp-renovar`).
+5. **«Desconectar»** (`POST /api/mp-desconectar`) borra los tokens y marca
+   `oauthConectado: false`. También podés quitar el permiso desde tu cuenta de Mercado Pago:
+   Seguridad › Aplicaciones conectadas.
+
+Sin cuenta conectada (o si el servidor de pagos no responde), el checkout muestra
+«Pagos no disponibles por el momento» y ofrece reservar por WhatsApp.
+
+**Por qué Netlify Functions y no Cloud Functions:** el proyecto Firebase `the-pic-c437e` está en el
+plan Spark, que no permite desplegar Cloud Functions (piden plan Blaze con tarjeta). Las funciones
+ya vivían en `netlify/functions/` y Netlify tiene plan gratuito sin tarjeta. La tienda y el panel en
+GitHub Pages llaman a `VITE_API_ORIGIN` (`https://punto-bici.netlify.app`) con CORS limitado a
+`ALLOWED_ORIGINS` / `ADMIN_ORIGIN`.

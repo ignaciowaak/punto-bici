@@ -3,8 +3,17 @@ import { dbGet } from './_lib/db.ts'
 import { json, type Evento } from './_lib/http.ts'
 import { ipDe, limitarAccion } from './_lib/limite.ts'
 import { enmascararDni } from '../../shared/validar.ts'
+import { conCorsTienda, opcionesTienda, rechazarOrigenTienda } from './_lib/cors.ts'
 
 export const handler = async (event: Evento) => {
+  const pre = opcionesTienda(event)
+  if (pre) return pre
+  const rechazo = rechazarOrigenTienda(event)
+  if (rechazo) return rechazo
+  return conCorsTienda(event, await responder(event))
+}
+
+async function responder(event: Evento) {
   if (event.httpMethod !== 'GET') return json(405, { error: 'metodo' })
   if (!(await limitarAccion(ipDe(event.headers), 'estado', 30))) return json(429, { error: 'limite' })
   const q = event.queryStringParameters ?? {}

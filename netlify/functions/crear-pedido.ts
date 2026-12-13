@@ -11,12 +11,25 @@ import { dbGet, dbSet, dbTx } from './_lib/db.ts'
 import { baseUrl, json, leerJson, type Evento } from './_lib/http.ts'
 import { ipDe, limitarAccion, turnstileOk } from './_lib/limite.ts'
 import { tokenMercadoPago } from './_lib/mp.ts'
-import { rechazarOrigenTienda } from './_lib/cors.ts'
+import { conCorsTienda, opcionesTienda, rechazarOrigenTienda } from './_lib/cors.ts'
+import { crearPreferencia } from './_lib/mp-cuenta.ts'
 
 export const handler = async (event: Evento) => {
-  if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
+  const pre = opcionesTienda(event)
+  if (pre) return pre
   const rechazo = rechazarOrigenTienda(event)
   if (rechazo) return rechazo
+  return conCorsTienda(event, await responder(event))
+}
+
+/** URL pública de la tienda para las back_urls (en GitHub Pages lleva /punto-bici). */
+function urlTienda(event: Evento): string {
+  const t = (process.env.STORE_URL || '').trim().replace(/\/$/, '')
+  return /^https?:\/\//.test(t) ? t : baseUrl(event)
+}
+
+async function responder(event: Evento) {
+  if (event.httpMethod !== 'POST') return json(405, { error: 'metodo' })
   const ip = ipDe(event.headers)
   if (!(await limitarAccion(ip, 'pedido', 8))) return json(429, { error: 'limite' })
   const body = leerJson(event)
@@ -86,6 +99,7 @@ export const handler = async (event: Evento) => {
   }
   const acceso = crypto.randomUUID().replace(/-/g, '')
   const urlBase = baseUrl(event)
+  const urlVuelta = urlTienda(event)
   const preference = {
     items: [
       ...cot.lineas.map((l) => ({
@@ -106,9 +120,9 @@ export const handler = async (event: Evento) => {
       identification: { type: 'DNI', number: dni },
     },
     back_urls: {
-      success: `${urlBase}/pago/exito?pedido=${pedidoId}&t=${acceso}`,
-      pending: `${urlBase}/pago/pendiente?pedido=${pedidoId}&t=${acceso}`,
-      failure: `${urlBase}/pago/error?pedido=${pedidoId}&t=${acceso}`,
+      success: `${urlVuelta}/pago/exito?pedido=${pedidoId}&t=${acceso}`,
+      pending: `${urlVuelta}/pago/pendiente?pedido=${pedidoId}&t=${acceso}`,
+      failure: `${urlVuelta}/pago/error?pedido=${pedidoId}&t=${acceso}`,
     },
     auto_return: 'approved',
     external_reference: pedidoId,
@@ -124,14 +138,10 @@ export const handler = async (event: Evento) => {
     statement_descriptor: (config.negocio.nombre || 'PUNTOBICI').replace(/[^A-Za-z0-9]/g, '').slice(0, 13) || 'PUNTOBICI',
     metadata: { pedido_id: pedidoId },
   }
-  const mp = await fetch('https://api.mercadopago.com/checkout/preferences', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(preference),
-  })
-  const pref = (await mp.json()) as { id?: string; init_point?: string; sandbox_init_point?: string; message?: string }
-  if (!mp.ok || !pref.id) return json(502, { error: 'mp', detalle: pref.message || 'preferencia' })
-  const initPoint = token.startsWith('TEST-') ? pref.sandbox_init_point || pref.init_point : pref.init_point
+  // Token OAuth de la cuenta conectada: la preferencia es de esa cuenta y el cobro entra directo a su billetera, sin comisión de plataforma.
+  const pref = await crearPreferencia(fetch, token, preference)
+  if (!pref.ok) return json(502, { error: 'mp', detalle: pref.detalle })
+  const initPoint = pref.initPoint
   const pedido = {
     id: pedidoId,
     token: acceso,
