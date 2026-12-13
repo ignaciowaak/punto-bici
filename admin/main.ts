@@ -16,6 +16,8 @@ import { DISENO_BASE, FUENTES, PALETAS, TAMANOS, contraste, variablesDiseno } fr
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { slugify } from '../shared/formato.ts'
 import { nodo } from '../shared/raiz.ts'
+import { ACENTOS, ANIMACIONES_POR_DEFECTO, LIMITES, alternarSeccion, hrefSeguro, idNuevo, mover, normalizarAnimaciones, paraGuardar, quitar } from '../shared/animaciones-config.ts'
+import type { AnimacionesConfig } from '../shared/tipos.ts'
 import type { Atajo, Categoria, Config, Diseno, FotoRef, HeroSlide, Producto, Promo, VideoProducto } from '../shared/tipos.ts'
 
 const firebaseConfig = {
@@ -144,7 +146,7 @@ const SECCIONES: [string, ItemNav[]][] = [
   ['', [['/', 'Inicio', 'house']]],
   ['Ventas', [['/pedidos', 'Pedidos', 'package'], ['/turnos', 'Turnos y avisos', 'wrench']]],
   ['Catálogo', [['/productos', 'Productos', 'bike'], ['/categorias', 'Categorías', 'layout-grid'], ['/promociones', 'Promociones', 'tag']]],
-  ['Tienda', [['/diseno', 'Diseño y marca', 'sliders-horizontal'], ['/portada', 'Portada y textos', 'image'], ['/banners', 'Publicidad', 'star'], ['/contenido', 'Datos del negocio', 'store'], ['/mercadopago', 'Mercado Pago', 'credit-card']]],
+  ['Tienda', [['/diseno', 'Diseño y marca', 'sliders-horizontal'], ['/portada', 'Portada y textos', 'image'], ['/animaciones', 'Animaciones', 'sparkles'], ['/banners', 'Publicidad', 'star'], ['/contenido', 'Datos del negocio', 'store'], ['/mercadopago', 'Mercado Pago', 'credit-card']]],
 ]
 const TITULOS: Record<string, string> = Object.fromEntries(SECCIONES.flatMap(([, items]) => items.map(([h, t]) => [h, t])))
 
@@ -284,6 +286,7 @@ async function pintar() {
   if (path.startsWith('/contenido')) return layout(path, vistaContenido(data))
   if (path.startsWith('/diseno')) return layout(path, vistaDiseno(data))
   if (path.startsWith('/portada')) return layout(path, vistaPortada(data))
+  if (path.startsWith('/animaciones')) return layout(path, vistaAnimaciones(data))
   if (path.startsWith('/mercadopago')) return layout(path, vistaMercadoPago())
   if (path.startsWith('/pedidos')) return layout(path, vistaPedidos(data))
   if (path.startsWith('/turnos')) return layout(path, vistaTurnos(data))
@@ -2104,5 +2107,339 @@ function vistaTurnos(data: Awaited<ReturnType<typeof leer>>) {
   box.append(el('p', { class: 'aviso' }, ['Por ahora el estado se gestiona fuera del panel.']))
   if (!Object.keys(data.arrepentimientos).length) box.append(el('p', {}, ['No hay arrepentimientos. Si un cliente usa el botón de arrepentimiento, lo ves acá.']))
   for (const a of Object.values(data.arrepentimientos)) box.append(el('div', {}, [`${a.codigo} · ${a.pedido} · ${a.email}`]))
+  return box
+}
+
+/* ───────── Animaciones de la portada (config/animaciones) ───────── */
+
+type SeccionAnim = 'heroVideo' | 'galeriaHorizontal' | 'tarjetasApiladas' | 'carritoElastico'
+
+function vistaAnimaciones(data: Datos) {
+  let cfg: AnimacionesConfig = normalizarAnimaciones(data.config.animaciones)
+  const subiendo = new Set<string>()
+  const box = el('div', { class: 'asistente anim-panel' })
+  box.append(el('h1', {}, ['Animaciones']))
+  box.append(ayuda('Los efectos de la página de inicio: la portada con video, la galería que se desliza de costado, las tarjetas que se apilan al bajar y el carrito con rebote. Prendé o apagá cada una y cambiá fotos, textos y orden. Nada se publica hasta que tocás «Guardar cambios».'))
+  if (!data.config.animaciones) box.append(el('p', { class: 'ad-ayuda' }, [el('span', { class: 'ad-badge ad-badge--info' }, ['Valores sugeridos']), ' Todavía no guardaste nada: la tienda ya muestra estos textos de ejemplo. Cambialos y guardá.']))
+  const cuerpo = el('div', { class: 'anim-secciones' })
+  box.append(cuerpo)
+
+  const estado = el('p', { class: 'campo-error', role: 'alert' })
+  const guardar = el('button', { class: 'btn', type: 'button' }, ['Guardar cambios'])
+  const restablecer = el('button', { class: 'btn sec', type: 'button' }, ['Restablecer valores sugeridos'])
+  const barra = el('div', { class: 'anim-acciones' }, [guardar])
+  const pie = el('div', { class: 'anim-pie' }, [restablecer, el('small', { class: 'campo-ayuda' }, ['Vuelve a los textos y tarjetas de ejemplo de Punto Bici. No se publica hasta que guardes.'])])
+
+  const boton = (txt: string, ico: string, accion: () => void, deshabilitado = false) => {
+    const b = el('button', { class: 'btn sec', type: 'button', 'aria-label': txt, title: txt }, [icono(ico, 16)])
+    if (deshabilitado) b.setAttribute('disabled', 'true')
+    b.addEventListener('click', accion)
+    return b
+  }
+  const textoCampo = (label: string, valor: string, max: number, alCambiar: (v: string) => void, opts: { ayuda?: string; area?: boolean; placeholder?: string } = {}) => {
+    const input = opts.area ? (el('textarea', { maxlength: String(max), rows: '3' }) as HTMLTextAreaElement) : entrada(valor, { maxlength: String(max) })
+    input.value = valor
+    if (opts.placeholder) input.setAttribute('placeholder', opts.placeholder)
+    input.addEventListener('input', () => alCambiar(input.value))
+    return campoGuiado({ label, ayuda: opts.ayuda, input })
+  }
+  const linkCampo = (label: string, valor: string, alCambiar: (v: string) => void, ayudaTxt = 'Ej: /productos, /ofertas, /categoria/repuestos o un enlace https://') => {
+    const input = entrada(valor, { maxlength: String(LIMITES.href), inputmode: 'url' })
+    const lab = campoGuiado({ label, ayuda: ayudaTxt, input })
+    input.addEventListener('input', () => {
+      alCambiar(input.value.trim())
+      lab.classList.toggle('campo-invalido', Boolean(input.value.trim()) && !hrefSeguro(input.value))
+    })
+    return lab
+  }
+  const interruptor = (seccion: SeccionAnim, texto: string) => {
+    const on = el('input', { type: 'checkbox' }) as HTMLInputElement
+    on.checked = cfg[seccion].activo
+    on.addEventListener('change', () => {
+      cfg = alternarSeccion(cfg, seccion, on.checked)
+      dibujar()
+    })
+    return el('label', { class: 'interruptor' }, [on, el('span', {}, [texto, el('small', {}, [on.checked ? ' · Prendida' : ' · Apagada'])])])
+  }
+  const tarjeta = (seccion: SeccionAnim, titulo: string, descripcion: string, ico: string) => {
+    const c = el('section', { class: 'card anim-seccion' + (cfg[seccion].activo ? '' : ' anim-apagada'), 'aria-labelledby': 'anim-' + seccion })
+    c.append(el('div', { class: 'anim-cab' }, [icono(ico, 22), el('div', {}, [el('h2', { id: 'anim-' + seccion }, [titulo]), el('p', { class: 'ad-ayuda' }, [descripcion])])]))
+    c.append(interruptor(seccion, 'Mostrar en la tienda'))
+    return c
+  }
+  /** Sube a Cloudinary con el preset ya configurado (sin pedir nada) y devuelve la URL https. */
+  const subir = async (clave: string, archivo: File, tipo: 'image' | 'video', alListo: (url: string) => void) => {
+    subiendo.add(clave)
+    dibujar()
+    try {
+      const r = await subirCloudinary(archivo, tipo, { carpeta: 'punto-bici/animaciones' })
+      alListo(r.url)
+      toast(tipo === 'video' ? 'Video subido. Guardá los cambios para publicarlo.' : 'Foto subida. Guardá los cambios para publicarla.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'No pudimos subir el archivo. Probá de nuevo.')
+    } finally {
+      subiendo.delete(clave)
+      dibujar()
+    }
+  }
+  const cargando = (clave: string) => (subiendo.has(clave) ? el('p', { class: 'ad-ayuda anim-subiendo', role: 'status' }, [icono('loader-circle', 16), 'Subiendo…']) : null)
+
+  const dibujarHero = () => {
+    const h = cfg.heroVideo
+    const c = tarjeta('heroVideo', 'Portada con video', 'Video a pantalla completa con titular grande, puntos clave y botones redondos (chips). Sin video, se ve la foto del local con efecto de cine.', 'play')
+    const g = el('div', { class: 'anim-campos' })
+    // Video
+    const zonaV = el('div', { class: 'campo' }, [el('span', {}, ['Video de fondo (opcional)'])])
+    if (h.videoUrl) {
+      zonaV.append(el('div', { class: 'foto-item anim-media' }, [
+        el('video', { src: urlEntregaVideo({ url: h.videoUrl }, 480), muted: 'true', playsinline: 'true', preload: 'metadata', controls: 'true', class: 'video-previa' }),
+        el('div', { class: 'fila' }, [(() => { const q = el('button', { class: 'btn sec', type: 'button' }, ['Quitar video']); q.addEventListener('click', () => { cfg.heroVideo.videoUrl = ''; dibujar() }); return q })()]),
+      ]))
+    }
+    const cv = cargando('hero-video')
+    if (cv) zonaV.append(cv)
+    else zonaV.append(selectorVideo((v) => {
+      if (v.archivo) void subir('hero-video', v.archivo, 'video', (url) => (cfg.heroVideo.videoUrl = url))
+      else if (v.url) {
+        cfg.heroVideo.videoUrl = v.url
+        dibujar()
+      }
+    }))
+    zonaV.append(el('small', { class: 'campo-ayuda' }, ['Ideal: un clip horizontal de 10 a 20 segundos, sin sonido (se reproduce mudo y en loop). Se sube directo desde tu galería.']))
+    g.append(zonaV)
+    // Poster
+    const zonaP = el('div', { class: 'campo' }, [el('span', {}, ['Foto de portada (se ve mientras carga el video o si no hay video)'])])
+    if (h.posterUrl) {
+      zonaP.append(el('div', { class: 'foto-item anim-media' }, [
+        el('img', { src: urlEntrega({ url: h.posterUrl, tamano: 'mini' }) || h.posterUrl, alt: 'Foto de portada' }),
+        el('div', { class: 'fila' }, [(() => { const q = el('button', { class: 'btn sec', type: 'button' }, ['Quitar foto']); q.addEventListener('click', () => { cfg.heroVideo.posterUrl = ''; dibujar() }); return q })()]),
+      ]))
+    } else zonaP.append(el('small', { class: 'campo-ayuda' }, ['Sin foto elegida: se usa la foto de «Portada y textos» (o la del local).']))
+    const cp = cargando('hero-poster')
+    if (cp) zonaP.append(cp)
+    else zonaP.append(selectorImagen((img) => {
+      if (img.archivo) void subir('hero-poster', img.archivo, 'image', (url) => (cfg.heroVideo.posterUrl = url))
+      else if (img.url) {
+        cfg.heroVideo.posterUrl = img.url
+        dibujar()
+      }
+    }))
+    g.append(zonaP)
+    g.append(textoCampo('Titular', h.titular || '', LIMITES.titular, (v) => (cfg.heroVideo.titular = v), { ayuda: 'Corto y con fuerza. Ej: «Tu bici, lista para rodar».' }))
+    g.append(textoCampo('Subtítulo', h.subtitulo || '', LIMITES.subtitulo, (v) => (cfg.heroVideo.subtitulo = v), { area: true }))
+    g.append(el('div', { class: 'fila-campos' }, [
+      textoCampo('Texto del botón', h.botonTexto || '', LIMITES.boton, (v) => (cfg.heroVideo.botonTexto = v)),
+      linkCampo('A dónde lleva el botón', h.botonHref || '', (v) => (cfg.heroVideo.botonHref = v)),
+    ]))
+    // Puntos clave
+    const fsP = el('fieldset', { class: 'grupo' }, [el('legend', {}, ['Puntos clave (abajo de la portada)'])])
+    const puntos = h.puntosClave ?? []
+    if (!puntos.length) fsP.append(el('p', { class: 'estado-vacio' }, ['Sin puntos clave.']))
+    puntos.forEach((p, i) => {
+      const input = entrada(p, { maxlength: String(LIMITES.punto), 'aria-label': 'Punto clave ' + (i + 1) })
+      input.addEventListener('input', () => (puntos[i] = input.value))
+      fsP.append(el('div', { class: 'fila anim-fila' }, [
+        input,
+        boton('Subir', 'chevron-up', () => { cfg.heroVideo.puntosClave = mover(puntos, i, i - 1); dibujar() }, i === 0),
+        boton('Bajar', 'chevron-down', () => { cfg.heroVideo.puntosClave = mover(puntos, i, i + 1); dibujar() }, i === puntos.length - 1),
+        boton('Eliminar', 'trash-2', () => { cfg.heroVideo.puntosClave = quitar(puntos, i); dibujar() }),
+      ]))
+    })
+    if (puntos.length < LIMITES.puntos) {
+      const mas = el('button', { class: 'btn sec', type: 'button' }, [icono('plus', 16), 'Agregar punto clave'])
+      mas.addEventListener('click', () => { cfg.heroVideo.puntosClave = [...puntos, '']; dibujar() })
+      fsP.append(mas)
+    }
+    fsP.append(el('small', { class: 'campo-ayuda' }, ['Ej: «5,0★ en Google · 181 reseñas», «Service completo $39.000», «Neuquén 2176 · Mar del Plata».']))
+    g.append(fsP)
+    // Chips
+    const fsC = el('fieldset', { class: 'grupo' }, [el('legend', {}, ['Chips (botones redondos que llevan a una sección)'])])
+    const chips = h.chips ?? []
+    if (!chips.length) fsC.append(el('p', { class: 'estado-vacio' }, ['Sin chips.']))
+    chips.forEach((ch, i) => {
+      const et = entrada(ch.etiqueta, { maxlength: String(LIMITES.chip), 'aria-label': 'Texto del chip ' + (i + 1), placeholder: 'Repuestos' })
+      et.addEventListener('input', () => (ch.etiqueta = et.value))
+      const hr = entrada(ch.href, { maxlength: String(LIMITES.href), 'aria-label': 'A dónde lleva el chip ' + (i + 1), placeholder: '/categoria/repuestos', inputmode: 'url' })
+      hr.addEventListener('input', () => (ch.href = hr.value.trim()))
+      fsC.append(el('div', { class: 'fila anim-fila' }, [
+        et, hr,
+        boton('Mover a la izquierda', 'chevron-left', () => { cfg.heroVideo.chips = mover(chips, i, i - 1); dibujar() }, i === 0),
+        boton('Mover a la derecha', 'chevron-right', () => { cfg.heroVideo.chips = mover(chips, i, i + 1); dibujar() }, i === chips.length - 1),
+        boton('Eliminar', 'trash-2', () => { cfg.heroVideo.chips = quitar(chips, i); dibujar() }),
+      ]))
+    })
+    if (chips.length < LIMITES.chips) {
+      const mas = el('button', { class: 'btn sec', type: 'button' }, [icono('plus', 16), 'Agregar chip'])
+      mas.addEventListener('click', () => { cfg.heroVideo.chips = [...chips, { etiqueta: '', href: '/' }]; dibujar() })
+      fsC.append(mas)
+    }
+    g.append(fsC)
+    c.append(g)
+    return c
+  }
+
+  const dibujarGaleria = () => {
+    const gcfg = cfg.galeriaHorizontal
+    const c = tarjeta('galeriaHorizontal', 'Galería horizontal', 'Una franja oscura con fotos grandes que se desliza de costado mientras bajás. En el celu también se puede deslizar con el dedo.', 'layout-grid')
+    const g = el('div', { class: 'anim-campos' })
+    g.append(textoCampo('Título', gcfg.titulo || '', LIMITES.titular, (v) => (cfg.galeriaHorizontal.titulo = v)))
+    g.append(textoCampo('Subtítulo', gcfg.subtitulo || '', LIMITES.subtitulo, (v) => (cfg.galeriaHorizontal.subtitulo = v)))
+    const items = gcfg.items ?? []
+    const listaG = el('div', { class: 'fotos-lista anim-lista' })
+    if (!items.length) listaG.append(el('p', { class: 'estado-vacio' }, ['Sin fotos propias: la tienda muestra automáticamente la foto del local y los productos destacados. Subí fotos para elegir vos qué se ve.']))
+    items.forEach((it, i) => {
+      const item = el('div', { class: 'foto-item' })
+      item.append(el('img', { src: urlEntrega({ url: it.imagenUrl, tamano: 'mini' }) || it.imagenUrl, alt: it.titulo || 'Foto ' + (i + 1) }))
+      item.append(el('span', { class: 'ad-badge foto-num' }, [String(i + 1)]))
+      const ti = entrada(it.titulo, { maxlength: String(LIMITES.tituloItem), 'aria-label': 'Título de la foto ' + (i + 1), placeholder: 'Título' })
+      ti.addEventListener('input', () => (it.titulo = ti.value))
+      const su = entrada(it.subtitulo || '', { maxlength: String(LIMITES.subtituloItem), 'aria-label': 'Bajada de la foto ' + (i + 1), placeholder: 'Bajada (opcional)' })
+      su.addEventListener('input', () => (it.subtitulo = su.value))
+      const hr = entrada(it.href || '', { maxlength: String(LIMITES.href), 'aria-label': 'Link de la foto ' + (i + 1), placeholder: 'Link: /productos (opcional)', inputmode: 'url' })
+      hr.addEventListener('input', () => (it.href = hr.value.trim()))
+      item.append(ti, su, hr)
+      item.append(el('div', { class: 'fila' }, [
+        boton('Mover a la izquierda', 'chevron-left', () => { cfg.galeriaHorizontal.items = mover(items, i, i - 1); dibujar() }, i === 0),
+        boton('Mover a la derecha', 'chevron-right', () => { cfg.galeriaHorizontal.items = mover(items, i, i + 1); dibujar() }, i === items.length - 1),
+        boton('Eliminar', 'trash-2', () => { cfg.galeriaHorizontal.items = quitar(items, i); dibujar() }),
+      ]))
+      listaG.append(item)
+    })
+    g.append(listaG)
+    const cg = cargando('galeria')
+    if (cg) g.append(cg)
+    else if (items.length < LIMITES.items) {
+      g.append(selectorImagen((img) => {
+        const agregar = (url: string) => {
+          const actuales = cfg.galeriaHorizontal.items ?? []
+          if (actuales.length >= LIMITES.items) return
+          cfg.galeriaHorizontal.items = [...actuales, { id: idNuevo('g'), imagenUrl: url, titulo: '' }]
+        }
+        if (img.archivo) void subir('galeria', img.archivo, 'image', agregar)
+        else if (img.url) {
+          agregar(img.url)
+          dibujar()
+        }
+      }, true))
+    }
+    g.append(el('small', { class: 'campo-ayuda' }, ['Hasta ' + LIMITES.items + ' fotos. Mejor verticales o cuadradas. Ordenalas con las flechas.']))
+    c.append(g)
+    return c
+  }
+
+  const dibujarTarjetas = () => {
+    const tcfg = cfg.tarjetasApiladas
+    const c = tarjeta('tarjetasApiladas', 'Tarjetas apiladas', 'Tarjetas grandes de colores que se van apilando una arriba de la otra al bajar. Sirven para el service, ofertas, retiro en el local o pasos del taller.', 'package')
+    const g = el('div', { class: 'anim-campos' })
+    g.append(textoCampo('Título', tcfg.titulo || '', LIMITES.titular, (v) => (cfg.tarjetasApiladas.titulo = v)))
+    g.append(textoCampo('Subtítulo', tcfg.subtitulo || '', LIMITES.subtitulo, (v) => (cfg.tarjetasApiladas.subtitulo = v)))
+    const items = tcfg.items ?? []
+    if (!items.length) g.append(el('p', { class: 'estado-vacio' }, ['Sin tarjetas: la sección no se muestra.']))
+    items.forEach((it, i) => {
+      const fs = el('fieldset', { class: 'grupo anim-tarjeta', style: '--anim-acento:' + (it.acento || ACENTOS[0]) }, [el('legend', {}, ['Tarjeta ' + (i + 1) + (it.titulo ? ' · ' + it.titulo : '')])])
+      fs.append(el('div', { class: 'fila-campos' }, [
+        textoCampo('Etiqueta', it.insignia || '', LIMITES.insignia, (v) => (it.insignia = v), { placeholder: 'Ej: Taller' }),
+        textoCampo('Título', it.titulo, LIMITES.tituloItem, (v) => (it.titulo = v)),
+      ]))
+      fs.append(textoCampo('Descripción', it.descripcion, LIMITES.descripcion, (v) => (it.descripcion = v), { area: true }))
+      fs.append(el('div', { class: 'fila-campos' }, [
+        textoCampo('Texto del botón', it.botonTexto || '', LIMITES.boton, (v) => (it.botonTexto = v), { placeholder: 'Ej: Pedir turno' }),
+        linkCampo('A dónde lleva', it.href || '', (v) => (it.href = v)),
+      ]))
+      const colores = el('div', { class: 'anim-colores', role: 'radiogroup', 'aria-label': 'Color de la tarjeta ' + (i + 1) })
+      for (const col of ACENTOS) {
+        const b = el('button', { type: 'button', class: 'anim-color', role: 'radio', 'aria-checked': String((it.acento || ACENTOS[0]).toUpperCase() === col), 'aria-label': 'Color ' + col, style: 'background:' + col })
+        b.addEventListener('click', () => { it.acento = col; dibujar() })
+        colores.append(b)
+      }
+      fs.append(el('div', { class: 'campo' }, [el('span', {}, ['Color']), colores]))
+      const zonaF = el('div', { class: 'campo' }, [el('span', {}, ['Foto (opcional)'])])
+      if (it.imagenUrl) {
+        zonaF.append(el('div', { class: 'foto-item anim-media' }, [
+          el('img', { src: urlEntrega({ url: it.imagenUrl, tamano: 'mini' }) || it.imagenUrl, alt: 'Foto de la tarjeta ' + (i + 1) }),
+          el('div', { class: 'fila' }, [(() => { const q = el('button', { class: 'btn sec', type: 'button' }, ['Quitar foto']); q.addEventListener('click', () => { delete it.imagenUrl; dibujar() }); return q })()]),
+        ]))
+      }
+      const cf = cargando('tarjeta-' + it.id)
+      if (cf) zonaF.append(cf)
+      else zonaF.append(selectorImagen((img) => {
+        if (img.archivo) void subir('tarjeta-' + it.id, img.archivo, 'image', (url) => (it.imagenUrl = url))
+        else if (img.url) {
+          it.imagenUrl = img.url
+          dibujar()
+        }
+      }))
+      fs.append(zonaF)
+      fs.append(el('div', { class: 'fila' }, [
+        boton('Subir', 'chevron-up', () => { cfg.tarjetasApiladas.items = mover(items, i, i - 1); dibujar() }, i === 0),
+        boton('Bajar', 'chevron-down', () => { cfg.tarjetasApiladas.items = mover(items, i, i + 1); dibujar() }, i === items.length - 1),
+        (() => { const q = el('button', { class: 'btn sec', type: 'button' }, [icono('trash-2', 16), 'Eliminar tarjeta']); q.addEventListener('click', () => { cfg.tarjetasApiladas.items = quitar(items, i); dibujar() }); return q })(),
+      ]))
+      g.append(fs)
+    })
+    if (items.length < LIMITES.items) {
+      const mas = el('button', { class: 'btn sec', type: 'button' }, [icono('plus', 16), 'Agregar tarjeta'])
+      mas.addEventListener('click', () => {
+        cfg.tarjetasApiladas.items = [...items, { id: idNuevo('t'), titulo: 'Nueva tarjeta', descripcion: '', acento: ACENTOS[items.length % ACENTOS.length] }]
+        dibujar()
+      })
+      g.append(mas)
+    }
+    c.append(g)
+    return c
+  }
+
+  const dibujarCarrito = () => {
+    const c = tarjeta('carritoElastico', 'Carrito elástico', 'Al tocar «Agregar al carrito», la foto del producto vuela con rebote hasta el carrito de arriba a la derecha y el número rebota. Si alguien tiene activado «reducir movimiento» en su celu, solo se actualiza el número.', 'shopping-cart')
+    return c
+  }
+
+  function dibujar() {
+    const y = window.scrollY
+    const foco = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null
+    vaciar(cuerpo)
+    cuerpo.append(dibujarHero(), dibujarGaleria(), dibujarTarjetas(), dibujarCarrito(), pie, estado, barra)
+    guardar.disabled = subiendo.size > 0
+    window.scrollTo(0, y)
+    if (foco) cuerpo.querySelector<HTMLElement>('[aria-label="' + foco.replace(/"/g, '') + '"]')?.focus({ preventScroll: true })
+  }
+
+  guardar.addEventListener('click', async () => {
+    if (subiendo.size) return
+    vaciar(estado)
+    const malos: string[] = []
+    if (cfg.heroVideo.botonHref && !hrefSeguro(cfg.heroVideo.botonHref)) malos.push('el botón de la portada')
+    ;(cfg.heroVideo.chips ?? []).forEach((ch, i) => { if (ch.etiqueta.trim() && !hrefSeguro(ch.href)) malos.push('el chip ' + (i + 1)) })
+    ;(cfg.tarjetasApiladas.items ?? []).forEach((t, i) => { if (t.href && !hrefSeguro(t.href)) malos.push('la tarjeta ' + (i + 1)) })
+    ;(cfg.galeriaHorizontal.items ?? []).forEach((t, i) => { if (t.href && !hrefSeguro(t.href)) malos.push('la foto ' + (i + 1) + ' de la galería') })
+    if (malos.length) {
+      estado.textContent = 'Revisá el link de ' + malos.join(', ') + ': tiene que empezar con / (ej: /productos) o con https://.'
+      return
+    }
+    guardar.disabled = true
+    guardar.setAttribute('aria-busy', 'true')
+    guardar.textContent = 'Guardando…'
+    try {
+      const limpio = paraGuardar(cfg)
+      await update(ref(db, nodo('config')), { animaciones: limpio, version: Date.now() })
+      cfg = normalizarAnimaciones(limpio)
+      toast('Animaciones guardadas. Ya se ven en la tienda.')
+    } catch (err) {
+      estado.textContent = err instanceof Error && /permission|denied/i.test(err.message) ? 'No tenés permiso para guardar. Volvé a entrar al panel.' : 'No pudimos guardar. Revisá la conexión y probá de nuevo.'
+    } finally {
+      guardar.disabled = false
+      guardar.removeAttribute('aria-busy')
+      guardar.textContent = 'Guardar cambios'
+      dibujar()
+    }
+  })
+  restablecer.addEventListener('click', async () => {
+    const ok = await modal({ titulo: '¿Volver a los valores sugeridos?', cuerpo: 'Vuelven los textos, puntos clave, chips y tarjetas de ejemplo de Punto Bici, y se prenden las 4 animaciones. No se publica hasta que toques «Guardar cambios».', confirmar: 'Restablecer' })
+    if (!ok) return
+    cfg = structuredClone(ANIMACIONES_POR_DEFECTO)
+    dibujar()
+    toast('Listo. Revisá y tocá «Guardar cambios» para publicarlo.')
+  })
+  dibujar()
   return box
 }

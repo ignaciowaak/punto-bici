@@ -451,3 +451,38 @@ details.card[open] summary{margin-bottom:12px}
 .sub-videos{font-size:16px;margin:20px 0 8px}
 .enlace-config{font-weight:600;color:var(--ad-acento);text-decoration:underline}
 .pv-logo img{width:auto;height:auto;display:block}
+
+/* Animaciones (config/animaciones): reusa card, grupo, interruptor y fotos-lista del panel */
+.anim-secciones{display:grid;gap:16px;min-width:0}
+.anim-secciones > *{min-width:0}
+.anim-seccion{display:grid;gap:8px;min-width:0}
+.anim-seccion .selector-img,.anim-seccion .campo{min-width:0;max-width:100%}
+.anim-seccion .selector-img .btn{max-width:100%;white-space:normal;text-align:center;position:relative;overflow:hidden}
+.anim-cab{display:flex;gap:12px;align-items:flex-start}
+.anim-cab > svg{flex:0 0 auto;margin-top:4px;color:var(--ad-acento)}
+.anim-cab > div{min-width:0}
+.anim-cab h2{margin:0;font-size:18px}
+.anim-cab .ad-ayuda{margin:2px 0 0}
+.anim-apagada .anim-campos{opacity:.55}
+.anim-campos{display:grid;gap:4px;min-width:0}
+.anim-fila{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.anim-fila input{flex:1 1 150px;min-width:0}
+.anim-fila .btn{flex:0 0 auto}
+.anim-lista .foto-item input{width:100%;min-height:40px;font-size:14px}
+.anim-media{max-width:280px}
+.anim-media video{width:100%;border-radius:10px;background:#000}
+.anim-subiendo{display:inline-flex;align-items:center;gap:8px}
+.anim-subiendo svg{animation:anim-girar 1s linear infinite}
+@keyframes anim-girar{to{transform:rotate(360deg)}}
+.anim-tarjeta{border-left:4px solid var(--anim-acento,#D00A0A)}
+.anim-colores{display:flex;gap:10px;flex-wrap:wrap;padding:4px 0}
+.anim-color{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #D4D4D4;cursor:pointer;padding:0}
+.anim-color[aria-checked="true"]{box-shadow:0 0 0 3px var(--ad-acento)}
+.anim-acciones{position:sticky;bottom:72px;z-index:5;display:flex;justify-content:flex-end;padding:10px 0;background:linear-gradient(180deg,transparent,var(--ad-fondo,#F5F4F1) 30%)}
+.anim-acciones .btn{min-width:200px}
+.anim-pie{display:grid;gap:6px;justify-items:start}
+.anim-fila input,.anim-lista .foto-item input{min-height:44px;border:1px solid var(--pb-gris-300);border-radius:10px;padding:0 12px;font:inherit;font-size:15px;background:#fff;color:inherit}
+@media(max-width:600px){.anim-acciones .btn{width:100%}.anim-fila input{flex-basis:100%}}
+.campo-invalido input{border-color:var(--pb-error)}
+@media(min-width:1024px){.anim-acciones{bottom:0}}
+@media(prefers-reduced-motion:reduce){.anim-subiendo svg{animation:none}}

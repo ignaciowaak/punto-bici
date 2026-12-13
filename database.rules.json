@@ -72,6 +72,155 @@
         "uploadPreset": {
           ".validate": "!newData.exists() || (newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{0,100}$/))"
         }
+      },
+      "animaciones": {
+        ".validate": "newData.hasChildren()",
+        "heroVideo": {
+          ".validate": "newData.hasChild('activo')",
+          "activo": {
+            ".validate": "newData.isBoolean()"
+          },
+          "videoUrl": {
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000 && !newData.val().contains('data:'))))"
+          },
+          "posterUrl": {
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000 && !newData.val().contains('data:'))))"
+          },
+          "titular": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "subtitulo": {
+            ".validate": "newData.isString() && newData.val().length <= 240"
+          },
+          "botonTexto": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "botonHref": {
+            ".validate": "newData.isString() && newData.val().length <= 300 && (newData.val() === '' || (newData.val().beginsWith('/') && !newData.val().beginsWith('//')) || newData.val().beginsWith('https://'))"
+          },
+          "puntosClave": {
+            "$i": {
+              ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length <= 80"
+            }
+          },
+          "chips": {
+            "$i": {
+              ".validate": "$i.matches(/^[0-7]$/) && newData.hasChildren(['etiqueta','href'])",
+              "etiqueta": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+              },
+              "href": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300 && ((newData.val().beginsWith('/') && !newData.val().beginsWith('//')) || newData.val().beginsWith('https://'))"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "galeriaHorizontal": {
+          ".validate": "newData.hasChild('activo')",
+          "activo": {
+            ".validate": "newData.isBoolean()"
+          },
+          "titulo": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "subtitulo": {
+            ".validate": "newData.isString() && newData.val().length <= 240"
+          },
+          "items": {
+            "$i": {
+              ".validate": "$i.matches(/^([0-9]|1[01])$/) && newData.hasChildren(['id','imagenUrl','titulo'])",
+              "id": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,40}$/)"
+              },
+              "imagenUrl": {
+                ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 1000 && !newData.val().contains('data:')"
+              },
+              "titulo": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "subtitulo": {
+                ".validate": "newData.isString() && newData.val().length <= 140"
+              },
+              "href": {
+                ".validate": "newData.isString() && newData.val().length <= 300 && (newData.val() === '' || (newData.val().beginsWith('/') && !newData.val().beginsWith('//')) || newData.val().beginsWith('https://'))"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "tarjetasApiladas": {
+          ".validate": "newData.hasChild('activo')",
+          "activo": {
+            ".validate": "newData.isBoolean()"
+          },
+          "titulo": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "subtitulo": {
+            ".validate": "newData.isString() && newData.val().length <= 240"
+          },
+          "items": {
+            "$i": {
+              ".validate": "$i.matches(/^([0-9]|1[01])$/) && newData.hasChildren(['id','titulo','descripcion'])",
+              "id": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,40}$/)"
+              },
+              "insignia": {
+                ".validate": "newData.isString() && newData.val().length <= 30"
+              },
+              "titulo": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+              },
+              "descripcion": {
+                ".validate": "newData.isString() && newData.val().length <= 280"
+              },
+              "imagenUrl": {
+                ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000 && !newData.val().contains('data:'))))"
+              },
+              "botonTexto": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "href": {
+                ".validate": "newData.isString() && newData.val().length <= 300 && (newData.val() === '' || (newData.val().beginsWith('/') && !newData.val().beginsWith('//')) || newData.val().beginsWith('https://'))"
+              },
+              "acento": {
+                ".validate": "newData.isString() && newData.val().matches(/^#[0-9A-Fa-f]{6}$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "carritoElastico": {
+          ".validate": "newData.hasChild('activo')",
+          "activo": {
+            ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "actualizado": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "categorias": {
