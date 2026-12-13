@@ -1,16 +1,3 @@
-<!doctype html>
-<html lang="es-AR">
-<head>
-<meta charset="UTF-8" />
-<meta name="robots" content="noindex" />
-<title>Punto Bici</title>
-<script>
-(function () {
-  var b = '/punto-bici', a = b + '/admin', p = location.pathname
-  var app = p === a || p.indexOf(a + '/') === 0 ? a + '/' : b + '/'
-  location.replace(app + '?__r=' + encodeURIComponent(p + location.search + location.hash))
-})()
-</script>
-</head>
-<body></body>
-</html>
+<!doctype html><html lang="es-AR"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><title>Punto Bici</title>
+<script>(function(){var p=location.pathname.replace(/^\/punto-bici/,'')||'/';location.replace('https://punto-bici.pages.dev'+p+location.search+location.hash)})()</script>
+<noscript><meta http-equiv="refresh" content="0;url=https://punto-bici.pages.dev/"></noscript></head><body><a href="https://punto-bici.pages.dev/">Ir a Punto Bici</a></body></html>
