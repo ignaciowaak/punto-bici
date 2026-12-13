@@ -148,16 +148,8 @@ describe('panel y tienda usan la subida sin servidor', () => {
   it('el panel ya no llama a los endpoints de Netlify de Cloudinary', () => {
     assert.equal(panel.includes('/api/cloudinary-sign'), false)
     assert.equal(panel.includes('/api/cloudinary-borrar'), false)
-  })
-  it('subir fotos, logo, portada y videos no pide configurar Cloudinary', () => {
-    assert.equal(panel.includes('MENSAJE_FALTA_CLOUDINARY'), false)
-    assert.equal(panel.includes('avisoCloudinary'), false)
-    assert.equal(panel.includes('subirCloudinary'), false)
-    assert.equal(panel.includes('Upload preset'), false)
-    assert.match(panel, /subirFoto\(db, f\.archivo, \{ lado: LADO_PRODUCTO \}\)/)
-    assert.match(panel, /subirFoto\(db, heroNueva\.archivo, \{ lado: LADO_PORTADA \}\)/)
-    assert.match(panel, /prepararLogo\(logoNuevo\.archivo\)/)
-    assert.match(panel, /subirVideo\(db, v\.archivo\)/)
+    assert.match(panel, /armarSubidaUnsigned/)
+    assert.match(panel, /config\/cloudinary/)
   })
   it('el logo acepta cualquier formato de imagen y se ajusta a la barra', () => {
     assert.match(panel, /accept = 'image\/\*,\.svg'/)

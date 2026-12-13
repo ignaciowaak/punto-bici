@@ -1,5 +1,4 @@
 /** Entrega de fotos. No conoce secretos: solo reescribe una URL ya pública. */
-import { esDataImagen, esDataVideo, esRefMedio } from './medios.ts'
 
 export type TamanoFoto = 'mini' | 'grande' | 'zoom' | 'borrosa'
 
@@ -13,8 +12,6 @@ export const TRANSFORMACIONES: Record<TamanoFoto, string> = {
 
 export type FotoEntrega = {
   url?: string
-  /** Miniatura guardada aparte (rtdb-media://…). */
-  mini?: string
   publicId?: string
   cloud?: string
   tamano?: TamanoFoto
@@ -45,13 +42,6 @@ export function reescribirEntrega(url: string, tamano: TamanoFoto = 'mini'): str
 
 export function urlEntrega(foto: FotoEntrega): string {
   const tamano = foto.tamano ?? 'mini'
-  // Foto guardada en Firebase: la miniatura para tarjetas, la grande para la ficha. Sin fondo borroso.
-  if (esRefMedio(foto.url)) {
-    if (tamano === 'borrosa') return ''
-    if (tamano === 'mini' && esRefMedio(foto.mini)) return foto.mini as string
-    return foto.url as string
-  }
-  if (esDataImagen(foto.url)) return tamano === 'borrosa' ? '' : (foto.url as string)
   if (esUrlCloudinary(foto.url)) return reescribirEntrega(foto.url as string, tamano)
   if (foto.publicId && foto.cloud) {
     const id = foto.publicId.replace(/^\//, '')
@@ -221,7 +211,6 @@ function partesVideo(url: string): { base: string; resto: string } | null {
 
 /** Entrega de video: Cloudinary con calidad y formato automáticos y ancho tope. Otro https, tal cual. */
 export function urlEntregaVideo(video: { url?: string; publicId?: string; cloud?: string }, ancho = 1280): string {
-  if (esRefMedio(video.url) || esDataVideo(video.url)) return video.url as string
   if (esUrlVideoCloudinary(video.url)) {
     const p = partesVideo(video.url as string)
     if (p) return `${p.base}q_auto,c_limit,w_${ancho}/${p.resto}`
@@ -233,7 +222,7 @@ export function urlEntregaVideo(video: { url?: string; publicId?: string; cloud?
 
 /** Póster automático de un video de Cloudinary: primer cuadro en .jpg. Otro origen: sin póster. */
 export function posterVideo(video: { url?: string; publicId?: string; cloud?: string; poster?: string }, ancho = 900): string {
-  if (video.poster && (video.poster.startsWith('https://') || esRefMedio(video.poster) || esDataImagen(video.poster))) return video.poster
+  if (video.poster && video.poster.startsWith('https://')) return video.poster
   let base = ''
   let resto = ''
   if (esUrlVideoCloudinary(video.url)) {

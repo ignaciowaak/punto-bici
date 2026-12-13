@@ -26,6 +26,52 @@
         "$k": {
           ".validate": "newData.isString() && newData.val().length <= 2000"
         }
+      },
+      "logo": {
+        "url": {
+          ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000)))"
+        },
+        "publicId": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
+        }
+      },
+      "favicon": {
+        "url": {
+          ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000)))"
+        },
+        "publicId": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
+        }
+      },
+      "diseno": {
+        "logo": {
+          "url": {
+            ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000)))"
+          },
+          "publicId": {
+            ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
+          }
+        }
+      },
+      "hero": {
+        "$i": {
+          "imagen": {
+            "url": {
+              ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000)))"
+            },
+            "publicId": {
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
+            }
+          }
+        }
+      },
+      "cloudinary": {
+        "cloudName": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{0,64}$/))"
+        },
+        "uploadPreset": {
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{0,100}$/))"
+        }
       }
     },
     "categorias": {
@@ -46,32 +92,23 @@
               ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
             },
             "url": {
-              ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || newData.val().beginsWith('https://') || (newData.val().beginsWith('rtdb-media://') && newData.val().length <= 80) || (newData.val().beginsWith('data:image/') && newData.val().length <= 1500000)))"
-            },
-            "mini": {
-              ".validate": "!newData.exists() || (newData.isString() && ((newData.val().beginsWith('rtdb-media://') && newData.val().length <= 80) || (newData.val().beginsWith('https://') && newData.val().length <= 500)))"
+              ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000)))"
             }
           }
         },
         "videos": {
           "$i": {
             "url": {
-              ".validate": "newData.isString() && ((newData.val().beginsWith('https://') && newData.val().length <= 500) || (newData.val().beginsWith('rtdb-media://') && newData.val().length <= 80))"
+              ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 1000"
             },
             "poster": {
-              ".validate": "!newData.exists() || (newData.isString() && (newData.val().beginsWith('https://') || (newData.val().beginsWith('rtdb-media://') && newData.val().length <= 80)))"
+              ".validate": "!newData.exists() || (newData.isString() && (newData.val() === '' || (newData.val().beginsWith('https://') && newData.val().length <= 1000)))"
+            },
+            "publicId": {
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200 && !newData.val().contains('data:'))"
             }
           }
         }
-      }
-    },
-    "medios": {
-      ".read": false,
-      ".write": false,
-      "$id": {
-        ".read": true,
-        ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
-        ".validate": "$id.matches(/^[A-Za-z0-9_-]{6,64}$/) && newData.hasChildren(['tipo','mime','data','bytes','creado']) && newData.child('bytes').isNumber() && newData.child('creado').isNumber() && newData.child('mime').isString() && newData.child('mime').val().length <= 80 && newData.child('data').isString() && ((newData.child('tipo').val() === 'imagen' && newData.child('data').val().beginsWith('data:image/') && newData.child('data').val().length <= 1500000) || (newData.child('tipo').val() === 'video' && newData.child('data').val().beginsWith('data:video/') && newData.child('data').val().length <= 7200000))"
       }
     },
     "detalle": {
