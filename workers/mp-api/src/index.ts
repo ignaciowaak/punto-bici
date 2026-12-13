@@ -1,6 +1,12 @@
 import { handler as oauthStart } from '../../../netlify/functions/mp-oauth-start.ts'
 import { handler as oauthCallback } from '../../../netlify/functions/mp-oauth-callback.ts'
 import { handler as desconectar } from '../../../netlify/functions/mp-desconectar.ts'
+import { handler as h_mp_conexion } from '../../../netlify/functions/mp-conexion.ts'
+import { handler as h_mp_renovar } from '../../../netlify/functions/mp-renovar.ts'
+import { handler as h_crear_pedido } from '../../../netlify/functions/crear-pedido.ts'
+import { handler as h_mp_webhook } from '../../../netlify/functions/mp-webhook.ts'
+import { handler as h_estado_pedido } from '../../../netlify/functions/estado-pedido.ts'
+import { handler as h_pagos_disponibles } from '../../../netlify/functions/pagos-disponibles.ts'
 import type { Evento } from '../../../netlify/functions/_lib/http.ts'
 
 type Env = Record<string, string | undefined>
@@ -15,6 +21,18 @@ const RUTAS: Record<string, Handler> = {
   '/.netlify/functions/mp-oauth-start': oauthStart as Handler,
   '/.netlify/functions/mp-oauth-callback': oauthCallback as Handler,
   '/.netlify/functions/mp-desconectar': desconectar as Handler,
+  '/api/mp-conexion': h_mp_conexion as Handler,
+  '/.netlify/functions/mp-conexion': h_mp_conexion as Handler,
+  '/api/mp-renovar': h_mp_renovar as Handler,
+  '/.netlify/functions/mp-renovar': h_mp_renovar as Handler,
+  '/api/crear-pedido': h_crear_pedido as Handler,
+  '/.netlify/functions/crear-pedido': h_crear_pedido as Handler,
+  '/api/mp-webhook': h_mp_webhook as Handler,
+  '/.netlify/functions/mp-webhook': h_mp_webhook as Handler,
+  '/api/estado-pedido': h_estado_pedido as Handler,
+  '/.netlify/functions/estado-pedido': h_estado_pedido as Handler,
+  '/api/pagos-disponibles': h_pagos_disponibles as Handler,
+  '/.netlify/functions/pagos-disponibles': h_pagos_disponibles as Handler,
 }
 
 async function aEvento(request: Request): Promise<Evento> {
