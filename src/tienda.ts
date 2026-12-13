@@ -1032,14 +1032,10 @@ function paginaInicio(main: HTMLElement) {
   }
   cont0.append(atajos)
   main.append(cont0)
+  cont0.append(seccionDepartamentos())
   main.append(seccionRuedaScroll())
-  const galeria = anim.galeriaHorizontal.activo ? seccionGaleriaHorizontal(anim) : null
-  if (galeria) main.append(galeria)
   const cont = el('div', { class: 'contenedor' })
-  bannersEn(cont, 'home')
-  const apiladas = anim.tarjetasApiladas.activo ? seccionTarjetasApiladas(anim) : null
-  if (apiladas) cont.append(apiladas)
-  restoInicio(main, cont)
+  restoInicio(main, cont, anim)
 }
 
 function paginaInicioCarrusel(main: HTMLElement) {
@@ -1107,37 +1103,43 @@ function paginaInicioCarrusel(main: HTMLElement) {
   if (window.scrollY === 0) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' })))
 }
 
-function restoInicio(main: HTMLElement, cont: HTMLElement) {
+/** Departamentos y lo más buscado: orientación temprana, junto a los atajos. */
+function seccionDepartamentos(): HTMLElement {
   const d = getDatos()!
-  // La cadena con las ofertas ocupa todo el ancho: corta el contenedor y sigue con uno nuevo.
-  const cadena = seccionCadenaHome()
-  if (cadena) {
-    main.append(cont)
-    main.append(cadena)
-    cont = el('div', { class: 'contenedor' })
-  }
-  cont.append(seccionTaller())
   const secCats = el('section', { class: 'seccion' })
   secCats.append(el('h2', { class: 'titulo' }, [t('departamentos')]))
   const tira = el('div', { class: 'tira' })
   for (const dep of hijosVisibles(null).filter((c) => c.tipo !== 'enlace')) {
-    const a = el('a', { class: 'cat-card', href: `/categoria/${dep.ruta}` })
-    a.append(icono(dep.icono || 'bike', 28), dep.nombreCorto || dep.nombre)
-    tira.append(a)
+  const a = el('a', { class: 'cat-card', href: `/categoria/${dep.ruta}` })
+  a.append(icono(dep.icono || 'bike', 28), dep.nombreCorto || dep.nombre)
+  tira.append(a)
   }
   secCats.append(el('div', { class: 'tira-wrap' }, [tira]))
   secCats.append(el('h2', { class: 'titulo', style: 'margin-top:24px' }, [t('masBuscados')]))
   const tira2 = el('div', { class: 'tira' })
   const rep = d.categorias.repuestos
   if (rep) {
-    for (const h of hijosVisibles(rep.id)) {
-      const a = el('a', { class: 'cat-card', href: `/categoria/${h.ruta}` })
-      a.append(icono(h.icono || 'wrench', 28), h.nombre)
-      tira2.append(a)
-    }
+  for (const h of hijosVisibles(rep.id)) {
+    const a = el('a', { class: 'cat-card', href: `/categoria/${h.ruta}` })
+    a.append(icono(h.icono || 'wrench', 28), h.nombre)
+    tira2.append(a)
+  }
   }
   secCats.append(el('div', { class: 'tira-wrap' }, [tira2]))
-  cont.append(secCats)
+  return secCats
+
+  }
+
+function restoInicio(main: HTMLElement, cont: HTMLElement, anim: AnimacionesConfig) {
+  const d = getDatos()!
+  // Orden de la home: rueda → cadena de ofertas → destacados → taller y confianza → galería → reseñas → ubicación.
+  // La cadena y la galería ocupan todo el ancho: cortan el contenedor y siguen con uno nuevo.
+  const cadena = seccionCadenaHome()
+  if (cadena) {
+    main.append(cont)
+    main.append(cadena)
+    cont = el('div', { class: 'contenedor' })
+  }
   const dest = d.productos.filter((p) => p.destacado && p.visible !== false).sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).slice(0, 6)
   const secD = el('section', { class: 'seccion' })
   secD.append(el('h2', { class: 'titulo' }, [t('destacados')]))
@@ -1146,6 +1148,10 @@ function restoInicio(main: HTMLElement, cont: HTMLElement) {
   secD.append(grid)
   secD.append(el('p', {}, [el('a', { class: 'btn btn-sec', href: '/productos', style: 'margin-top:16px' }, [t('verTodos')])]))
   cont.append(secD)
+  bannersEn(cont, 'home')
+  cont.append(seccionTaller())
+  const apiladas = anim.tarjetasApiladas.activo ? seccionTarjetasApiladas(anim) : null
+  if (apiladas) cont.append(apiladas)
   const secC = el('section', { class: 'seccion' })
   secC.append(el('h2', { class: 'titulo' }, [t('comoTitulo')]))
   const pasos = el('div', { class: 'pasos' })
@@ -1169,6 +1175,12 @@ function restoInicio(main: HTMLElement, cont: HTMLElement) {
   }
   secT.append(conf)
   cont.append(secT)
+  const galeria = anim.galeriaHorizontal.activo ? seccionGaleriaHorizontal(anim) : null
+  if (galeria) {
+    main.append(cont)
+    main.append(galeria)
+    cont = el('div', { class: 'contenedor' })
+  }
   const resenas = seccionResenas()
   if (resenas) cont.append(resenas)
   cont.append(seccionUbicacion())

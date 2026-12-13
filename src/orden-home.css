@@ -1,0 +1,37 @@
+/* ───────── Home: conexión visual entre secciones y fotos completas ─────────
+   Solo presentación: empalmes suaves entre fondos oscuros (#0D0D0D) y claros, espaciado coherente
+   y fotos de la galería y de las tarjetas apiladas mostradas enteras. No cambia la rueda ni la cadena por dentro. */
+
+/* 1 · Fotos completas (antes se recortaban con object-fit: cover en tarjetas verticales) */
+.gh-foto{background:#141414}
+.gh-foto img,
+.gh-card:hover .gh-foto img,
+.gh-card:focus-visible .gh-foto img{width:100%;margin-left:0;object-fit:contain;object-position:center;transform:none !important;scale:none}
+.ta-foto{background:rgba(0,0,0,.18)}
+.ta-foto img{object-fit:contain;object-position:center}
+
+/* 2 · Espaciado coherente en las secciones claras de la home */
+main > .contenedor > .seccion{padding-block:clamp(28px, 4.5vw, 52px)}
+
+/* 3 · Empalmes: degradados cortos entre el negro de la rueda, la galería y la cadena y el fondo claro */
+main > .rueda-scroll::before,
+main > .cadena-ofertas::before,
+main > .gh::before,
+main > .rueda-scroll::after,
+main > .cadena-ofertas::after,
+main > .gh::after{
+  content:"";position:absolute;left:0;right:0;height:clamp(48px, 9vh, 110px);pointer-events:none;z-index:2;
+}
+main > .rueda-scroll, main > .cadena-ofertas, main > .gh{position:relative}
+main > .rueda-scroll::before, main > .cadena-ofertas::before, main > .gh::before{top:0;background:linear-gradient(180deg, var(--pb-fondo, #fff), rgba(255,255,255,0))}
+main > .rueda-scroll::after, main > .cadena-ofertas::after, main > .gh::after{bottom:0;background:linear-gradient(0deg, var(--pb-fondo, #fff), rgba(255,255,255,0))}
+/* Si dos secciones oscuras quedan seguidas, no hace falta aclarar el empalme. */
+main > .rueda-scroll:has(+ .cadena-ofertas)::after,
+main > .cadena-ofertas:has(+ .gh)::after,
+main > .gh:has(+ .cadena-ofertas)::after,
+main > .cadena-ofertas + .gh::before,
+main > .gh + .cadena-ofertas::before,
+main > .rueda-scroll + .cadena-ofertas::before{display:none}
+/* La rueda termina en blanco: su salida ya empalma sola con lo claro; el degradado solo actúa si sigue algo oscuro. */
+main > .rueda-scroll::after{background:none}
+main > .rueda-scroll:has(+ .contenedor)::after{display:none}
