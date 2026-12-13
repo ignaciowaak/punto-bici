@@ -1,3 +1,4 @@
+import { iniciarAnimaciones, limpiarAnimaciones } from './animaciones.ts'
 import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
 
 const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
@@ -367,6 +368,7 @@ function navegar(url: string, reemplazar = false) {
 }
 
 function pintar() {
+  limpiarAnimaciones()
   desmontar()
   desmontar = () => {}
   soltarFoco?.()
@@ -420,6 +422,7 @@ function pintar() {
   const main = el('main', { id: 'contenido' })
   app.append(main)
   renderPagina(main)
+  iniciarAnimaciones(main, ruta())
   if (!minimo) {
     app.append(footer())
     app.append(bottom())
