@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /checkout
+Disallow: /pago/
+Disallow: /pedido
+Disallow: /buscar
+Allow: /
+
+Sitemap: https://punto-bici.netlify.app/sitemap.xml
