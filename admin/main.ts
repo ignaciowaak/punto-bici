@@ -10,12 +10,13 @@ import { catPathDe, claveRedireccion, puedeArchivar, recalcularRutas, renumerarH
 import { accionesPanel, etiquetaPedido } from '../shared/pedidos.ts'
 import { validarCuotas } from '../shared/pago-estado.ts'
 import { regenerarIndice } from '../shared/buscar.ts'
-import { esUrlCloudinary, urlEntrega } from '../shared/cloudinary.ts'
+import { MENSAJE_FALTA_CLOUDINARY, armarSubidaUnsigned, esUrlImagen, esUrlVideo, faltaCloudinary, mensajeErrorSubida, posterVideo, resolverCloudinary, urlEntrega, urlEntregaVideo, validarCloudName, validarUploadPreset, type CloudinaryConfig, type TipoSubida } from '../shared/cloudinary.ts'
+import { convieneComprimir, moverItem, ordenarFotos, quitarItem, tipoArchivo, videosDe } from '../shared/galeria.ts'
 import { DISENO_BASE, FUENTES, PALETAS, TAMANOS, contraste, variablesDiseno } from '../shared/diseno.ts'
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { slugify } from '../shared/formato.ts'
 import { nodo } from '../shared/raiz.ts'
-import type { Atajo, Categoria, Config, Diseno, FotoRef, HeroSlide, Producto, Promo } from '../shared/tipos.ts'
+import type { Atajo, Categoria, Config, Diseno, FotoRef, HeroSlide, Producto, Promo, VideoProducto } from '../shared/tipos.ts'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -266,6 +267,7 @@ async function pintar() {
   let data: Datos
   try {
     data = await leer()
+    cloudinaryGuardada = data.config.cloudinary
   } catch {
     const box = el('div', { class: 'card estado-vacio' })
     box.append(el('h1', {}, ['No pudimos cargar el panel']))
@@ -570,34 +572,95 @@ function tarjetaPrevia(p: Producto, promos: Promo[], foto: string, umbral = 3) {
   return card
 }
 
-/** Elegir una imagen: subir desde el celular o pegar un enlace de Cloudinary. */
-function selectorImagen(alElegir: (img: { archivo?: File; previa?: string; url?: string }) => void, multiple = false) {
+/* ───── Cloudinary: subida directa con upload preset sin firmar (no hay servidor en GitHub Pages) ───── */
+let cloudinaryGuardada: CloudinaryConfig | undefined
+const cloudinaryEntorno: CloudinaryConfig = { cloudName: import.meta.env.VITE_CLOUDINARY_CLOUD_NAME, uploadPreset: import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET }
+const cloudinaryActual = () => resolverCloudinary(cloudinaryGuardada, cloudinaryEntorno)
+const cloudinaryListo = () => faltaCloudinary(cloudinaryActual()).length === 0
+
+/** Aviso con acceso directo a la configuración, cuando quieren subir sin tener Cloudinary listo. */
+function avisoCloudinary(destino: HTMLElement) {
+  vaciar(destino)
+  destino.append(MENSAJE_FALTA_CLOUDINARY + ' ', enlace('/contenido', ['Configurar ahora'], { class: 'enlace-config' }))
+}
+
+/** Elegir una imagen: subir desde el celular o la compu, o pegar un enlace https. */
+function selectorImagen(alElegir: (img: { archivo?: File; previa?: string; url?: string }) => void, multiple = false, accept = 'image/*,.svg') {
   const box = el('div', { class: 'selector-img' })
-  const file = el('input', { type: 'file', accept: 'image/*', class: 'sr', ...(multiple ? { multiple: 'true' } : {}) }) as HTMLInputElement
+  const file = el('input', { type: 'file', accept, class: 'sr', ...(multiple ? { multiple: 'true' } : {}) }) as HTMLInputElement
   const subir = el('label', { class: 'btn' }, [icono('image', 18), multiple ? 'Subir fotos desde el celular o la compu' : 'Subir imagen', file])
+  const err = el('small', { class: 'campo-error', role: 'alert' })
   file.addEventListener('change', () => {
-    for (const archivo of [...(file.files ?? [])]) {
+    const archivos = [...(file.files ?? [])]
+    file.value = ''
+    if (!archivos.length) return
+    if (!cloudinaryListo()) return avisoCloudinary(err)
+    vaciar(err)
+    for (const archivo of archivos) {
+      if (tipoArchivo(archivo) !== 'image') {
+        err.textContent = '«' + archivo.name + '» no es una imagen. Usá PNG, JPG, WebP, SVG o AVIF.'
+        continue
+      }
       const lector = new FileReader()
       lector.onload = () => alElegir({ archivo, previa: String(lector.result) })
       lector.readAsDataURL(archivo)
     }
-    file.value = ''
   })
   const url = entrada('', { inputmode: 'url', placeholder: 'https://res.cloudinary.com/…', 'aria-label': 'Enlace de la imagen' })
   const usar = el('button', { class: 'btn sec', type: 'button' }, ['Usar enlace'])
-  const err = el('small', { class: 'campo-error', role: 'alert' })
   usar.addEventListener('click', () => {
     const v = url.value.trim()
-    if (!esUrlCloudinary(v)) {
-      err.textContent = 'Pegá un enlace de Cloudinary (empieza con https://res.cloudinary.com/). Si la foto está en tu celular, usá «Subir».'
+    if (!esUrlImagen(v)) {
+      err.textContent = 'Pegá un enlace que empiece con https:// (por ejemplo de Cloudinary: https://res.cloudinary.com/…). Si la foto está en tu celular, usá «Subir».'
       return
     }
-    err.textContent = ''
+    vaciar(err)
     url.value = ''
     alElegir({ url: v })
   })
-  const det = el('details', { class: 'pegar-url' }, [el('summary', {}, ['O pegar un enlace']), el('div', { class: 'fila' }, [url, usar]), err])
-  box.append(subir, det)
+  const det = el('details', { class: 'pegar-url' }, [el('summary', {}, ['O pegar un enlace']), el('div', { class: 'fila' }, [url, usar])])
+  box.append(subir, det, err)
+  return box
+}
+
+/** Elegir videos: subir MP4/WebM/MOV o pegar un enlace de video. */
+function selectorVideo(alElegir: (v: { archivo?: File; previa?: string; url?: string; titulo?: string }) => void) {
+  const box = el('div', { class: 'selector-img' })
+  const file = el('input', { type: 'file', accept: 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v', class: 'sr', multiple: 'true' }) as HTMLInputElement
+  const subir = el('label', { class: 'btn sec' }, [icono('play', 18), 'Subir videos (MP4, WebM o MOV)', file])
+  const err = el('small', { class: 'campo-error', role: 'alert' })
+  file.addEventListener('change', () => {
+    const archivos = [...(file.files ?? [])]
+    file.value = ''
+    if (!archivos.length) return
+    if (!cloudinaryListo()) return avisoCloudinary(err)
+    vaciar(err)
+    for (const archivo of archivos) {
+      if (tipoArchivo(archivo) !== 'video') {
+        err.textContent = '«' + archivo.name + '» no es un video. Usá MP4, WebM o MOV.'
+        continue
+      }
+      if (archivo.size > 100 * 1024 * 1024) {
+        err.textContent = '«' + archivo.name + '» pesa más de 100 MB. Recortalo o bajale la calidad y probá de nuevo.'
+        continue
+      }
+      alElegir({ archivo, previa: URL.createObjectURL(archivo), titulo: archivo.name.replace(/\.[^.]+$/, '') })
+    }
+  })
+  const url = entrada('', { inputmode: 'url', placeholder: 'https://res.cloudinary.com/…/video/upload/… o .mp4', 'aria-label': 'Enlace del video' })
+  const usar = el('button', { class: 'btn sec', type: 'button' }, ['Usar enlace'])
+  usar.addEventListener('click', () => {
+    const v = url.value.trim()
+    if (!esUrlVideo(v)) {
+      err.textContent = 'Pegá un enlace de video que empiece con https:// (de Cloudinary o terminado en .mp4, .webm o .mov).'
+      return
+    }
+    vaciar(err)
+    url.value = ''
+    alElegir({ url: v })
+  })
+  const det = el('details', { class: 'pegar-url' }, [el('summary', {}, ['O pegar un enlace de video']), el('div', { class: 'fila' }, [url, usar])])
+  box.append(subir, det, err)
   return box
 }
 
@@ -699,6 +762,7 @@ async function vistaProductos(data: Datos) {
 }
 
 type FotoBorrador = { publicId?: string; url?: string; alt?: string; previa?: string; archivo?: File }
+type VideoBorrador = { publicId?: string; url?: string; titulo?: string; poster?: string; previa?: string; archivo?: File }
 
 function asistenteProducto(data: Datos, id: string | null) {
   const p = id ? data.catalogo[id] : null
@@ -727,8 +791,8 @@ function asistenteProducto(data: Datos, id: string | null) {
     oferta: propia && propia.activa && !propia.archivada && propia.tipo === 'porcentaje' ? propia.valor : 0,
     hasta: propia?.hasta ? new Date(propia.hasta - 3 * 3600000).toISOString().slice(0, 10) : '',
   }
-  const fotos: FotoBorrador[] = (p?.fotos ?? []).map((f) => ({ publicId: f.publicId, url: f.url, alt: f.alt }))
-  const quitadas: string[] = []
+  let fotos: FotoBorrador[] = ordenarFotos(p?.fotos).map((f) => ({ publicId: f.publicId, url: f.url, alt: f.alt }))
+  let videos: VideoBorrador[] = videosDe(p).map((v) => ({ publicId: v.publicId, url: v.url, titulo: v.titulo, poster: v.poster }))
   const srcFoto = (f: FotoBorrador | undefined, tam: 'mini' | 'grande' = 'mini') => (f ? f.previa || urlEntrega({ url: f.url, publicId: f.publicId, cloud: data.config.cloudinary?.cloudName, tamano: tam }) : '')
   box.append(el('h1', {}, [p ? 'Editar «' + p.nombre + '»' : 'Subir un producto nuevo']))
   const previa = el('aside', { class: 'asis-previa', 'aria-label': 'Vista previa' })
@@ -749,36 +813,54 @@ function asistenteProducto(data: Datos, id: string | null) {
   }
   const estado = el('p', { class: 'campo-error', role: 'alert' })
   const guardar = el('button', { class: 'btn', type: 'button' }, [p ? 'Guardar cambios' : 'Publicar producto'])
-  const flujo = pasos(['Foto', 'Nombre y categoría', 'Precio y stock'], (i, panel) => {
+  const flujo = pasos(['Fotos y videos', 'Nombre y categoría', 'Precio y stock'], (i, panel) => {
     if (i === 0) {
-      panel.append(ayuda('La primera foto es la que se ve en la grilla del catálogo y en la búsqueda. Todas aparecen en la ficha del producto.'))
+      panel.append(ayuda('La primera foto es la portada: se ve en la grilla del catálogo y en la búsqueda. Todas (y los videos) aparecen en la galería de la ficha del producto.'))
       const lista = el('div', { class: 'fotos-lista' })
+      let arrastrada = -1
+      const boton = (txt: string, ico: string, accion: () => void, deshabilitado = false) => {
+        const btn = el('button', { class: 'btn sec', type: 'button', 'aria-label': txt, title: txt }, [icono(ico, 16)])
+        if (deshabilitado) btn.setAttribute('disabled', 'true')
+        btn.addEventListener('click', accion)
+        return btn
+      }
       const dibujarFotos = () => {
         vaciar(lista)
         if (!fotos.length) lista.append(el('p', { class: 'estado-vacio' }, ['Todavía no hay fotos. Sin foto, en la tienda se ve «Foto próximamente».']))
         fotos.forEach((f, idx) => {
-          const item = el('div', { class: 'foto-item' })
-          item.append(el('img', { src: srcFoto(f), alt: '' }))
-          if (idx === 0) item.append(el('span', { class: 'ad-badge ad-badge--info' }, ['Principal']))
-          const acc = el('div', { class: 'fila' })
-          if (idx > 0) {
-            const principal = el('button', { class: 'btn sec', type: 'button' }, ['Hacer principal'])
-            principal.addEventListener('click', () => {
-              fotos.unshift(...fotos.splice(idx, 1))
-              dibujarFotos()
-              pintarPrevia()
-            })
-            acc.append(principal)
+          const item = el('div', { class: 'foto-item', draggable: 'true' })
+          item.addEventListener('dragstart', () => (arrastrada = idx))
+          item.addEventListener('dragover', (ev) => ev.preventDefault())
+          item.addEventListener('drop', (ev) => {
+            ev.preventDefault()
+            if (arrastrada < 0 || arrastrada === idx) return
+            fotos = moverItem(fotos, arrastrada, idx)
+            arrastrada = -1
+            dibujarFotos()
+            pintarPrevia()
+          })
+          item.append(el('img', { src: srcFoto(f), alt: 'Foto ' + (idx + 1) }))
+          item.append(el('span', { class: 'ad-badge ' + (idx === 0 ? 'ad-badge--info' : 'foto-num') }, [idx === 0 ? 'Portada' : String(idx + 1)]))
+          const mover = (a: number) => () => {
+            fotos = moverItem(fotos, idx, a)
+            dibujarFotos()
+            pintarPrevia()
           }
+          const acc = el('div', { class: 'fila' })
+          acc.append(boton('Mover a la izquierda', 'chevron-left', mover(idx - 1), idx === 0), boton('Mover a la derecha', 'chevron-right', mover(idx + 1), idx === fotos.length - 1))
           const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
           quitar.addEventListener('click', () => {
-            if (f.publicId && !f.archivo) quitadas.push(f.publicId)
-            fotos.splice(idx, 1)
+            fotos = quitarItem(fotos, idx)
             dibujarFotos()
             pintarPrevia()
           })
           acc.append(quitar)
           item.append(acc)
+          if (idx > 0) {
+            const principal = el('button', { class: 'btn sec', type: 'button' }, ['Poner de portada'])
+            principal.addEventListener('click', mover(0))
+            item.append(principal)
+          }
           lista.append(item)
         })
       }
@@ -788,7 +870,39 @@ function asistenteProducto(data: Datos, id: string | null) {
         dibujarFotos()
         pintarPrevia()
       }, true))
-      panel.append(el('small', { class: 'campo-ayuda' }, ['Las fotos se achican solas antes de subir y se guardan en Cloudinary cuando tocás «' + guardar.textContent + '».']))
+      panel.append(el('small', { class: 'campo-ayuda' }, ['Podés elegir varias a la vez. Ordenalas con las flechas o arrastrándolas. Se suben a Cloudinary cuando tocás «' + guardar.textContent + '».']))
+      panel.append(el('h3', { class: 'sub-videos' }, ['Videos (opcional)']))
+      const listaV = el('div', { class: 'fotos-lista' })
+      const dibujarVideos = () => {
+        vaciar(listaV)
+        if (!videos.length) listaV.append(el('p', { class: 'estado-vacio' }, ['Sin videos. Se ven en la galería de la ficha, después de las fotos.']))
+        videos.forEach((v, idx) => {
+          const item = el('div', { class: 'foto-item' })
+          const src = v.previa || urlEntregaVideo({ url: v.url, publicId: v.publicId, cloud: cloudinaryActual().cloudName }, 480)
+          const poster = v.previa ? '' : posterVideo({ url: v.url, publicId: v.publicId, cloud: cloudinaryActual().cloudName, poster: v.poster }, 400)
+          item.append(el('video', { src, ...(poster ? { poster } : {}), muted: 'true', playsinline: 'true', preload: 'metadata', controls: 'true', class: 'video-previa' }))
+          item.append(el('small', { class: 'video-nombre' }, [v.titulo || 'Video ' + (idx + 1)]))
+          const mover = (a: number) => () => {
+            videos = moverItem(videos, idx, a)
+            dibujarVideos()
+          }
+          const acc = el('div', { class: 'fila' })
+          acc.append(boton('Mover a la izquierda', 'chevron-left', mover(idx - 1), idx === 0), boton('Mover a la derecha', 'chevron-right', mover(idx + 1), idx === videos.length - 1))
+          const quitar = el('button', { class: 'btn sec', type: 'button' }, ['Quitar'])
+          quitar.addEventListener('click', () => {
+            videos = quitarItem(videos, idx)
+            dibujarVideos()
+          })
+          acc.append(quitar)
+          item.append(acc)
+          listaV.append(item)
+        })
+      }
+      dibujarVideos()
+      panel.append(listaV, selectorVideo((v) => {
+        videos.push(v)
+        dibujarVideos()
+      }))
     }
     if (i === 1) {
       const nombre = entrada(b.nombre, { maxlength: '80', autocomplete: 'off' })
@@ -890,11 +1004,20 @@ function asistenteProducto(data: Datos, id: string | null) {
       const finales: FotoRef[] = []
       for (const f of fotos) {
         if (f.archivo) {
-          const subida = await subirCloudinary(f.archivo)
-          if (subida.cloudName && !data.config.cloudinary?.cloudName) await update(ref(db, nodo('config/cloudinary')), { cloudName: subida.cloudName })
+          guardar.textContent = 'Subiendo foto ' + (finales.length + 1) + ' de ' + fotos.length + '…'
+          const subida = await subirCloudinary(f.archivo, 'image', { carpeta: 'punto-bici/productos' })
           finales.push({ publicId: subida.publicId, url: subida.url, alt: nombre, orden: finales.length })
         } else finales.push({ publicId: f.publicId, url: f.url, alt: f.alt || nombre, orden: finales.length })
       }
+      const finalesVideos: VideoProducto[] = []
+      for (const v of videos) {
+        if (v.archivo) {
+          guardar.textContent = 'Subiendo video ' + (finalesVideos.length + 1) + ' de ' + videos.length + '…'
+          const subida = await subirCloudinary(v.archivo, 'video', { carpeta: 'punto-bici/videos' })
+          finalesVideos.push({ url: subida.url, publicId: subida.publicId, titulo: v.titulo || nombre, orden: finalesVideos.length })
+        } else if (v.url) finalesVideos.push({ url: v.url, publicId: v.publicId, poster: v.poster, titulo: v.titulo || nombre, orden: finalesVideos.length })
+      }
+      guardar.textContent = 'Guardando…'
       const catPath: string[] = []
       let cur: string | null | undefined = b.catId
       const guard = new Set<string>()
@@ -919,6 +1042,7 @@ function asistenteProducto(data: Datos, id: string | null) {
         destacado: b.destacado,
         combo: b.combo,
         fotos: finales,
+        videos: finalesVideos,
         actualizado: Date.now(),
       }
       await set(ref(db, nodo('catalogo/' + pid)), JSON.parse(JSON.stringify(producto)))
@@ -936,13 +1060,7 @@ function asistenteProducto(data: Datos, id: string | null) {
           actualizado: Date.now(),
         })
       } else if (propia?.activa) await update(ref(db, nodo('promociones/' + promoId)), { activa: false, actualizado: Date.now() })
-      for (const publicId of quitadas) {
-        try {
-          await borrarCloudinary(publicId)
-        } catch {
-          /* la foto queda sin usar en Cloudinary */
-        }
-      }
+      // Sin servidor no se borra el archivo en Cloudinary: solo se quita del producto.
       await publicarIndice()
       toast(p ? 'Cambios guardados. Ya se ven en la tienda.' : 'Producto publicado. Ya está en la tienda.')
       ir('/productos')
@@ -961,41 +1079,32 @@ function asistenteProducto(data: Datos, id: string | null) {
   return box
 }
 
-async function subirCloudinary(file: File, publicId?: string): Promise<{ publicId: string; url: string; cloudName: string }> {
-  const token = await user?.getIdToken()
-  const firma = await fetch(apiUrl('/api/cloudinary-sign'), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(publicId ? { publicId } : {}),
-  })
-  const data = await firma.json().catch(() => ({}))
-  if (!firma.ok) throw new Error('Cloudinary no está configurado. Cargá las variables en el entorno y reintentá. No se subió nada.')
-  const blob = await comprimir(file)
-  const fd = new FormData()
-  fd.set('file', blob, 'foto.webp')
-  fd.set('api_key', data.apiKey)
-  fd.set('timestamp', String(data.timestamp))
-  fd.set('signature', data.signature)
-  if (data.publicId) {
-    fd.set('public_id', data.publicId)
-    fd.set('overwrite', 'true')
-  } else {
-    fd.set('folder', data.folder)
+/** Sube directo a Cloudinary desde el navegador con un upload preset sin firmar. No usa secretos. */
+async function subirCloudinary(file: File, tipo: TipoSubida = 'image', opts: { carpeta?: string; comprimir?: boolean } = {}): Promise<{ publicId: string; url: string; cloudName: string }> {
+  try {
+    const snap = await get(ref(db, nodo('config/cloudinary')))
+    if (snap.exists()) cloudinaryGuardada = snap.val() as CloudinaryConfig
+  } catch {
+    /* sin conexión: usamos lo que ya teníamos */
   }
-  const up = await fetch(`https://api.cloudinary.com/v1_1/${data.cloudName}/image/upload`, { method: 'POST', body: fd })
-  const img = await up.json()
-  if (!up.ok || !img.secure_url || !img.public_id) throw new Error('Cloudinary rechazó la foto.')
-  return { publicId: img.public_id, url: img.secure_url, cloudName: data.cloudName }
-}
-
-async function borrarCloudinary(publicId: string) {
-  const token = await user?.getIdToken()
-  const res = await fetch(apiUrl('/api/cloudinary-borrar'), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ publicId }),
-  })
-  if (!res.ok) throw new Error('No se pudo borrar la foto en Cloudinary.')
+  const cfg = cloudinaryActual()
+  if (faltaCloudinary(cfg).length) throw new Error(MENSAJE_FALTA_CLOUDINARY)
+  const { url, campos } = armarSubidaUnsigned({ cloudName: cfg.cloudName, uploadPreset: cfg.uploadPreset, tipo, carpeta: opts.carpeta })
+  const fd = new FormData()
+  if (tipo === 'image' && opts.comprimir !== false && convieneComprimir(file)) {
+    const blob = await comprimir(file).catch(() => file)
+    fd.set('file', blob, blob === file ? file.name : 'foto.webp')
+  } else fd.set('file', file, file.name)
+  for (const [k, v] of Object.entries(campos)) fd.set(k, v)
+  let up: Response
+  try {
+    up = await fetch(url, { method: 'POST', body: fd })
+  } catch {
+    throw new Error('No pudimos conectar con Cloudinary. Revisá internet y probá de nuevo. No se guardó nada.')
+  }
+  const res = await up.json().catch(() => ({}))
+  if (!up.ok || !res.secure_url || !res.public_id) throw new Error(mensajeErrorSubida(up.status, res?.error?.message))
+  return { publicId: res.public_id, url: res.secure_url, cloudName: cfg.cloudName }
 }
 
 async function comprimir(file: File): Promise<Blob> {
@@ -1372,6 +1481,40 @@ function vistaBanners(data: Awaited<ReturnType<typeof leer>>) {
   return box
 }
 
+/** Cloud name y upload preset sin firmar, guardados en config/cloudinary. */
+function formCloudinary(config: Config) {
+  const actual = config.cloudinary ?? {}
+  const form = el('form', { class: 'card', id: 'cloudinary' })
+  const listo = cloudinaryListo()
+  form.append(el('h2', {}, ['Fotos y videos (Cloudinary) ', el('span', { class: 'ad-badge ' + (listo ? 'ad-badge--exito' : 'ad-badge--aviso') }, [listo ? 'Listo' : 'Falta configurar'])]))
+  form.append(ayuda('Las fotos (logo, portada, productos) y los videos se suben directo a tu cuenta de Cloudinary, sin servidor.'))
+  form.append(campo('Cloud name', 'cloudName', 'text', actual.cloudName || cloudinaryEntorno.cloudName || ''))
+  form.append(campo('Upload preset (sin firmar)', 'uploadPreset', 'text', actual.uploadPreset || cloudinaryEntorno.uploadPreset || ''))
+  form.append(el('small', { class: 'campo-ayuda' }, ['Cómo crearlo: en Cloudinary, Settings → Upload → Upload presets → «Add upload preset», elegí «Signing mode: Unsigned», guardá y copiá su nombre acá.']))
+  const err = el('p', { class: 'campo-error', role: 'alert' })
+  form.append(err, el('button', { class: 'btn', type: 'submit' }, ['Guardar Cloudinary']))
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const fd = new FormData(form as HTMLFormElement)
+    const cloudName = String(fd.get('cloudName') || '').trim()
+    const uploadPreset = String(fd.get('uploadPreset') || '').trim()
+    if (!validarCloudName(cloudName)) {
+      err.textContent = 'El «Cloud name» tiene solo letras, números, guiones o guiones bajos (lo ves arriba a la izquierda en Cloudinary).'
+      return
+    }
+    if (!validarUploadPreset(uploadPreset)) {
+      err.textContent = 'El «Upload preset» tiene solo letras, números, guiones o guiones bajos.'
+      return
+    }
+    err.textContent = ''
+    await update(ref(db, nodo('config/cloudinary')), { cloudName, uploadPreset })
+    cloudinaryGuardada = { ...(cloudinaryGuardada ?? {}), cloudName, uploadPreset }
+    toast('Cloudinary guardado. Ya podés subir fotos y videos.')
+    void pintar()
+  })
+  return form
+}
+
 function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Datos del negocio']))
@@ -1384,9 +1527,10 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   ul.append(el('li', {}, ['Envíos: hoy la tienda muestra solo «Retiro en el local». Más adelante se pueden sumar zonas y tarifas de envío (config → envio → zonas); con zonas cargadas vuelve a aparecer la opción de envío en el checkout.']))
   ul.append(el('li', {}, ['Medios de pago: efectivo y transferencia figuran en la tienda, pendientes de confirmación final. Mercado Pago se conecta desde «Mercado Pago»; mientras no esté conectado, el checkout ofrece reservar por WhatsApp.']))
   ul.append(el('li', {}, ['Políticas: falta cargar razón social y CUIT (abajo). Cambios y devoluciones: 30 días.']))
-  ul.append(el('li', {}, ['Fotos: la subida usa Cloudinary. Si las variables de Cloudinary no están cargadas en Netlify, la foto no se sube y te avisamos.']))
+  ul.append(el('li', {}, [cloudinaryListo() ? 'Fotos y videos: listo, se suben directo a Cloudinary.' : 'Fotos y videos: falta cargar el «Upload preset» de Cloudinary (abajo, en «Fotos y videos»). Mientras tanto se pueden pegar enlaces.']))
   pendientes.append(ul)
   box.append(pendientes)
+  box.append(formCloudinary(data.config))
   const form = el('form', { class: 'card' })
   form.append(el('h2', {}, ['Negocio']))
   form.append(campo('Nombre', 'nombre', 'text', n.nombre))
@@ -1567,7 +1711,7 @@ function vistaDiseno(data: Datos) {
           flujo.mostrar(0)
           pintarPrevia()
         }))
-        panel.append(el('small', { class: 'campo-ayuda' }, ['Ideal: PNG con fondo transparente, horizontal. Se ve sobre la barra oscura de arriba.']))
+        panel.append(el('small', { class: 'campo-ayuda' }, ['Sirve cualquier formato de imagen (PNG, JPG, WebP, SVG, AVIF…). Se ajusta solo a la barra, sin deformarse ni cortarse. Ideal: horizontal y con fondo transparente.']))
       } else {
         const m = d.marca!
         for (const [k, lab, ay] of [['linea1', 'Nombre en el logo', 'Ej: «PUNTO»'], ['acento', 'Palabra en color', 'Va pegada y en el color principal. Ej: «BICI»'], ['bajada', 'Bajada chica (opcional)', 'Una línea fina abajo. Ej: «MAR DEL PLATA»']] as const) {
@@ -1690,7 +1834,7 @@ function vistaDiseno(data: Datos) {
     guardar.textContent = 'Guardando…'
     try {
       if (d.logoModo === 'imagen' && logoNuevo?.archivo) {
-        const subida = await subirCloudinary(logoNuevo.archivo)
+        const subida = await subirCloudinary(logoNuevo.archivo, 'image', { carpeta: 'punto-bici/marca', comprimir: false })
         d.logo = { publicId: subida.publicId, url: subida.url, alt: nombreTienda }
         logoNuevo = null
       }
@@ -1840,7 +1984,7 @@ function vistaPortada(data: Datos) {
     guardar.textContent = 'Guardando…'
     try {
       if (heroNueva?.archivo) {
-        const subida = await subirCloudinary(heroNueva.archivo)
+        const subida = await subirCloudinary(heroNueva.archivo, 'image', { carpeta: 'punto-bici/portada' })
         s0.imagen = { publicId: subida.publicId, url: subida.url, alt: s0.titulo }
         heroNueva = null
       }

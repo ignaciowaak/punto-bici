@@ -35,6 +35,8 @@ import { variablesDiseno } from '../shared/diseno.ts'
 import { cotizar, TOPE_CANTIDAD } from '../shared/pedido.ts'
 import { emailValido, limpiarTelefono, nombreValido, sugerirEmail, telefonoValido } from '../shared/validar.ts'
 import type { Categoria, Producto } from '../shared/tipos.ts'
+import { indiceCircular, mediosProducto, ordenarFotos } from '../shared/galeria.ts'
+import { posterVideo, urlEntregaVideo } from '../shared/cloudinary.ts'
 
 let desmontar = () => {}
 let sinAlcance = false
@@ -480,7 +482,8 @@ function logo(): HTMLElement {
   const logoRef = dz?.logoModo === 'texto' ? undefined : dz?.logoModo === 'imagen' && dz.logo ? dz.logo : d.config.logo
   const foto = urlFoto(logoRef ?? undefined, cloud(), 'mini')
   if (foto) {
-    const img = el('img', { src: foto, alt: logoRef?.alt || d.config.negocio.nombre, width: '160', height: '44' })
+    // Cualquier formato (PNG, JPG, SVG, WebP…): se ajusta a la barra sin deformarse (ver .logo-img).
+    const img = el('img', { src: foto, alt: logoRef?.alt || d.config.negocio.nombre, class: 'logo-img', decoding: 'async', fetchpriority: 'high' })
     a.append(img)
     return a
   }
@@ -908,7 +911,7 @@ function redireccion(): string | null {
 
 function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false): HTMLElement {
   const box = el('div', { class: 'foto' })
-  const foto = (p.fotos ?? []).slice().sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))[0]
+  const foto = ordenarFotos(p.fotos)[0]
   const url = urlFoto(foto, cloud(), tamano)
   const borrosa = urlFoto(foto, cloud(), 'borrosa')
   if (!url) {
@@ -1350,6 +1353,91 @@ function paginaCategoria(main: HTMLElement) {
   paginaLista(main, cat)
 }
 
+/** Galería de la ficha: foto grande, miniaturas, flechas, teclado y deslizar. Las fotos van primero y después los videos. */
+function galeriaProducto(p: Producto): HTMLElement {
+  const medios = mediosProducto(p)
+  if (medios.length <= 1 && medios[0]?.tipo !== 'video') return fotoBox(p, 'grande', true)
+  const nube = cloud()
+  const gal = el('div', { class: 'galeria', role: 'region', 'aria-roledescription': 'galería', 'aria-label': 'Fotos y videos de ' + p.nombre, tabindex: '0' })
+  const escena = el('div', { class: 'galeria-escena' })
+  const contador = el('span', { class: 'galeria-contador', 'aria-live': 'polite' })
+  const tira = el('div', { class: 'galeria-tira', role: 'tablist', 'aria-label': 'Elegir foto o video' })
+  let actual = 0
+  const varios = medios.length > 1
+  const mostrar = (i: number, desdeUsuario = false) => {
+    actual = indiceCircular(i, 0, medios.length)
+    for (const v of escena.querySelectorAll('video')) v.pause()
+    vaciar(escena)
+    const m = medios[actual]
+    if (m.tipo === 'foto') escena.append(fotoBox({ nombre: p.nombre, fotos: [m.foto] }, 'grande', actual === 0))
+    else {
+      const box = el('div', { class: 'foto foto-video' })
+      const poster = posterVideo({ url: m.video.url, publicId: m.video.publicId, cloud: nube, poster: m.video.poster })
+      box.append(el('video', {
+        src: urlEntregaVideo({ url: m.video.url, publicId: m.video.publicId, cloud: nube }),
+        poster: poster || null,
+        controls: true,
+        playsinline: true,
+        preload: 'metadata',
+        'aria-label': m.video.titulo || 'Video de ' + p.nombre,
+      }))
+      escena.append(box)
+    }
+    if (varios) {
+      escena.append(contador)
+      contador.textContent = actual + 1 + ' / ' + medios.length
+    }
+    ;[...tira.children].forEach((b, j) => {
+      b.setAttribute('aria-selected', String(j === actual))
+      b.classList.toggle('activa', j === actual)
+    })
+    if (desdeUsuario) {
+      const mini = tira.children[actual] as HTMLElement | undefined
+      if (mini) tira.scrollTo({ left: mini.offsetLeft - tira.clientWidth / 2 + mini.clientWidth / 2, behavior: 'smooth' })
+    }
+  }
+  const marco = el('div', { class: 'galeria-marco' }, [escena])
+  gal.append(marco)
+  if (varios) {
+    const flecha = (dir: -1 | 1) => {
+      const b = el('button', { class: 'galeria-flecha galeria-flecha--' + (dir < 0 ? 'ant' : 'sig'), type: 'button', 'aria-label': dir < 0 ? 'Anterior' : 'Siguiente' }, [icono(dir < 0 ? 'chevron-left' : 'chevron-right', 22)])
+      b.addEventListener('click', () => mostrar(actual + dir, true))
+      return b
+    }
+    marco.append(flecha(-1), flecha(1))
+    medios.forEach((m, j) => {
+      const etiqueta = m.tipo === 'foto' ? 'Foto ' + (j + 1) : 'Video: ' + (m.video.titulo || p.nombre)
+      const b = el('button', { class: 'galeria-mini' + (m.tipo === 'video' ? ' galeria-mini--video' : ''), type: 'button', role: 'tab', 'aria-label': etiqueta })
+      const src = m.tipo === 'foto' ? urlFoto(m.foto, nube, 'mini') : posterVideo({ url: m.video.url, publicId: m.video.publicId, cloud: nube, poster: m.video.poster }, 200)
+      if (src) b.append(el('img', { src, alt: '', loading: 'lazy', decoding: 'async', width: '80', height: '80' }))
+      if (m.tipo === 'video') b.append(el('span', { class: 'galeria-play', 'aria-hidden': 'true' }, [icono('play', 18)]))
+      b.addEventListener('click', () => mostrar(j, true))
+      tira.append(b)
+    })
+    gal.append(tira)
+    gal.addEventListener('keydown', (ev) => {
+      if ((ev.target as HTMLElement).tagName === 'VIDEO') return
+      if (ev.key === 'ArrowLeft') mostrar(actual - 1, true)
+      else if (ev.key === 'ArrowRight') mostrar(actual + 1, true)
+      else return
+      ev.preventDefault()
+    })
+    let x0 = 0
+    let y0 = 0
+    escena.addEventListener('touchstart', (ev) => {
+      x0 = ev.touches[0].clientX
+      y0 = ev.touches[0].clientY
+    }, { passive: true })
+    escena.addEventListener('touchend', (ev) => {
+      const dx = ev.changedTouches[0].clientX - x0
+      const dy = ev.changedTouches[0].clientY - y0
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) mostrar(actual + (dx < 0 ? 1 : -1), true)
+    }, { passive: true })
+  }
+  mostrar(0)
+  return gal
+}
+
 function paginaProducto(main: HTMLElement) {
   const slug = decodeURIComponent(ruta().split('/').pop() || '')
   const p = getDatos()?.productos.find((x) => x.slug === slug)
@@ -1365,7 +1453,7 @@ function paginaProducto(main: HTMLElement) {
     cont.append(m)
   }
   const ficha = el('div', { class: 'ficha' })
-  ficha.append(fotoBox(p, 'grande', true))
+  ficha.append(galeriaProducto(p))
   const info = el('div')
   if (p.marca) info.append(el('div', { class: 'dato' }, [p.marca]))
   info.append(el('h1', { class: 'h1' }, [p.nombre]))

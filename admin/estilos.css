@@ -441,3 +441,13 @@ details.card[open] summary{margin-bottom:12px}
   .tabla-tarjetas th,.tabla-tarjetas td{display:contents}
   .tabla-tarjetas [data-etiqueta]::before{content:attr(data-etiqueta);color:var(--ad-texto-3);font-size:13px;font-weight:400}
 }
+/* Galería de fotos y videos del producto (controles mínimos) */
+.foto-item[draggable="true"]{cursor:grab}
+.foto-item .ad-badge.foto-num{background:rgba(13,13,13,.72);color:#fff}
+.foto-item .btn:disabled{opacity:.4;cursor:default}
+.foto-item > .btn{flex:none;width:100%}
+.foto-item .video-previa{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--pb-negro)}
+.foto-item .video-nombre{font-size:12px;color:var(--ad-texto-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub-videos{font-size:16px;margin:20px 0 8px}
+.enlace-config{font-weight:600;color:var(--ad-acento);text-decoration:underline}
+.pv-logo img{width:auto;height:auto;display:block}
