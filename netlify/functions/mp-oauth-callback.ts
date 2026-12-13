@@ -1,17 +1,23 @@
-import { evaluarState, type ConexionMp, type StateOAuth } from '../../shared/mp-oauth.ts'
+import { evaluarState, type StateOAuth } from '../../shared/mp-oauth.ts'
 import { dbSet, dbTx } from './_lib/db.ts'
-import { guardarTokens } from './_lib/mp.ts'
+import { cuenta } from './_lib/mp.ts'
 import { type Evento } from './_lib/http.ts'
+import { urlVueltaAdmin } from './_lib/cors.ts'
 
+/**
+ * redirect_uri registrada en la aplicación de Mercado Pago.
+ * Mercado Pago vuelve acá con ?code&state; el code se cambia en el servidor
+ * (con client_secret y code_verifier) y el navegador nunca ve los tokens.
+ */
 function volver(ok: boolean, motivo = '') {
-  const admin = (process.env.ADMIN_ORIGIN || '').replace(/\/$/, '')
-  const headers: Record<string, string> = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' }
-  if (!admin) {
+  const destinoBase = urlVueltaAdmin()
+  const headers: Record<string, string> = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
+  if (!destinoBase) {
     headers['Content-Type'] = 'text/html; charset=utf-8'
     const texto = ok ? 'Mercado Pago quedó conectado. Volvé al panel.' : 'No se pudo conectar Mercado Pago.'
     return { statusCode: 200, headers, body: `<!doctype html><meta name="robots" content="noindex"><p>${texto}</p>` }
   }
-  const destino = new URL(`${admin}/`)
+  const destino = new URL(destinoBase)
   destino.searchParams.set('mp', ok ? 'conectado' : 'error')
   if (motivo) destino.searchParams.set('motivo', motivo.slice(0, 40))
   headers.Location = destino.toString()
@@ -21,13 +27,11 @@ function volver(ok: boolean, motivo = '') {
 export const handler = async (event: Evento) => {
   if (event.httpMethod !== 'GET') return volver(false, 'metodo')
   const q = event.queryStringParameters ?? {}
+  if (q.error) return volver(false, 'cancelado')
   const code = q.code || ''
   const state = q.state || ''
-  if (!code || !state || !/^[A-Za-z0-9_-]{20,200}$/.test(state)) return volver(false, 'state')
-  const clientId = process.env.MP_CLIENT_ID
-  const clientSecret = process.env.MP_CLIENT_SECRET
-  const redirectUri = process.env.MP_REDIRECT_URI
-  if (!clientId || !clientSecret || !redirectUri || !process.env.MP_TOKEN_ENC_KEY) return volver(false, 'config')
+  if (!code || code.length > 400 || !state || !/^[A-Za-z0-9_-]{20,200}$/.test(state)) return volver(false, 'state')
+  if (!process.env.MP_CLIENT_ID || !process.env.MP_CLIENT_SECRET || !process.env.MP_REDIRECT_URI || !process.env.MP_TOKEN_ENC_KEY) return volver(false, 'config')
   const path = `oauthMp/states/${state}`
   const tx = await dbTx<StateOAuth>(path, (cur) => {
     if (evaluarState(cur, Date.now()) !== 'ok' || !cur) return undefined
@@ -36,45 +40,22 @@ export const handler = async (event: Evento) => {
   if (!tx.committed || !tx.value?.verifier) return volver(false, 'state')
   const verifier = tx.value.verifier
   await dbSet(path, null)
-  const mp = await fetch('https://api.mercadopago.com/oauth/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      grant_type: 'authorization_code',
-      code,
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      code_verifier: verifier,
-    }),
-  })
-  const body = (await mp.json().catch(() => ({}))) as {
-    access_token?: string
-    refresh_token?: string
-    public_key?: string
-    user_id?: string | number
-    expires_in?: number
-  }
-  if (!mp.ok || !body.access_token || !body.refresh_token) return volver(false, 'token')
-  let nickname = ''
-  let email = ''
-  const perfil = await fetch('https://api.mercadopago.com/users/me', { headers: { Authorization: `Bearer ${body.access_token}` } })
-  if (perfil.ok) {
-    const me = (await perfil.json().catch(() => ({}))) as { nickname?: string; email?: string }
-    nickname = String(me.nickname || '').slice(0, 80)
-    email = String(me.email || '').slice(0, 120)
-  }
-  const datos: ConexionMp = {
-    access_token: body.access_token,
-    refresh_token: body.refresh_token,
-    public_key: body.public_key,
-    user_id: body.user_id,
-    vence: Date.now() + (Number(body.expires_in) > 60 ? Number(body.expires_in) : 15552000) * 1000,
-    nickname,
-    email,
+  const c = cuenta()
+  const r = await c.intercambiarCodigo(code, verifier)
+  if (!r.ok) return volver(false, r.motivo)
+  const datos = r.datos
+  try {
+    const perfil = await fetch('https://api.mercadopago.com/users/me', { headers: { Authorization: `Bearer ${datos.access_token}` } })
+    if (perfil.ok) {
+      const me = (await perfil.json().catch(() => ({}))) as { nickname?: string; email?: string }
+      datos.nickname = String(me.nickname || '').slice(0, 80)
+      datos.email = String(me.email || '').slice(0, 120)
+    }
+  } catch {
+    /* el perfil es opcional */
   }
   try {
-    await guardarTokens(datos)
+    await c.guardar(datos)
   } catch {
     return volver(false, 'guardar')
   }

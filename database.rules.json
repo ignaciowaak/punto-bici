@@ -11,6 +11,27 @@
     "config": {
       ".read": true,
       ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
+      "mercadopago": {
+        ".validate": "newData.hasChildren(['oauthConectado', 'actualizado'])",
+        "oauthConectado": {
+          ".validate": "newData.isBoolean()"
+        },
+        "publicKey": {
+          ".validate": "newData.isString() && (newData.val() === '' || (newData.val().length <= 120 && newData.val().matches(/^(APP_USR|TEST)-[A-Za-z0-9-]+$/)))"
+        },
+        "liveMode": {
+          ".validate": "newData.isBoolean()"
+        },
+        "conectadoEn": {
+          ".validate": "newData.isNumber()"
+        },
+        "actualizado": {
+          ".validate": "newData.isNumber()"
+        },
+        "$otro": {
+          ".validate": false
+        }
+      },
       "negocio": {
         "nombre": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"

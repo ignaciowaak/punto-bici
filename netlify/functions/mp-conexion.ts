@@ -35,6 +35,8 @@ export const handler = async (event: Evento) => {
     nickname,
     email,
     vence: datos.vence,
+    conectadoEn: datos.conectadoEn || 0,
+    liveMode: datos.live_mode ?? !String(datos.public_key || '').startsWith('TEST-'),
     alerta: nodo?.alertaRenovacion || '',
   }))
 }
