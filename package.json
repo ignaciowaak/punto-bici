@@ -11,7 +11,8 @@
     "dev:admin": "vite --config vite.admin.config.ts --host 127.0.0.1 --port 5174",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "seed": "node --experimental-strip-types scripts/seed.ts",
-    "migrate:images": "node --experimental-strip-types scripts/migrate-images-to-cloudinary.ts"
+    "migrate:images": "node --experimental-strip-types scripts/migrate-images-to-cloudinary.ts",
+    "build:pages": "VITE_BASE=/punto-bici/ vite build && VITE_BASE=/punto-bici/admin/ VITE_ADMIN_OUT=dist/admin vite build --config vite.admin.config.ts && node scripts/pages-404.mjs"
   },
   "repository": {
     "type": "git",

@@ -1,4 +1,6 @@
-import { atraparFoco, el, foco, vaciar } from './dom.ts'
+import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
+
+const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
 import { icono } from './iconos.ts'
 import { srcsetFoto, urlFoto } from './img.ts'
 import {
@@ -108,7 +110,7 @@ function chipsStockOferta(): HTMLElement {
     if (activo) p.delete(param)
     else p.set(param, '1')
     const qs = p.toString()
-    box.append(el('a', { class: 'chip' + (activo ? ' activo' : ''), href: location.pathname + (qs ? '?' + qs : ''), 'aria-pressed': String(activo) }, [activo ? '✓ ' + texto : texto]))
+    box.append(el('a', { class: 'chip' + (activo ? ' activo' : ''), href: ruta() + (qs ? '?' + qs : ''), 'aria-pressed': String(activo) }, [activo ? '✓ ' + texto : texto]))
   }
   return box
 }
@@ -261,7 +263,7 @@ export function arrancar() {
   })
   if (!sessionStorage.getItem('pb_visita')) {
     sessionStorage.setItem('pb_visita', '1')
-    fetch('/api/registrar-visita', { method: 'POST' }).catch(() => {})
+    fetch(API + '/api/registrar-visita', { method: 'POST' }).catch(() => {})
   }
   void cargarDatos().then(() => pintar())
   pintar()
@@ -274,7 +276,7 @@ function onClick(e: MouseEvent) {
     const url = new URL(a.href, location.origin)
     if (url.origin === location.origin && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
       e.preventDefault()
-      navegar(url.pathname + url.search + url.hash)
+      navegar(sinBase(url.pathname) + url.search + url.hash)
       return
     }
   }
@@ -328,8 +330,8 @@ function onClick(e: MouseEvent) {
   if (target.closest('[data-sin-alcance]')) {
     e.preventDefault()
     sinAlcance = true
-    const limpia = urlSinAmbito(location.pathname, location.search)
-    if (limpia !== location.pathname + location.search) navegar(limpia, true)
+    const limpia = urlSinAmbito(ruta(), location.search)
+    if (limpia !== ruta() + location.search) navegar(limpia, true)
     else pintar()
   }
   const sug = target.closest<HTMLElement>('[data-sug]')
@@ -353,12 +355,12 @@ function onSubmit(e: Event) {
 }
 
 function navegar(url: string, reemplazar = false) {
-  if (url === location.pathname + location.search) {
+  if (url === ruta() + location.search) {
     cerrarPaneles()
     return
   }
-  if (reemplazar) history.replaceState({}, '', url)
-  else history.pushState({}, '', url)
+  if (reemplazar) history.replaceState({}, '', conBase(url))
+  else history.pushState({}, '', conBase(url))
   cerrarPaneles()
   pintar()
   window.scrollTo(0, 0)
@@ -387,9 +389,9 @@ function pintar() {
     app.querySelector('button')?.addEventListener('click', () => void cargarDatos())
     return
   }
-  if (location.pathname !== ultimaRuta) {
+  if (ruta() !== ultimaRuta) {
     sinAlcance = false
-    ultimaRuta = location.pathname
+    ultimaRuta = ruta()
   }
   const redir = redireccion()
   if (redir) {
@@ -431,16 +433,16 @@ function pintar() {
   canon.setAttribute('href', location.origin + location.pathname)
   const robots = document.querySelector('meta[name="robots"]') || document.head.appendChild(document.createElement('meta'))
   robots.setAttribute('name', 'robots')
-  const noindex = /\/(checkout|pago|pedido|buscar)/.test(location.pathname) || location.search.length > 0
+  const noindex = /\/(checkout|pago|pedido|buscar)/.test(ruta()) || location.search.length > 0
   robots.setAttribute('content', noindex ? 'noindex' : 'index,follow')
   requestAnimationFrame(() => foco(main))
 }
 
 function esMinimo() {
-  return location.pathname === '/checkout' || location.pathname.startsWith('/pago/')
+  return ruta() === '/checkout' || ruta().startsWith('/pago/')
 }
 function esFicha() {
-  return location.pathname.startsWith('/producto/')
+  return ruta().startsWith('/producto/')
 }
 
 function aplicarColores() {
@@ -666,7 +668,7 @@ function navDesk(): HTMLElement {
     const item = el('div', { class: 'nav-item' })
     const href = dep.tipo === 'enlace' ? linkSeguro(dep.href) || '/' : `/categoria/${dep.ruta}`
     const link = el('a', { href }, [dep.nombreCorto || dep.nombre])
-    if (location.pathname === href || location.pathname.startsWith(href + '/')) link.setAttribute('aria-current', 'page')
+    if (ruta() === href || ruta().startsWith(href + '/')) link.setAttribute('aria-current', 'page')
     item.append(link)
     const hijos = dep.tipo === 'enlace' ? [] : hijosVisibles(dep.id)
     if (hijos.length) {
@@ -795,7 +797,7 @@ function bottom(): HTMLElement {
   const nav = el('nav', { class: 'bottom', 'aria-label': t('secciones') })
   for (const item of getDatos()!.config.navInferior ?? []) {
     const a = el('a', { href: item.href })
-    if (location.pathname === item.href) a.classList.add('activo')
+    if (ruta() === item.href) a.classList.add('activo')
     a.append(icono(item.icono || 'circle', 22))
     a.append(item.texto)
     nav.append(a)
@@ -876,7 +878,7 @@ function alcanceActual(): Categoria | null {
   const d = getDatos()
   if (!d) return null
   return resolverAlcance({
-    pathname: location.pathname,
+    pathname: ruta(),
     search: location.search,
     categorias: Object.values(d.categorias),
     sinAlcance,
@@ -884,7 +886,7 @@ function alcanceActual(): Categoria | null {
 }
 
 function categoriaActual(): Categoria | null {
-  const m = location.pathname.match(/^\/categoria\/(.+)$/)
+  const m = ruta().match(/^\/categoria\/(.+)$/)
   if (!m) return null
   const d = getDatos()
   if (!d) return null
@@ -892,13 +894,13 @@ function categoriaActual(): Categoria | null {
 }
 
 function redireccion(): string | null {
-  const m = location.pathname.match(/^\/categoria\/(.+)$/)
+  const m = ruta().match(/^\/categoria\/(.+)$/)
   if (!m || !getDatos()) return null
-  const ruta = decodeURIComponent(m[1])
-  if (Object.values(getDatos()!.categorias).some((c) => c.ruta === ruta)) return null
+  const rutaCat = decodeURIComponent(m[1])
+  if (Object.values(getDatos()!.categorias).some((c) => c.ruta === rutaCat)) return null
   const map = getDatos()!.redirecciones
-  const cola = ruta.split('/').pop() || ''
-  return map[claveRedireccion(ruta)] || map[ruta] || map[claveRedireccion(cola)] || map[cola] || null
+  const cola = rutaCat.split('/').pop() || ''
+  return map[claveRedireccion(rutaCat)] || map[rutaCat] || map[claveRedireccion(cola)] || map[cola] || null
 }
 
 function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false): HTMLElement {
@@ -972,7 +974,7 @@ function tarjeta(p: Producto, i: number): HTMLElement {
 }
 
 function renderPagina(main: HTMLElement) {
-  const path = location.pathname
+  const path = ruta()
   if (path === '/') return paginaInicio(main)
   if (path === '/productos') return paginaLista(main, null)
   if (path.startsWith('/categoria/')) return paginaCategoria(main)
@@ -1152,7 +1154,7 @@ function bannersEn(parent: HTMLElement, ubicacion: string) {
     if (b.titulo) txt.append(el('strong', {}, [b.titulo]))
     txt.append(el('div', {}, [b.texto]))
     box.append(txt)
-    if (href) box.addEventListener('click', () => fetch('/api/registrar-clic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.id }) }).catch(() => {}))
+    if (href) box.addEventListener('click', () => fetch(API + '/api/registrar-clic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.id }) }).catch(() => {}))
     parent.append(box)
   }
 }
@@ -1219,7 +1221,7 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
       const p = new URLSearchParams(location.search)
       if (input.value.trim()) p.set('qf', input.value.trim())
       else p.delete('qf')
-      navegar(`${location.pathname}?${p}`)
+      navegar(`${ruta()}?${p}`)
     })
     cont.append(form)
     const chips = el('div', { class: 'tira' })
@@ -1241,7 +1243,7 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
   sel.addEventListener('change', () => {
     const p = new URLSearchParams(location.search)
     p.set('orden', sel.value)
-    navegar(`${location.pathname}?${p}`)
+    navegar(`${ruta()}?${p}`)
   })
   barraF.append(sel)
   barraF.append(chipsStockOferta())
@@ -1265,7 +1267,7 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
         const p = new URLSearchParams(location.search)
         if (activo) p.delete(f)
         else p.set(f, val)
-        navegar(`${location.pathname}?${p}`)
+        navegar(`${ruta()}?${p}`)
       })
       barraF.append(btn)
     }
@@ -1274,7 +1276,7 @@ function paginaLista(main: HTMLElement, cat: Categoria | null) {
   if (!items.length) {
     const texto = qf ? tx('sinResultados', { q: qf }) : params.toString() ? t('sinFiltros') : cat?.nombre ? t('vacioCategoria') : t('sinFiltros')
     cont.append(el('p', {}, [texto]))
-    if (qf || params.toString()) cont.append(el('a', { class: 'btn btn-sec', href: location.pathname }, [t('limpiar') || 'Limpiar']))
+    if (qf || params.toString()) cont.append(el('a', { class: 'btn btn-sec', href: ruta() }, [t('limpiar') || 'Limpiar']))
   }
   const paginaSize = 24
   let mostrados = paginaSize
@@ -1346,7 +1348,7 @@ function paginaCategoria(main: HTMLElement) {
 }
 
 function paginaProducto(main: HTMLElement) {
-  const slug = decodeURIComponent(location.pathname.split('/').pop() || '')
+  const slug = decodeURIComponent(ruta().split('/').pop() || '')
   const p = getDatos()?.productos.find((x) => x.slug === slug)
   if (!p || p.visible === false) return pagina404(main)
   const d = getDatos()!
@@ -1414,7 +1416,7 @@ function paginaProducto(main: HTMLElement) {
   btn.addEventListener('click', () => {
     if (stock <= 0) {
       const contacto = prompt(t('avisar'))
-      if (contacto) void fetch('/api/avisar-stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productoId: p.id, contacto, empresa: '' }) })
+      if (contacto) void fetch(API + '/api/avisar-stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productoId: p.id, contacto, empresa: '' }) })
       return
     }
     if (p.variantes && Object.keys(p.variantes).length && !variante) {
@@ -1486,7 +1488,7 @@ function paginaProducto(main: HTMLElement) {
 }
 
 function barraFicha(): HTMLElement {
-  const slug = decodeURIComponent(location.pathname.split('/').pop() || '')
+  const slug = decodeURIComponent(ruta().split('/').pop() || '')
   const p = getDatos()?.productos.find((x) => x.slug === slug)
   const bar = el('div', { class: 'ficha-bar' })
   if (!p) return bar
@@ -1636,7 +1638,7 @@ function paginaTurno(main: HTMLElement) {
     ev.preventDefault()
     const fd = new FormData(form)
     const body = Object.fromEntries(fd.entries())
-    const res = await fetch('/api/solicitar-turno', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const res = await fetch(API + '/api/solicitar-turno', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const data = await res.json().catch(() => ({}))
     const box = el('div', { class: res.ok ? 'ok' : 'alerta', role: 'status' })
     box.textContent = res.ok ? `${t('turnoOk')} ${data.id || ''}` : t('turnoError')
@@ -1756,7 +1758,7 @@ function paginaArrepentimiento(main: HTMLElement) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const body = Object.fromEntries(new FormData(form).entries())
-    const res = await fetch('/api/arrepentimiento', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const res = await fetch(API + '/api/arrepentimiento', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const data = await res.json().catch(() => ({}))
     const box = el('div', { class: res.ok ? 'ok' : 'alerta', role: 'status' })
     box.textContent = res.ok ? tx('arrepOk', { codigo: data.codigo || '' }) : t('turnoError')
@@ -1778,7 +1780,7 @@ function paginaPedido(main: HTMLElement) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     const fd = new FormData(form)
-    const res = await fetch(`/api/estado-pedido?pedido=${encodeURIComponent(String(fd.get('pedido')))}&email=${encodeURIComponent(String(fd.get('email')))}&dni=${encodeURIComponent(String(fd.get('dni') || ''))}`)
+    const res = await fetch(`${API}/api/estado-pedido?pedido=${encodeURIComponent(String(fd.get('pedido')))}&email=${encodeURIComponent(String(fd.get('email')))}&dni=${encodeURIComponent(String(fd.get('dni') || ''))}`)
     const data = await res.json().catch(() => ({}))
     vaciar(out)
     if (!res.ok) out.append(el('p', { class: 'alerta' }, [t('noEncontramosPedido')]))
@@ -1902,7 +1904,7 @@ function paginaCheckout(main: HTMLElement) {
     pagar.before(avisoPagos)
     pagar.disabled = true
   }
-  void fetch('/api/pagos-disponibles')
+  void fetch(API + '/api/pagos-disponibles')
     .then(async (r) => {
       const data = (await r.json().catch(() => ({}))) as { disponible?: boolean }
       if (estadoBotonPago({ ok: r.ok, disponible: data.disponible }) === 'cobrar') pagar.disabled = false
@@ -1995,7 +1997,7 @@ function paginaCheckout(main: HTMLElement) {
       promos: d.promos,
       config: d.config,
     })
-    const res = await fetch('/api/crear-pedido', {
+    const res = await fetch(API + '/api/crear-pedido', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2053,7 +2055,7 @@ function precioVisto(it: ItemCarrito): number {
 
 function paginaPago(main: HTMLElement) {
   const cont = el('div', { class: 'contenedor pagina pago-estado' })
-  const cual = location.pathname.split('/')[2]
+  const cual = ruta().split('/')[2]
   const params = new URLSearchParams(location.search)
   const guardado = sessionStorage.getItem('pb_pedido_pendiente')
   const local = guardado ? (JSON.parse(guardado) as { id?: string; email?: string; token?: string }) : {}
@@ -2072,7 +2074,7 @@ function paginaPago(main: HTMLElement) {
     if (local.email) q.set('email', local.email)
     const paymentId = params.get('payment_id') || params.get('collection_id')
     if (paymentId) q.set('payment_id', paymentId)
-    const res = await fetch('/api/estado-pedido?' + q.toString())
+    const res = await fetch(API + '/api/estado-pedido?' + q.toString())
     const data = await res.json().catch(() => ({}))
     if (res.ok && (data.estado === 'pagado' || data.estado === 'pagado_revisar_stock' || data.estado === 'preparando')) {
       titulo.textContent = t('pagoOkTitulo')
@@ -2281,9 +2283,9 @@ function pulso() {
 function tituloDoc(): string {
   const d = getDatos()
   const base = d?.config.negocio.nombre || 'Punto Bici'
-  if (location.pathname === '/') return d?.config.seo?.inicio?.titulo || base
-  if (location.pathname.startsWith('/producto/')) {
-    const slug = decodeURIComponent(location.pathname.split('/').pop() || '')
+  if (ruta() === '/') return d?.config.seo?.inicio?.titulo || base
+  if (ruta().startsWith('/producto/')) {
+    const slug = decodeURIComponent(ruta().split('/').pop() || '')
     const p = d?.productos.find((x) => x.slug === slug)
     return p ? `${p.seoTitulo || p.nombre} | ${base}` : base
   }
@@ -2294,7 +2296,7 @@ function tituloDoc(): string {
 
 function descripcionDoc(): string {
   const d = getDatos()
-  if (location.pathname === '/') return d?.config.seo?.inicio?.descripcion || ''
+  if (ruta() === '/') return d?.config.seo?.inicio?.descripcion || ''
   const cat = categoriaActual()
   if (cat) return `${cat.nombre} en ${d?.config.negocio.ciudad || ''}. ${t('retiroGratis')}`
   return d?.config.seo?.inicio?.descripcion || ''
