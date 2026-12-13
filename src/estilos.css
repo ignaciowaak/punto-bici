@@ -253,3 +253,29 @@ body.sin-bottom .toast,body.minimo .toast{bottom:16px}
 .redes{display:flex;gap:8px;flex-wrap:wrap}
 .redes a{min-height:44px;display:inline-flex;align-items:center;gap:6px}
 .oculto{display:none!important}
+
+/* Inicio: ofertas, taller, reseñas y ubicación */
+.seccion-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.seccion-ofertas{background:#FFF4F4;border:2px solid var(--pb-rojo);border-radius:14px;padding:16px;margin-top:16px}
+.taller-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+.taller-card{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.taller-precio{font-size:30px;font-weight:800;color:#fff;line-height:1.1}
+.taller-card small{opacity:.85}
+.taller-acciones{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.badge-google{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:1px solid var(--pb-gris-300);border-radius:999px;padding:8px 16px;text-decoration:none;color:var(--pb-tinta);margin-bottom:12px}
+.estrellas{color:#E8A317;letter-spacing:2px}
+.resenas{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.resena{background:var(--pb-gris-100);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.resena p{margin:0;flex:1}
+.resena-autor{display:flex;flex-direction:column}
+.resena-autor small{opacity:.75}
+.ubicacion-grid{display:grid;gap:16px}
+.ubicacion-dir{display:flex;gap:8px;align-items:center;font-size:18px;margin:0 0 8px}
+.ubicacion-acciones{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 16px}
+.mapa-embed{width:100%;min-height:300px;border:0;border-radius:14px;background:var(--pb-gris-100)}
+.chips-rapidos{display:inline-flex;gap:8px;flex-wrap:wrap}
+.chips-rapidos .chip{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.chips-rapidos .chip.activo{color:#fff}
+.filtro-nombre{font-weight:700;font-size:14px;align-self:center;margin-left:4px}
+@media(min-width:1024px){.ubicacion-grid{grid-template-columns:1fr 1fr}.mapa-embed{min-height:420px}}
+

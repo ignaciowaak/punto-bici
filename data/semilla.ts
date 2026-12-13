@@ -289,8 +289,8 @@ const PRODUCTOS: Producto[] = [
     destacado: true,
     orden: 6,
     dato: 'Colocación en el local',
-    descripcionCorta: 'Disco de freno. El precio de ejemplo incluye la colocación en el local.',
-    descripcion: 'Disco de freno. El nombre de ejemplo dice «colocado»: confirmá en el local si la instalación entra en el precio.',
+    descripcionCorta: 'Disco de freno con colocación en el taller.',
+    descripcion: 'Disco de freno con colocación en el taller de Punto Bici. Escribinos por WhatsApp para confirmar la compatibilidad con tu bici.',
     compat: 'Confirmá el diámetro y si tu maza es de 6 tornillos o center lock.',
     attrs: { freno: 'disco-mecanico' },
   }),
@@ -307,7 +307,7 @@ const PRODUCTOS: Producto[] = [
     dato: 'Elegí el rodado',
     descripcionCorta: 'Cubierta de montaña. Hay que elegir el rodado.',
     descripcion: 'Cubierta MTB. Elegí el rodado antes de agregarla al carrito.',
-    compat: 'Disponible en R26 y R29 en este ejemplo.',
+    compat: 'Disponible en R26 y R29. Elegí el rodado de tu rueda.',
     variantes: {
       r26: { nombre: 'R26', stock: 3, precio: 24000 },
       r29: { nombre: 'R29', stock: 5, precio: 26000 },
@@ -339,7 +339,7 @@ const PRODUCTOS: Producto[] = [
     stock: 10,
     dato: '7v',
     descripcionCorta: 'Cadena para transmisión de 7 velocidades.',
-    descripcion: 'Cadena de 7 velocidades. Ejemplo con una promoción porcentual.',
+    descripcion: 'Cadena para transmisiones de 7 velocidades.',
     compat: 'Transmisión de 7v.',
     attrs: { velocidades: '7' },
   }),
@@ -390,7 +390,7 @@ const TEXTOS: Record<string, string> = {
   deshacer: 'Deshacer',
   seguirComprando: 'Seguir comprando',
   pagasCon: 'Pagás con Mercado Pago. Compra protegida.',
-  envioDespues: 'El envío se calcula en el siguiente paso.',
+  envioDespues: 'Pagás en efectivo, por transferencia o con Mercado Pago.',
   retiroGratis: 'Retiro en el local: gratis',
   agregarAviso: 'Agregaste {nombre}',
   verCarrito: 'Ver carrito',
@@ -406,15 +406,15 @@ const TEXTOS: Record<string, string> = {
   cerradoHoy: 'Cerrado · abrimos hoy a las {hora}',
   cerradoCuando: 'Cerrado · abrimos {cuando} a las {hora}',
   feriado: 'Cerrado hoy por {motivo} · abrimos {cuando} a las {hora}',
-  envioEjemplo: 'Costo de envío de ejemplo',
-  preciosEjemplo: 'Precios y costos de envío de ejemplo, a confirmar por el local.',
+  envioEjemplo: 'Costo de envío a confirmar',
+  preciosEjemplo: 'Retiro gratis en el local: Neuquén 2176 (Colón y Neuquén).',
   pagar: 'Pagar con Mercado Pago',
   pagarConTotal: 'Pagar con Mercado Pago · {total}',
   preparandoPago: 'Preparando tu pago…',
   pagoTarda: 'Está tardando más de lo normal. Reintentá.',
   errorPago: 'No pudimos iniciar el pago. No se cobró nada. Reintentá o escribinos.',
   pagoSeguro: 'Vas a pagar en Mercado Pago de forma segura. Podés usar tarjeta, débito o dinero en cuenta.',
-  pagosNoDisponibles: 'Pagos no disponibles por el momento',
+  pagosNoDisponibles: 'Por ahora el pago online no está habilitado. Reservá tu pedido por WhatsApp y pagás en efectivo o por transferencia al retirar.',
   cambiosCheckout: 'Algunos productos cambiaron mientras comprabas. Revisalos y seguimos.',
   actualizarCarrito: 'Actualizar carrito',
   pedidoSinPagar: 'Tenés un pedido sin pagar ({id}).',
@@ -474,11 +474,11 @@ const TEXTOS: Record<string, string> = {
   descripcion: 'Descripción',
   especificaciones: 'Especificaciones',
   compatibilidad: 'Compatibilidad',
-  enviosGarantia: 'Envíos y garantía',
+  enviosGarantia: 'Retiro, cambios y garantía',
   tambien: 'También te puede servir',
   cantidad: 'Cantidad',
   garantia: 'Garantía legal de 6 meses en productos nuevos.',
-  cambios10: 'Cambios dentro de los 10 días con el producto sin uso.',
+  cambios10: 'Cambios y devoluciones dentro de los 30 días, con el producto sin uso.',
   noDisponible: 'Esta categoría no está disponible.',
   paginaNoExiste: 'Esta página no existe.',
   paginaNoExisteTexto: 'Probá buscando o mirá las categorías.',
@@ -515,8 +515,8 @@ const TEXTOS: Record<string, string> = {
   whatsappProducto: 'Hola! Quiero consultar por {nombre} ({codigo}): {link}',
   whatsappBusqueda: 'Hola! Busqué «{q}» en la web y no lo encontré.',
   whatsapp404: 'Hola! Llegué a una página que no existe: {url}',
-  sinNumero: 'El WhatsApp del local todavía no está publicado. Podés visitarnos en Zona Centro.',
-  modeloLegal: 'Texto modelo para que lo revise el contador o el abogado del local.',
+  sinNumero: 'Podés visitarnos en Neuquén 2176 (Colón y Neuquén), Mar del Plata.',
+  modeloLegal: '',
   defensa: 'Defensa del Consumidor',
   arrepentimiento: 'Botón de arrepentimiento',
   preciosFinales: 'Precios finales, IVA incluido.',
@@ -612,6 +612,15 @@ function bloques(pars: string[]): { tipo: string; texto: string }[] {
   return pars.map((texto) => ({ tipo: 'p', texto }))
 }
 
+/** Reseñas reales de Google Maps (5 estrellas), copiadas de la ficha pública de PUNTO BICI. */
+export const RESENAS = [
+  { nombre: 'Naty Alfonso', detalle: 'Local Guide · hace 2 semanas', estrellas: 5, texto: '¡Excelente atención de los chicos de Punto Bici! Les llevé mi bici nueva para armar y me la dejaron impecable de un día para el otro. Súper rápidos, prolijos y muy buena onda para asesorarme. ¡Súper recomendables!' },
+  { nombre: 'Mariano Andres Casanova', detalle: 'Local Guide · hace un mes', estrellas: 5, texto: 'Impecable la atención y la amabilidad de todos. Muy buen servicio, precio calidad servicio, excelentes! Muy recomendable ❤️' },
+  { nombre: 'Sergio Romero', detalle: 'Local Guide · hace 2 meses', estrellas: 5, texto: 'Atención excelente en el local y orientación precisa para solucionar las necesidades del cliente 💪🏻💪🏻💪🏻' },
+  { nombre: 'Juan Jose Jara', detalle: 'hace 3 meses', estrellas: 5, texto: 'Muy buena atención exelente servicio y confianza con el trabajo es recomendable' },
+  { nombre: 'chi chin', detalle: 'hace 3 meses', estrellas: 5, texto: 'Exelente atención y muy buenos precios !!' },
+]
+
 export function construirSemilla(ahora = Date.parse('2026-12-05T15:00:00Z')) {
   const crudo: Record<string, Categoria> = {}
   aplanar(ARBOL, null, crudo)
@@ -682,38 +691,45 @@ export function construirSemilla(ahora = Date.parse('2026-12-05T15:00:00Z')) {
     version: ahora,
     negocio: {
       nombre: 'Punto Bici',
-      direccion: 'Zona Centro, Mar del Plata',
-      direccionConfirmada: false,
+      direccion: 'Neuquén 2176 (Colón y Neuquén), Mar del Plata',
+      esquina: 'Colón y Neuquén',
+      direccionConfirmada: true,
       ciudad: 'Mar del Plata',
       provincia: 'Buenos Aires',
       telefono: '',
-      whatsapp: '',
+      whatsapp: '5492233469795',
       email: '',
       cuit: '',
       razonSocial: '',
       condicionIva: '',
       lat: null,
       lng: null,
-      mapaUrl: '',
-      redes: { ig: '', fb: '', tiktok: '' },
+      mapaUrl: 'https://maps.app.goo.gl/HeTJqeKNxF9JW7736?g_st=ic',
+      mapaEmbed: 'https://www.google.com/maps?q=PUNTO+BICI+Neuqu%C3%A9n+2176+Mar+del+Plata&output=embed',
+      // PENDIENTE: razón social y CUIT para las políticas (se cargan en el panel, «Datos del negocio»).
+      legalesPendiente: true,
+      redes: { ig: 'https://www.instagram.com/puntobici_/', fb: '', tiktok: '' },
     },
     horarios,
     cierres: {},
+    // Hoy solo retiro en el local. Las zonas y tarifas de envío se pueden sumar más adelante desde el panel.
     envio: {
-      ejemplo: true,
-      nota: 'Estos costos de envío son de ejemplo. El local los tiene que confirmar.',
-      preparacion: 'Te avisamos por WhatsApp cuando esté listo (generalmente en 24 h hábiles). Texto de ejemplo.',
+      ejemplo: false,
+      nota: 'Retiro gratis en el local: Neuquén 2176 (Colón y Neuquén), Mar del Plata.',
+      preparacion: 'Te avisamos por WhatsApp cuando esté listo para retirar (generalmente en 24 h hábiles).',
       gratisDesde: null,
-      zonas: {
-        z1: { nombre: 'Zona 1 · Centro y alrededores (ejemplo)', costo: 3500, barrios: ['Centro', 'La Perla', 'Playa Grande', 'Güemes'] },
-        z2: { nombre: 'Zona 2 · Barrios intermedios (ejemplo)', costo: 5500, barrios: ['Parque Luro', 'Don Bosco', 'Los Troncos', 'Chauvin'] },
-        z3: { nombre: 'Zona 3 · Periferia (ejemplo)', costo: 8000, barrios: ['Batán', 'Sierra de los Padres', 'Camet'] },
-      },
+      zonas: {},
     },
-    pagos: { cuotas: { activo: false, cantidad: 3, sinInteres: false } },
+    // PENDIENTE de confirmación final del local: efectivo y transferencia (Mercado Pago se conecta desde el panel).
+    pagos: { cuotas: { activo: false, cantidad: 3, sinInteres: false }, medios: ['Efectivo', 'Transferencia', 'Mercado Pago'], mediosPendiente: true },
     stock: { umbralBajo: 3 },
-    resenas: { puntaje: null, cantidad: null, url: '', testimonios: [] },
-    aviso: { activo: true, texto: 'Precios y costos de envío de ejemplo, a confirmar por el local.' },
+    resenas: {
+      puntaje: 5,
+      cantidad: 181,
+      url: 'https://maps.app.goo.gl/HeTJqeKNxF9JW7736?g_st=ic',
+      testimonios: RESENAS,
+    },
+    aviso: { activo: false, texto: '' },
     sinonimos: {
       cubierta: ['neumatico', 'goma'],
       camara: ['tubo'],
@@ -734,7 +750,7 @@ export function construirSemilla(ahora = Date.parse('2026-12-05T15:00:00Z')) {
       {
         id: 's1',
         titulo: 'Repuestos, accesorios y service para tu bici',
-        subtitulo: 'Retiro en Zona Centro o envío en Mar del Plata.',
+        subtitulo: 'Taller y repuestos en Neuquén 2176 (Colón y Neuquén), Mar del Plata.',
         boton: 'Ver repuestos',
         botonHref: '/productos',
         enlace: 'Pedir turno de service',
@@ -754,60 +770,61 @@ export function construirSemilla(ahora = Date.parse('2026-12-05T15:00:00Z')) {
       {
         id: 's3',
         titulo: 'Retiro gratis en el local',
-        subtitulo: 'O envío dentro de Mar del Plata. Los costos publicados son de ejemplo.',
-        boton: 'Ver envíos',
-        botonHref: '/envios-y-retiro',
+        subtitulo: 'Comprá online y retirá en Neuquén 2176 (Colón y Neuquén).',
+        boton: 'Cómo llegar',
+        botonHref: '/contacto',
         alt: '',
         activo: true,
       },
     ],
     atajos: [
-      { id: 'service', titulo: 'Service completo', texto: 'Incluye limpieza y siliconado', href: '/servicios/turno?servicio=completo', icono: 'wrench' },
+      { id: 'service', titulo: 'Service completo $39.000', texto: 'Mano de obra. Repuestos aparte', href: '/servicios/turno?servicio=completo', icono: 'wrench' },
       { id: 'presupuesto', titulo: 'Presupuesto sin cargo', texto: 'Te decimos qué necesita', href: '/servicios/turno?servicio=presupuesto', icono: 'tag' },
-      { id: 'retiro', titulo: 'Retiro y envío', texto: 'En Mar del Plata', href: '/envios-y-retiro', icono: 'truck' },
+      { id: 'retiro', titulo: 'Retiro en el local', texto: 'Colón y Neuquén', href: '/contacto', icono: 'truck' },
       { id: 'wa', titulo: 'WhatsApp', texto: 'Consultanos', href: '/contacto', icono: 'whatsapp', accion: 'whatsapp' },
     ],
     servicios: {
-      intro: 'Revisamos, ajustamos y dejamos tu bici lista para rodar. El turno se confirma por WhatsApp: no es una reserva automática.',
+      intro: 'Service completo a $39.000 (mano de obra; los repuestos se cotizan aparte) y presupuesto sin cargo. El turno se confirma por WhatsApp.',
       paquetes: [
         { id: 'basico', nombre: 'Service básico', resumen: 'Ajuste y revisión general.', incluye: ['Ajuste de cambios y frenos', 'Revisión de cubiertas y rayos', 'Control de tornillería'], precioDesde: null },
-        { id: 'completo', nombre: 'Service completo', resumen: 'Incluye limpieza y siliconado.', incluye: ['Todo el service básico', 'Limpieza y siliconado', 'Lubricación de la transmisión'], precioDesde: null },
-        { id: 'presupuesto', nombre: 'Presupuesto sin cargo', resumen: 'Te decimos qué necesita y cuánto sale.', incluye: ['Revisión en el local', 'Detalle de lo que hace falta', 'Sin cargo, si el local mantiene esta política'], precioDesde: null },
+        { id: 'completo', nombre: 'Service completo', resumen: 'Incluye limpieza y siliconado.', incluye: ['Todo el service básico', 'Limpieza y siliconado', 'Lubricación de la transmisión'], precioDesde: 39000, nota: 'Mano de obra. Los repuestos se cotizan aparte.' },
+        { id: 'presupuesto', nombre: 'Presupuesto sin cargo', resumen: 'Te decimos qué necesita y cuánto sale.', incluye: ['Revisión en el local', 'Detalle de lo que hace falta', 'Sin cargo'], precioDesde: null, nota: 'Sin cargo.' },
       ],
       otros: ['Cambio de cubierta o cámara', 'Frenos', 'Transmisión', 'Centrado de ruedas'],
     },
     comoComprar: [
       { titulo: 'Elegí', texto: 'Buscá el repuesto y agregalo al carrito.' },
-      { titulo: 'Pagá con Mercado Pago', texto: 'Tarjeta, débito o dinero en cuenta.' },
-      { titulo: 'Retirá o recibí', texto: 'Retiro gratis en el local o envío en Mar del Plata.' },
+      { titulo: 'Pagá', texto: 'Efectivo, transferencia o Mercado Pago.' },
+      { titulo: 'Retirá', texto: 'Retiro gratis en Neuquén 2176 (Colón y Neuquén).' },
     ],
     confianza: [
-      { icono: 'truck', titulo: 'Envíos a la zona', texto: 'Dentro de Mar del Plata. Costos de ejemplo.' },
+      { icono: 'truck', titulo: 'Retiro en el local', texto: 'Gratis, en Colón y Neuquén.' },
       { icono: 'shield', titulo: 'Productos con garantía', texto: 'Garantía legal de 6 meses en productos nuevos.' },
-      { icono: 'credit-card', titulo: 'Mercado Pago', texto: 'Pagás en Mercado Pago, con tarjeta, débito o dinero en cuenta.' },
+      { icono: 'credit-card', titulo: 'Medios de pago', texto: 'Efectivo, transferencia y Mercado Pago.' },
       { icono: 'bike', titulo: 'Asesoramiento', texto: 'Te ayudamos a elegir el repuesto.' },
     ],
     nosotros: {
       titulo: 'Quiénes somos',
       parrafos: [
-        'Punto Bici es una bicicletería de la Zona Centro de Mar del Plata. Vendemos repuestos y accesorios y hacemos service.',
-        'La dirección exacta, el teléfono y las fotos del local los carga el comercio desde el panel.',
+        'Punto Bici es una bicicletería de Mar del Plata, en Neuquén 2176 (Colón y Neuquén). Vendemos repuestos y accesorios y tenemos taller propio.',
+        'Service completo a $39.000 (mano de obra) y presupuesto sin cargo. Consultanos por WhatsApp la compatibilidad y la colocación de repuestos.',
       ],
     },
     faq: [
       { q: '¿Cuánto tarda un service?', a: 'Depende del trabajo. Te confirmamos el día por WhatsApp cuando pedís el turno.' },
       { q: '¿Los repuestos del service se pagan aparte?', a: 'Sí. El valor del service y el de los repuestos se confirman en el presupuesto.' },
       { q: '¿Hace falta turno?', a: 'Para service, sí: dejá tus datos y el local te confirma. No es una reserva automática.' },
-      { q: '¿Qué medios de pago hay?', a: 'El pago online es solo con Mercado Pago (Checkout Pro): tarjeta, débito o dinero en cuenta.' },
+      { q: '¿Qué medios de pago hay?', a: 'Efectivo, transferencia y Mercado Pago.' },
+      { q: '¿Puedo cambiar o devolver un producto?', a: 'Sí, dentro de los 30 días, con el producto sin uso y en su envase.' },
     ],
     legales: {
       terminos: {
         titulo: 'Términos y condiciones',
         actualizado: '5/12/2026',
         bloques: bloques([
-          'Texto modelo para que lo revise el contador o el abogado del local.',
-          'La compra se paga únicamente con Mercado Pago (Checkout Pro). El sitio te redirige a Mercado Pago para pagar con tarjeta, débito o dinero en cuenta.',
-          'Los precios publicados son finales, con IVA incluido, salvo que el local indique otra cosa. Los costos de envío marcados como ejemplo tienen que confirmarse.',
+          'Al comprar en esta tienda aceptás estas condiciones. Punto Bici atiende en Neuquén 2176 (Colón y Neuquén), Mar del Plata.',
+          'Podés pagar en efectivo, por transferencia o con Mercado Pago.',
+          'Los precios publicados son finales, con IVA incluido. Las compras se retiran en el local.',
           'El stock se descuenta cuando Mercado Pago aprueba el pago. Si el pago queda pendiente, el stock no se reserva.',
         ]),
       },
@@ -815,42 +832,44 @@ export function construirSemilla(ahora = Date.parse('2026-12-05T15:00:00Z')) {
         titulo: 'Política de privacidad',
         actualizado: '5/12/2026',
         bloques: bloques([
-          'Texto modelo. Ley 25.326 de Protección de Datos Personales. La Agencia de Acceso a la Información Pública es el órgano de control.',
+          'Tratamos tus datos según la Ley 25.326 de Protección de Datos Personales. La Agencia de Acceso a la Información Pública es el órgano de control.',
           'Pedimos nombre, email y celular para gestionar el pedido, el turno o el botón de arrepentimiento. No vendemos esos datos.',
           'El pago lo procesa Mercado Pago. No guardamos los datos de la tarjeta.',
           'Podemos medir visitas de forma agregada para saber cuánta gente entra a la tienda.',
         ]),
       },
       cambios: {
-        titulo: 'Cambios y garantía',
-        actualizado: '5/12/2026',
+        titulo: 'Cambios, devoluciones y garantía',
+        actualizado: '12/12/2026',
         bloques: bloques([
-          'Los productos nuevos tienen garantía legal de 6 meses (art. 11, Ley 24.240), más la del fabricante si corresponde.',
-          'Podés pedir el cambio dentro de los 10 días si el producto está sin uso y con su envase. El botón de arrepentimiento está en el inicio y en esta tienda, sin registro.',
+          'Cambios y devoluciones: tenés 30 días corridos desde la compra para cambiar o devolver un producto sin uso, con su envase y el comprobante. Acercate al local o escribinos por WhatsApp.',
+          'Devoluciones: si devolvés el producto dentro de ese plazo, te reintegramos el importe por el mismo medio de pago.',
+          'Arrepentimiento: en compras online podés revocar la compra dentro de los 10 días (art. 34, Ley 24.240) con el botón de arrepentimiento, sin registro.',
+          'Garantía: los productos nuevos tienen garantía legal de 6 meses (art. 11, Ley 24.240), más la del fabricante si corresponde.',
         ]),
       },
       envios: {
         titulo: 'Envíos y retiro',
         actualizado: '5/12/2026',
         bloques: bloques([
-          'El retiro en el local es gratis, en el horario de atención.',
-          'Los envíos de esta tienda de ejemplo están calculados por zona dentro de Mar del Plata. Los importes son de ejemplo y el local los confirma.',
-          'No enviamos fuera de Mar del Plata desde este sitio.',
+          'El retiro en el local es gratis: Neuquén 2176 (Colón y Neuquén), Mar del Plata, en el horario de atención.',
+          'Te avisamos por WhatsApp cuando tu pedido esté listo para retirar.',
+          'Por ahora no hacemos envíos desde la tienda online. Si necesitás uno, escribinos por WhatsApp y lo coordinamos.',
         ]),
       },
       medios: {
         titulo: 'Medios de pago',
         actualizado: '5/12/2026',
         bloques: bloques([
-          'El único medio de pago de la tienda es Mercado Pago Checkout Pro.',
-          'Si tenés la app de Mercado Pago, el pago puede abrirse ahí. Si no, pagás en la web con tarjeta de débito, crédito o dinero en cuenta.',
+          'Aceptamos efectivo, transferencia bancaria y Mercado Pago.',
+          'Con Mercado Pago podés pagar con tarjeta de débito, crédito o dinero en cuenta.',
         ]),
       },
     },
     seo: {
       inicio: {
         titulo: 'Bicicletería en Mar del Plata: repuestos, accesorios y service | Punto Bici',
-        descripcion: 'Repuestos, accesorios y service en Zona Centro, Mar del Plata. Retiro en el local o envío en la ciudad. Pagás con Mercado Pago.',
+        descripcion: 'Repuestos, accesorios y taller en Neuquén 2176 (Colón y Neuquén), Mar del Plata. Service completo $39.000 y presupuesto sin cargo.',
       },
     },
     navExtra: [
@@ -885,24 +904,21 @@ export function construirSemilla(ahora = Date.parse('2026-12-05T15:00:00Z')) {
     if (c.tipo === 'enlace') continue
     if (c.ruta !== c.slug) redirecciones[c.slug] = `/categoria/${c.ruta}`
   }
-  const banners: Record<string, Banner> = {
-    b1: {
-      id: 'b1',
-      titulo: 'Envío de ejemplo',
-      texto: 'Los costos de envío dentro de Mar del Plata son de ejemplo.',
-      href: '/envios-y-retiro',
-      ubicacion: 'home',
-      activa: true,
-      desde: null,
-      hasta: null,
-      orden: 1,
-    },
-  }
+  const banners: Record<string, Banner> = {}
   return { config, categorias, catalogo, detalle, promociones, indiceBusqueda: indice, redirecciones, banners }
 }
 
 const horarios = {
   lun_vie: { abre: '08:30', cierra: '19:00' },
-  sab: { abre: '09:30', cierra: '17:00' },
-  dom: { abre: '10:30', cierra: '13:30' },
+  sab: { abre: '09:30', cierra: '15:00' },
+  dom: { abre: '10:30', cierra: '13:00' },
+  dias: {
+    lun: { abre: '09:30', cierra: '13:30' },
+    mar: { abre: '09:30', cierra: '15:30' },
+    mie: { abre: '08:30', cierra: '19:00' },
+    jue: { abre: '08:30', cierra: '19:00' },
+    vie: { abre: '08:30', cierra: '19:00' },
+    sab: { abre: '09:30', cierra: '15:00' },
+    dom: { abre: '10:30', cierra: '13:00' },
+  },
 }

@@ -1375,8 +1375,18 @@ function vistaBanners(data: Awaited<ReturnType<typeof leer>>) {
 function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Datos del negocio']))
-  box.append(ayuda('Datos legales, horarios y cuotas. El logo, los colores y los textos están en «Diseño y marca»; la portada y los avisos, en «Portada y textos».'))
+  box.append(ayuda('Datos legales, ubicación, horarios, reseñas, medios de pago, taller y cuotas. El logo, los colores y los textos están en «Diseño y marca»; la portada y los avisos, en «Portada y textos».'))
   const n = data.config.negocio
+  const h = data.config.horarios
+  const pendientes = el('div', { class: 'card' })
+  pendientes.append(el('h2', {}, ['Pendiente de confirmar']))
+  const ul = el('ul')
+  ul.append(el('li', {}, ['Envíos: hoy la tienda muestra solo «Retiro en el local». Más adelante se pueden sumar zonas y tarifas de envío (config → envio → zonas); con zonas cargadas vuelve a aparecer la opción de envío en el checkout.']))
+  ul.append(el('li', {}, ['Medios de pago: efectivo y transferencia figuran en la tienda, pendientes de confirmación final. Mercado Pago se conecta desde «Mercado Pago»; mientras no esté conectado, el checkout ofrece reservar por WhatsApp.']))
+  ul.append(el('li', {}, ['Políticas: falta cargar razón social y CUIT (abajo). Cambios y devoluciones: 30 días.']))
+  ul.append(el('li', {}, ['Fotos: la subida usa Cloudinary. Si las variables de Cloudinary no están cargadas en Netlify, la foto no se sube y te avisamos.']))
+  pendientes.append(ul)
+  box.append(pendientes)
   const form = el('form', { class: 'card' })
   form.append(el('h2', {}, ['Negocio']))
   form.append(campo('Nombre', 'nombre', 'text', n.nombre))
@@ -1384,15 +1394,33 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
   form.append(campo('WhatsApp (549…)', 'whatsapp', 'text', n.whatsapp || ''))
   form.append(campo('Teléfono', 'telefono', 'text', n.telefono || ''))
   form.append(campo('Email', 'email', 'text', n.email || ''))
-  form.append(campo('CUIT', 'cuit', 'text', n.cuit || ''))
-  form.append(campo('Razón social', 'razonSocial', 'text', n.razonSocial || ''))
-  form.append(el('h2', {}, ['Horarios']))
-  form.append(campo('Lun a vie abre', 'lvA', 'text', data.config.horarios.lun_vie.abre))
-  form.append(campo('Lun a vie cierra', 'lvC', 'text', data.config.horarios.lun_vie.cierra))
-  form.append(campo('Sábado abre', 'saA', 'text', data.config.horarios.sab.abre))
-  form.append(campo('Sábado cierra', 'saC', 'text', data.config.horarios.sab.cierra))
-  form.append(campo('Domingo abre', 'doA', 'text', data.config.horarios.dom.abre))
-  form.append(campo('Domingo cierra', 'doC', 'text', data.config.horarios.dom.cierra))
+  form.append(campo('Instagram (link)', 'ig', 'text', n.redes?.ig || ''))
+  form.append(campo('Link de Google Maps', 'mapaUrl', 'text', n.mapaUrl || ''))
+  form.append(campo('Mapa embebido (URL con output=embed)', 'mapaEmbed', 'text', n.mapaEmbed || ''))
+  form.append(campo('CUIT (pendiente)', 'cuit', 'text', n.cuit || ''))
+  form.append(campo('Razón social (pendiente)', 'razonSocial', 'text', n.razonSocial || ''))
+  form.append(el('h2', {}, ['Horarios por día']))
+  form.append(el('p', {}, ['Formato 09:30. Cada día tiene su horario.']))
+  const dias: [string, string, { abre: string; cierra: string }][] = [
+    ['lun', 'Lunes', h.dias?.lun ?? h.lun_vie],
+    ['mar', 'Martes', h.dias?.mar ?? h.lun_vie],
+    ['mie', 'Miércoles', h.dias?.mie ?? h.lun_vie],
+    ['jue', 'Jueves', h.dias?.jue ?? h.lun_vie],
+    ['vie', 'Viernes', h.dias?.vie ?? h.lun_vie],
+    ['sab', 'Sábado', h.dias?.sab ?? h.sab],
+    ['dom', 'Domingo', h.dias?.dom ?? h.dom],
+  ]
+  for (const [k, nombre, f] of dias) {
+    form.append(el('div', { class: 'fila-campos' }, [campo(nombre + ' abre', k + 'A', 'text', f.abre), campo(nombre + ' cierra', k + 'C', 'text', f.cierra)]))
+  }
+  form.append(el('h2', {}, ['Reseñas de Google']))
+  form.append(campo('Puntaje (ej: 5)', 'resPuntaje', 'text', data.config.resenas?.puntaje != null ? String(data.config.resenas.puntaje) : ''))
+  form.append(campo('Cantidad de reseñas', 'resCantidad', 'number', data.config.resenas?.cantidad != null ? String(data.config.resenas.cantidad) : ''))
+  form.append(campo('Link a las reseñas', 'resUrl', 'text', data.config.resenas?.url || ''))
+  form.append(el('h2', {}, ['Medios de pago y taller']))
+  form.append(campo('Medios de pago (separados por coma)', 'medios', 'text', (data.config.pagos?.medios ?? []).join(', ')))
+  const completo = data.config.servicios?.paquetes?.find((p) => p.id === 'completo')
+  form.append(campo('Precio del service completo (mano de obra)', 'precioService', 'number', completo?.precioDesde ? String(completo.precioDesde) : ''))
   form.append(el('h2', {}, ['Cuotas en la ficha']))
   form.append(el('p', {}, ['Si lo activás, el producto dice «Hasta N cuotas…» con Mercado Pago. No se calcula el monto de cada cuota. El pago sigue siendo online.']))
   const cuotasOn = el('input', { type: 'checkbox', name: 'cuotasActivo' }) as HTMLInputElement
@@ -1413,6 +1441,19 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
       form.append(el('p', { role: 'alert' }, [errorCuotas]))
       return
     }
+    const hora = (k: string, previa: string) => {
+      const v = String(fd.get(k) || '').trim()
+      return /^\d{1,2}:\d{2}$/.test(v) ? v.padStart(5, '0') : previa
+    }
+    const nuevosDias: Record<string, { abre: string; cierra: string }> = {}
+    for (const [k, , f] of dias) nuevosDias[k] = { abre: hora(k + 'A', f.abre), cierra: hora(k + 'C', f.cierra) }
+    const puntaje = Number(String(fd.get('resPuntaje') || '').replace(',', '.'))
+    const cantidad = Math.round(Number(fd.get('resCantidad') || 0))
+    const medios = String(fd.get('medios') || '').split(',').map((m) => m.trim()).filter(Boolean)
+    const precioService = Math.round(Number(fd.get('precioService') || 0))
+    const servicios = data.config.servicios
+      ? { ...data.config.servicios, paquetes: (data.config.servicios.paquetes ?? []).map((p) => (p.id === 'completo' ? { ...p, precioDesde: precioService > 0 ? precioService : null } : p)) }
+      : undefined
     await update(ref(db, nodo('config')), {
       version: Date.now(),
       negocio: {
@@ -1424,13 +1465,27 @@ function vistaContenido(data: Awaited<ReturnType<typeof leer>>) {
         email: String(fd.get('email')),
         cuit: String(fd.get('cuit')),
         razonSocial: String(fd.get('razonSocial')),
+        legalesPendiente: !(String(fd.get('cuit')).trim() && String(fd.get('razonSocial')).trim()),
+        mapaUrl: String(fd.get('mapaUrl') || ''),
+        mapaEmbed: String(fd.get('mapaEmbed') || ''),
+        redes: { ...(n.redes ?? {}), ig: String(fd.get('ig') || '') },
       },
       horarios: {
-        lun_vie: { abre: String(fd.get('lvA')), cierra: String(fd.get('lvC')) },
-        sab: { abre: String(fd.get('saA')), cierra: String(fd.get('saC')) },
-        dom: { abre: String(fd.get('doA')), cierra: String(fd.get('doC')) },
+        lun_vie: nuevosDias.vie,
+        sab: nuevosDias.sab,
+        dom: nuevosDias.dom,
+        dias: nuevosDias,
       },
+      resenas: {
+        ...(data.config.resenas ?? {}),
+        puntaje: puntaje > 0 && puntaje <= 5 ? puntaje : null,
+        cantidad: cantidad > 0 ? cantidad : null,
+        url: String(fd.get('resUrl') || ''),
+      },
+      ...(servicios ? { servicios } : {}),
       pagos: {
+        ...(data.config.pagos ?? {}),
+        medios,
         cuotas: {
           activo: cuotasActivas,
           cantidad: cuotasActivas ? cuotasN : null,

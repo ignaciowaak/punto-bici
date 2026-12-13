@@ -118,12 +118,20 @@ export type Config = {
     lat?: number | null
     lng?: number | null
     mapaUrl?: string
+    /** URL para el iframe del mapa (Google Maps con output=embed). */
+    mapaEmbed?: string
+    /** Esquina de referencia, ej. «Colón y Neuquén». */
+    esquina?: string
+    /** PENDIENTE: razón social y CUIT para las políticas. */
+    legalesPendiente?: boolean
     redes?: { ig?: string; fb?: string; tiktok?: string }
   }
   horarios: {
     lun_vie: { abre: string; cierra: string }
     sab: { abre: string; cierra: string }
     dom: { abre: string; cierra: string }
+    /** Horario propio de cada día (dom, lun, mar, mie, jue, vie, sab). Tiene prioridad sobre lun_vie/sab/dom. */
+    dias?: Partial<Record<'dom' | 'lun' | 'mar' | 'mie' | 'jue' | 'vie' | 'sab', { abre: string; cierra: string } | null>>
   }
   cierres?: Record<string, { motivo: string }>
   envio: {
@@ -135,9 +143,12 @@ export type Config = {
   }
   pagos: {
     cuotas?: { activo?: boolean; cantidad?: number; sinInteres?: boolean }
+    /** Medios de pago que se muestran en la tienda. PENDIENTE de confirmación final del local. */
+    medios?: string[]
+    mediosPendiente?: boolean
   }
   stock?: { umbralBajo?: number }
-  resenas?: { puntaje?: number | null; cantidad?: number | null; url?: string; testimonios?: { nombre: string; texto: string }[] }
+  resenas?: { puntaje?: number | null; cantidad?: number | null; url?: string; testimonios?: { nombre: string; texto: string; detalle?: string; estrellas?: number }[] }
   aviso?: { activo?: boolean; texto?: string }
   sinonimos?: Record<string, string[]>
   colores?: Record<string, string>
@@ -148,7 +159,7 @@ export type Config = {
   atajos?: Atajo[]
   servicios?: {
     intro?: string
-    paquetes?: { id: string; nombre: string; resumen: string; incluye: string[]; precioDesde?: number | null }[]
+    paquetes?: { id: string; nombre: string; resumen: string; incluye: string[]; precioDesde?: number | null; nota?: string }[]
     otros?: string[]
   }
   comoComprar?: { titulo: string; texto: string }[]

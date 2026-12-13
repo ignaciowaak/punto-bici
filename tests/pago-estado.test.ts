@@ -56,7 +56,8 @@ describe('webhook de pago', () => {
     assert.equal(tienda.includes('/ cuotas') || tienda.includes('/cuotas'), false)
     assert.match(readFileSync('data/semilla.ts', 'utf8'), /Hasta \{n\} cuotas sin interés con Mercado Pago/)
   })
-  it('no hay transferencia, descuento de contado ni estado reservado', () => {
+  // Efectivo y transferencia se muestran como medios de pago (pedido de Ignacio, 12/12/2026); no hay descuento de contado ni estado reservado.
+  it('no hay descuento de contado ni estado reservado', () => {
     const archivos = [
       'src/tienda.ts',
       'admin/main.ts',
@@ -65,7 +66,7 @@ describe('webhook de pago', () => {
       'shared/tipos.ts',
       'index.html',
     ]
-    const prohibido = /transferenc|reservado|pagar en el local|descuento por efectivo|precioTransfer/i
+    const prohibido = /reservado|pagar en el local|descuento por efectivo|precioTransfer/i
     for (const archivo of archivos) assert.equal(prohibido.test(readFileSync(archivo, 'utf8')), false, archivo)
   })
 })
