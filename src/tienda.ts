@@ -1,4 +1,7 @@
 import { iniciarAnimaciones, limpiarAnimaciones } from './animaciones.ts'
+import { volarAlCarrito } from './carrito-elastico.ts'
+import { galeriaDesdeCatalogo, normalizarAnimaciones } from '../shared/animaciones-config.ts'
+import type { AnimacionesConfig } from '../shared/tipos.ts'
 import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
 
 const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
@@ -290,7 +293,7 @@ function onClick(e: MouseEvent) {
     const p = productoPorId(id)
     if (!p) return
     agregarCarrito(id, undefined, 1)
-    pulso()
+    festejarAgregado(agregar, p, agregar.closest<HTMLElement>('.card'))
     toast(tx('agregarAviso', { nombre: p.nombre }), t('verCarrito'), () => abrirCarrito(true))
     return
   }
@@ -1010,6 +1013,31 @@ function renderPagina(main: HTMLElement) {
 
 function paginaInicio(main: HTMLElement) {
   const d = getDatos()!
+  const anim = animaciones()
+  if (anim.heroVideo.activo) {
+    main.append(seccionHeroCine(anim))
+    if (window.scrollY === 0) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' })))
+  } else paginaInicioCarrusel(main)
+  const cont0 = el('div', { class: 'contenedor' })
+  const atajos = el('div', { class: 'atajos atajos-movil' })
+  for (const at of d.config.atajos ?? []) {
+    const a = el('a', { class: 'atajo', href: hrefAtajo(at.href, at.accion) })
+    a.append(icono(at.icono || 'wrench', 22), at.titulo)
+    atajos.append(a)
+  }
+  cont0.append(atajos)
+  main.append(cont0)
+  const galeria = anim.galeriaHorizontal.activo ? seccionGaleriaHorizontal(anim) : null
+  if (galeria) main.append(galeria)
+  const cont = el('div', { class: 'contenedor' })
+  bannersEn(cont, 'home')
+  const apiladas = anim.tarjetasApiladas.activo ? seccionTarjetasApiladas(anim) : null
+  if (apiladas) cont.append(apiladas)
+  restoInicio(main, cont)
+}
+
+function paginaInicioCarrusel(main: HTMLElement) {
+  const d = getDatos()!
   const hero = el('section', { class: 'hero', role: 'region', 'aria-roledescription': 'carrusel', 'aria-label': 'Destacados' })
   const track = el('div', { class: 'hero-track' })
   const slides = (d.config.hero ?? []).filter((s) => s.activo !== false).slice(0, 3)
@@ -1071,15 +1099,10 @@ function paginaInicio(main: HTMLElement) {
   revelarAlEntrar(hero)
   // El foco inicial en <main> desplazaba la página y cortaba el borde superior de la foto: volver arriba al cargar.
   if (window.scrollY === 0) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' })))
-  const cont = el('div', { class: 'contenedor' })
-  const atajos = el('div', { class: 'atajos atajos-movil' })
-  for (const at of d.config.atajos ?? []) {
-    const a = el('a', { class: 'atajo', href: hrefAtajo(at.href, at.accion) })
-    a.append(icono(at.icono || 'wrench', 22), at.titulo)
-    atajos.append(a)
-  }
-  cont.append(atajos)
-  bannersEn(cont, 'home')
+}
+
+function restoInicio(main: HTMLElement, cont: HTMLElement) {
+  const d = getDatos()!
   cont.append(seccionOfertas())
   cont.append(seccionTaller())
   const secCats = el('section', { class: 'seccion' })
@@ -1139,6 +1162,151 @@ function paginaInicio(main: HTMLElement) {
   cont.append(seccionUbicacion())
   main.append(cont)
   jsonldLocal()
+}
+
+/* ───────── Animaciones administrables (config/animaciones) ───────── */
+
+let animCache: { fuente: unknown; cfg: AnimacionesConfig } | null = null
+function animaciones(): AnimacionesConfig {
+  const fuente = getDatos()?.config.animaciones
+  if (!animCache || animCache.fuente !== fuente) animCache = { fuente, cfg: normalizarAnimaciones(fuente) }
+  return animCache.cfg
+}
+
+function fotoPortadaActual(): string {
+  const s = (getDatos()?.config.hero ?? []).find((x) => x.activo !== false && (x.imagen?.url || x.imagen?.publicId))
+  return (s && urlFoto(s.imagen, cloud(), 'zoom')) || '/img/portada-local.jpg'
+}
+
+/** Portada protagonista: video a pantalla completa (o la foto del local) con velo cinematográfico, puntos clave y chips. */
+function seccionHeroCine(anim: AnimacionesConfig): HTMLElement {
+  const h = anim.heroVideo
+  const d = getDatos()!
+  const hero = el('section', { class: 'hero hero-cine', 'aria-label': 'Portada' })
+  const media = el('div', { class: 'hc-media' })
+  const foto = h.posterUrl ? urlFoto({ url: h.posterUrl }, cloud(), 'zoom') || h.posterUrl : fotoPortadaActual()
+  const video = h.videoUrl ? urlEntregaVideo({ url: h.videoUrl }, window.innerWidth < 768 ? 960 : 1600) : ''
+  // La foto queda siempre debajo: si el video tarda o falla, nunca se ve una caja negra.
+  media.append(el('img', { class: 'hc-foto' + (video ? '' : ' hc-fondo') + (foto.endsWith('/portada-local.jpg') ? ' hc-local' : ''), src: foto, alt: '', width: '1536', height: '1024', decoding: 'async', fetchpriority: 'high' }))
+  if (video) {
+    const v = el('video', { class: 'hc-fondo', src: video, poster: h.posterUrl ? foto : posterVideo({ url: h.videoUrl }, 1280) || foto, muted: true, loop: true, playsinline: true, autoplay: !matchMedia('(prefers-reduced-motion: reduce)').matches, preload: 'metadata', 'aria-hidden': 'true', disablepictureinpicture: true })
+    media.append(v)
+  }
+  media.append(el('div', { class: 'hc-velo', 'aria-hidden': 'true' }))
+  hero.append(media)
+  const cont = el('div', { class: 'hc-contenido contenedor' })
+  cont.append(el('p', { class: 'hc-eyebrow hc-anim' }, [(d.config.negocio.nombre || 'Punto Bici') + ' · ' + (d.config.negocio.ciudad || 'Mar del Plata')]))
+  cont.append(el('h1', { class: 'hc-anim' }, [h.titular || d.config.hero?.[0]?.titulo || d.config.negocio.nombre || 'Punto Bici']))
+  if (h.subtitulo) cont.append(el('p', { class: 'hc-sub hc-anim' }, [h.subtitulo]))
+  const acciones = el('div', { class: 'hc-acciones hc-anim' })
+  const href = linkSeguro(h.botonHref)
+  if (h.botonTexto && href) acciones.append(el('a', { class: 'btn btn-rojo btn-lg', href }, [h.botonTexto, icono('arrow-right', 18)]))
+  const s0 = d.config.hero?.[0]
+  if (s0?.enlace && s0.enlaceHref && linkSeguro(s0.enlaceHref)) acciones.append(el('a', { class: 'hc-secundario', href: linkSeguro(s0.enlaceHref)! }, [s0.enlace]))
+  if (acciones.childElementCount) cont.append(acciones)
+  const chips = (h.chips ?? []).filter((c) => linkSeguro(c.href))
+  if (chips.length) {
+    const lista = el('ul', { class: 'hc-chips hc-anim', 'aria-label': 'Accesos rápidos' })
+    const actual = ruta() + location.search
+    for (const c of chips) {
+      const a = el('a', { class: 'hc-chip', href: linkSeguro(c.href)! }, [c.etiqueta])
+      if (c.href === actual) a.setAttribute('aria-current', 'page')
+      lista.append(el('li', {}, [a]))
+    }
+    cont.append(lista)
+  }
+  hero.append(cont)
+  const puntos = (h.puntosClave ?? []).filter(Boolean)
+  if (puntos.length) {
+    const ul = el('ul', { class: 'hc-puntos hc-anim', 'aria-label': 'Por qué Punto Bici' })
+    puntos.forEach((p) => ul.append(el('li', {}, [p])))
+    hero.append(el('div', { class: 'hc-puntos-wrap' }, [el('div', { class: 'contenedor' }, [ul])]))
+  }
+  if (video) hero.append(el('button', { class: 'hc-pausa', type: 'button', 'aria-label': 'Pausar video de portada', 'aria-pressed': 'false' }, [icono('pause', 18), icono('play', 18)]))
+  return hero
+}
+
+/** Franja cinematográfica: al scrollear se desliza de costado (GSAP). Sin animación: carrusel nativo con scroll-snap. */
+function seccionGaleriaHorizontal(anim: AnimacionesConfig): HTMLElement | null {
+  const g = anim.galeriaHorizontal
+  const d = getDatos()!
+  let items = g.items ?? []
+  if (!items.length) {
+    items = galeriaDesdeCatalogo(
+      productosVisibles(),
+      (p) => urlFoto(ordenarFotos(p.fotos)[0], cloud(), 'grande'),
+      (p) => formatPrecio(resolverPrecio(p, d.promos).precio),
+      { fotoLocal: '/img/portada-local.jpg' },
+    )
+  }
+  if (!items.length) return null
+  const sec = el('section', { class: 'gh', 'aria-labelledby': 'gh-titulo' })
+  const cab = el('div', { class: 'gh-cab contenedor' })
+  cab.append(el('h2', { class: 'titulo', id: 'gh-titulo' }, [g.titulo || 'Destacados']))
+  if (g.subtitulo) cab.append(el('p', { class: 'gh-sub' }, [g.subtitulo]))
+  cab.append(el('div', { class: 'gh-progreso', 'aria-hidden': 'true' }, [el('i')]))
+  sec.append(cab)
+  const ventana = el('div', { class: 'gh-ventana' })
+  const pista = el('ul', { class: 'gh-pista', role: 'list' })
+  items.forEach((it, i) => {
+    const li = el('li', { class: 'gh-item' })
+    const href = it.href ? linkSeguro(it.href) : null
+    const tarjeta = href ? el('a', { class: 'gh-card', href }) : el('div', { class: 'gh-card' })
+    const src = it.imagenUrl.startsWith('https://') ? urlFoto({ url: it.imagenUrl }, cloud(), 'grande') || it.imagenUrl : it.imagenUrl
+    const img = el('img', { src, alt: it.titulo || '', width: '900', height: '1125', decoding: 'async' })
+    if (i > 2) img.setAttribute('loading', 'lazy')
+    tarjeta.append(el('div', { class: 'gh-foto' }, [img]))
+    const txt = el('div', { class: 'gh-texto' })
+    txt.append(el('span', { class: 'gh-num', 'aria-hidden': 'true' }, [String(i + 1).padStart(2, '0')]))
+    if (it.titulo) txt.append(el('strong', {}, [it.titulo]))
+    if (it.subtitulo) txt.append(el('span', { class: 'gh-bajada' }, [it.subtitulo]))
+    tarjeta.append(txt)
+    li.append(tarjeta)
+    pista.append(li)
+  })
+  ventana.append(pista)
+  sec.append(ventana)
+  return sec
+}
+
+/** Tarjetas que se apilan al scrollear: la de atrás se achica y se apaga un poco (CSS scroll-driven + respaldo GSAP). */
+function seccionTarjetasApiladas(anim: AnimacionesConfig): HTMLElement | null {
+  const cfg = anim.tarjetasApiladas
+  const items = cfg.items ?? []
+  if (!items.length) return null
+  const sec = el('section', { class: 'ta', 'aria-labelledby': 'ta-titulo' })
+  sec.append(el('h2', { class: 'titulo', id: 'ta-titulo' }, [cfg.titulo || 'Punto Bici']))
+  if (cfg.subtitulo) sec.append(el('p', { class: 'ta-sub' }, [cfg.subtitulo]))
+  const lista = el('ol', { class: 'ta-lista', role: 'list', style: '--ta-n:' + items.length })
+  items.forEach((it, i) => {
+    const li = el('li', { class: 'ta-card', style: '--ta-i:' + i + ';--ta-acento:' + (it.acento || '#D00A0A') })
+    const cuerpo = el('article', { class: 'ta-cuerpo' + (it.imagenUrl ? ' ta-con-foto' : '') })
+    const txt = el('div', { class: 'ta-texto' })
+    if (it.insignia) txt.append(el('span', { class: 'ta-insignia' }, [it.insignia]))
+    txt.append(el('h3', {}, [it.titulo]))
+    if (it.descripcion) txt.append(el('p', {}, [it.descripcion]))
+    const href = it.href ? (it.href === '/contacto' && /whatsapp/i.test(it.titulo + ' ' + (it.botonTexto || '')) ? wa(t('whatsappGeneral')) : linkSeguro(it.href)) : null
+    if (it.botonTexto && href) txt.append(el('a', { class: 'btn btn-lg ta-btn', href }, [it.botonTexto, icono('arrow-right', 18)]))
+    cuerpo.append(txt)
+    if (it.imagenUrl) cuerpo.append(el('div', { class: 'ta-foto' }, [el('img', { src: urlFoto({ url: it.imagenUrl }, cloud(), 'grande') || it.imagenUrl, alt: '', loading: 'lazy', decoding: 'async', width: '900', height: '700' })]))
+    else cuerpo.append(el('div', { class: 'ta-marca', 'aria-hidden': 'true' }, [String(i + 1).padStart(2, '0')]))
+    li.append(cuerpo)
+    lista.append(li)
+  })
+  sec.append(lista)
+  return sec
+}
+
+/** Imagen del producto para el vuelo al carrito (la miniatura que ya se ve en pantalla). */
+function imagenParaVolar(cerca: HTMLElement | null, p: Producto): string {
+  const img = cerca?.querySelector<HTMLImageElement>('.foto img:not([aria-hidden]), .galeria img, img')
+  if (img?.currentSrc || img?.src) return img.currentSrc || img.src
+  return urlFoto(ordenarFotos(p.fotos)[0], cloud(), 'mini')
+}
+
+function festejarAgregado(origen: HTMLElement | null, p: Producto, contexto: HTMLElement | null) {
+  if (animaciones().carritoElastico.activo) volarAlCarrito(origen, imagenParaVolar(contexto, p))
+  else pulso()
 }
 
 function hrefAtajo(href: string, accion?: string) {
@@ -1519,6 +1687,7 @@ function paginaProducto(main: HTMLElement) {
     btn.disabled = true
     btn.textContent = t('agregando')
     agregarCarrito(p.id, variante || undefined, Math.max(1, Number(cant.value) || 1))
+    festejarAgregado(btn, p, document.querySelector<HTMLElement>('.ficha'))
     btn.textContent = t('agregado')
     toast(tx('agregarAviso', { nombre: p.nombre }), t('verCarrito'), () => abrirCarrito(true))
     setTimeout(() => {
@@ -1593,6 +1762,7 @@ function barraFicha(): HTMLElement {
       return
     }
     agregarCarrito(p.id, undefined, 1)
+    festejarAgregado(btn, p, document.querySelector<HTMLElement>('.ficha'))
     toast(tx('agregarAviso', { nombre: p.nombre }), t('verCarrito'), () => abrirCarrito(true))
   })
   bar.append(btn)

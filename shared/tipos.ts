@@ -185,6 +185,8 @@ export type Config = {
   filtrosNombres?: Record<string, string>
   og?: FotoRef
   diseno?: Diseno
+  /** Animaciones de la portada y del carrito. Se edita en «Animaciones» del panel. Puede faltar: hay valores sugeridos. */
+  animaciones?: Partial<AnimacionesConfig>
 }
 
 export type HeroSlide = {
@@ -216,5 +218,63 @@ export type Diseno = {
   logoModo?: 'texto' | 'imagen'
   logo?: FotoRef | null
   marca?: { linea1?: string; acento?: string; bajada?: string }
+  actualizado?: number
+}
+
+
+/* ───────── Animaciones de la portada (config/animaciones) ───────── */
+
+export type ChipHero = { etiqueta: string; href: string }
+
+/** Portada con video a pantalla completa, estilo Cowboy. */
+export type HeroVideoConfig = {
+  activo: boolean
+  videoUrl?: string
+  posterUrl?: string
+  titular?: string
+  subtitulo?: string
+  botonTexto?: string
+  botonHref?: string
+  puntosClave?: string[]
+  chips?: ChipHero[]
+}
+
+export type ItemGaleriaHorizontal = { id: string; imagenUrl: string; titulo: string; subtitulo?: string; href?: string }
+
+/** Franja cinematográfica que se desliza de costado al scrollear (GSAP + ScrollTrigger). */
+export type GaleriaHorizontalConfig = {
+  activo: boolean
+  titulo?: string
+  subtitulo?: string
+  items?: ItemGaleriaHorizontal[]
+}
+
+export type TarjetaApilada = {
+  id: string
+  insignia?: string
+  titulo: string
+  descripcion: string
+  imagenUrl?: string
+  botonTexto?: string
+  href?: string
+  acento?: string
+}
+
+/** Tarjetas que se apilan al scrollear (CSS scroll-driven animations). */
+export type TarjetasApiladasConfig = {
+  activo: boolean
+  titulo?: string
+  subtitulo?: string
+  items?: TarjetaApilada[]
+}
+
+/** La miniatura del producto vuela con resorte hasta el carrito (Motion). */
+export type CarritoElasticoConfig = { activo: boolean }
+
+export type AnimacionesConfig = {
+  heroVideo: HeroVideoConfig
+  galeriaHorizontal: GaleriaHorizontalConfig
+  tarjetasApiladas: TarjetasApiladasConfig
+  carritoElastico: CarritoElasticoConfig
   actualizado?: number
 }
