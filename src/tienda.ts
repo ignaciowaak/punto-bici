@@ -1,5 +1,6 @@
 import { iniciarAnimaciones, limpiarAnimaciones } from './animaciones.ts'
-import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
+import { atraparFoco, conBase, el, foco, ponerUrl, ruta, sinBase, usarResolverMedios, vaciar } from './dom.ts'
+import { resolverMediosTienda } from './medios.ts'
 
 const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
 import { icono } from './iconos.ts'
@@ -235,6 +236,8 @@ function esExterno(href: string) {
 }
 
 export function arrancar() {
+  const baseRtdb = import.meta.env.VITE_FIREBASE_DATABASE_URL as string | undefined
+  if (baseRtdb) usarResolverMedios(resolverMediosTienda(baseRtdb))
   const skip = document.querySelector('.skip')
   if (skip) skip.textContent = 'Saltar al contenido'
   document.body.addEventListener('click', onClick)
@@ -935,7 +938,7 @@ function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, ta
   })
   img.addEventListener('click', () => {
     const zoom = urlFoto(foto, cloud(), 'zoom')
-    if (zoom) img.setAttribute('src', zoom)
+    if (zoom && zoom !== img.getAttribute('data-medio-src')) ponerUrl(img, 'src', zoom)
   })
   if (!prioridad) img.setAttribute('loading', 'lazy')
   else img.setAttribute('fetchpriority', 'high')

@@ -1,4 +1,5 @@
 import type { FotoRef, Producto, VideoProducto } from './tipos.ts'
+import { esFuenteVideo } from './medios.ts'
 
 /** Lista de RTDB: puede llegar como array o como objeto {0:…,1:…}. */
 export function comoLista<T>(valor: T[] | Record<string, T> | null | undefined): T[] {
@@ -39,10 +40,10 @@ export function renumerar<T extends { orden?: number }>(lista: readonly T[]): T[
   return lista.map((x, orden) => ({ ...x, orden }))
 }
 
-/** Videos válidos (https), ordenados. Productos viejos sin videos → []. */
+/** Videos válidos (https, data:video o guardados en Firebase), ordenados. Productos viejos sin videos → []. */
 export function videosDe(p: Pick<Producto, 'videos'> | null | undefined): VideoProducto[] {
   return comoLista(p?.videos as VideoProducto[] | Record<string, VideoProducto> | undefined)
-    .filter((v) => typeof v.url === 'string' && v.url.startsWith('https://'))
+    .filter((v) => esFuenteVideo(v.url))
     .map((v, i) => ({ v, i }))
     .sort((a, b) => (a.v.orden ?? a.i) - (b.v.orden ?? b.i) || a.i - b.i)
     .map(({ v }, orden) => ({ ...v, orden }))

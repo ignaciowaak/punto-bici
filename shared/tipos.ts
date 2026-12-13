@@ -1,6 +1,9 @@
 export type FotoRef = {
   publicId?: string
+  /** https, data:image/… o rtdb-media://{id} (foto guardada en Firebase). */
   url?: string
+  /** Miniatura liviana (rtdb-media://{id}) para tarjetas y listados. */
+  mini?: string
   alt?: string
   orden?: number
 }
