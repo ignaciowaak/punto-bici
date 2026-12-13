@@ -1,0 +1,107 @@
+/* ───────── Animaciones de scroll livianas (sin dependencias) ─────────
+   Técnica: CSS scroll-driven animations (animation-timeline). Donde no hay soporte
+   (Safari / Firefox), src/animacion-scroll.ts calcula el avance y lo pasa en variables.
+   Con «reducir movimiento» no se anima nada y todo queda visible. */
+
+/* ── Rueda que gira con el scroll (portada) ── */
+.rueda-scroll{
+  --rs-p:0;              /* avance de la sección, 0 → 1 */
+  --rs-fondo:0;          /* negro → blanco */
+  --rs-f1:1; --rs-f2:0; --rs-f3:0;
+  --rs-alto-cab:var(--header-h, 0px);
+  position:relative; height:230vh;
+  background:#0D0D0D; color:#fff;
+}
+.rueda-scroll__escena{
+  position:sticky; top:0; height:100vh; height:100svh; overflow:hidden; isolation:isolate;
+  display:grid; place-items:center;
+  padding-top:var(--rs-alto-cab);
+}
+.rueda-scroll__fondo{
+  position:absolute; inset:0; z-index:-1; background:#fff; opacity:var(--rs-fondo);
+}
+.rueda-scroll__escena::before{
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:radial-gradient(closest-side at 50% 50%, rgba(13,13,13,.55), rgba(13,13,13,0) 70%);
+}
+.rueda-scroll__rueda{
+  width:min(78vw, 62svh, 560px); height:auto; display:block;
+  transform:perspective(1100px)
+    rotateY(calc(-34deg + 68deg * var(--rs-p)))
+    rotateX(calc(12deg - 20deg * var(--rs-p)))
+    rotate(calc(540deg * var(--rs-p)));
+  filter:drop-shadow(0 22px 34px rgba(0,0,0,.45));
+}
+.rueda-scroll__frases{
+  position:absolute; inset:var(--rs-alto-cab) 0 0; margin:0; padding:0 20px;
+  display:grid; place-items:center; pointer-events:none;
+}
+.rueda-scroll__frase{
+  grid-area:1/1; margin:0; text-align:center; text-wrap:balance;
+  font-family:var(--fuente-titulo); font-style:var(--titulo-estilo,italic); font-weight:800;
+  text-transform:uppercase; line-height:.95; letter-spacing:-.01em;
+  font-size:calc(clamp(44px, 11vw, 120px) * var(--pb-escala,1));
+  color:color-mix(in srgb, #fff calc((1 - var(--rs-fondo)) * 100%), #0D0D0D);
+  text-shadow:0 2px 26px rgba(0,0,0,calc(.45 * (1 - var(--rs-fondo))));
+}
+.rueda-scroll__frase--1{opacity:var(--rs-f1); transform:translateY(calc((1 - var(--rs-f1)) * 28px))}
+.rueda-scroll__frase--2{opacity:var(--rs-f2); transform:translateY(calc((1 - var(--rs-f2)) * 28px))}
+.rueda-scroll__frase--3{opacity:var(--rs-f3); transform:translateY(calc((1 - var(--rs-f3)) * 28px))}
+.rueda-scroll__frase em{font-style:inherit; color:#D00A0A}
+
+/* Navegadores con scroll-driven animations: todo lo hace el CSS. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rueda-scroll{ view-timeline-name:--rs-rueda; view-timeline-axis:block; }
+    .rueda-scroll__rueda{ animation:rs-giro linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+    .rueda-scroll__fondo{ animation:rs-fondo linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+    .rueda-scroll__escena{ animation:rs-escena linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+    .rueda-scroll__frase--1{ animation:rs-frase-1 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+    .rueda-scroll__frase--2{ animation:rs-frase-2 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+    .rueda-scroll__frase--3{ animation:rs-frase-3 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+  }
+}
+@keyframes rs-giro{
+  from{ transform:perspective(1100px) rotateY(-34deg) rotateX(12deg) rotate(0deg); }
+  to{ transform:perspective(1100px) rotateY(34deg) rotateX(-8deg) rotate(540deg); }
+}
+@keyframes rs-fondo{ 0%,62%{ opacity:0 } 82%,100%{ opacity:1 } }
+@keyframes rs-escena{ 0%,62%{ background-color:#0D0D0D } 82%,100%{ background-color:#fff } }
+@keyframes rs-frase-1{
+  0%{ opacity:1; transform:none; color:#fff; text-shadow:0 2px 26px rgba(0,0,0,.45) }
+  22%{ opacity:1; transform:none }
+  32%,100%{ opacity:0; transform:translateY(-28px) }
+}
+@keyframes rs-frase-2{
+  0%,30%{ opacity:0; transform:translateY(28px); color:#fff }
+  40%,58%{ opacity:1; transform:none; color:#fff; text-shadow:0 2px 26px rgba(0,0,0,.45) }
+  68%,100%{ opacity:0; transform:translateY(-28px); color:#fff }
+}
+@keyframes rs-frase-3{
+  0%,66%{ opacity:0; transform:translateY(28px); color:#0D0D0D }
+  78%,100%{ opacity:1; transform:none; color:#0D0D0D; text-shadow:none }
+}
+
+/* ── Aparición simple (fade + slide-up) de las secciones de la home ── */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rs-aparecer{
+      animation:rs-aparecer linear both; animation-timeline:view();
+      animation-range:entry 0% entry 55%;
+    }
+  }
+}
+@keyframes rs-aparecer{ from{ opacity:0; transform:translateY(32px) } to{ opacity:1; transform:none } }
+/* Respaldo JS: ocultas solo si el JS está activo y hasta que entran en pantalla. */
+.rs-aparecer--espera{ opacity:0; transform:translateY(32px); transition:opacity .7s var(--ease,ease-out), transform .7s var(--ease,ease-out); }
+.rs-aparecer--visible{ opacity:1; transform:none; }
+
+/* ── Reducir movimiento: sección corta, rueda quieta y las tres frases visibles ── */
+@media (prefers-reduced-motion: reduce) {
+  .rueda-scroll{ height:auto; }
+  .rueda-scroll__escena{ position:relative; height:auto; min-height:0; padding:48px 0; gap:20px; display:flex; flex-direction:column; align-items:center; }
+  .rueda-scroll__rueda{ transform:none; width:min(70vw, 360px); }
+  .rueda-scroll__frases{ position:static; display:flex; flex-direction:column; gap:6px; }
+  .rueda-scroll__frase{ opacity:1 !important; transform:none !important; font-size:calc(clamp(32px, 8vw, 64px) * var(--pb-escala,1)); }
+  .rs-aparecer, .rs-aparecer--espera{ animation:none; opacity:1; transform:none; transition:none; }
+}

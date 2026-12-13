@@ -1,4 +1,5 @@
 import { iniciarAnimaciones, limpiarAnimaciones } from './animaciones.ts'
+import { iniciarAnimacionScroll, marcarAparicion, seccionRuedaScroll } from './animacion-scroll.ts'
 import { volarAlCarrito } from './carrito-elastico.ts'
 import { galeriaDesdeCatalogo, normalizarAnimaciones } from '../shared/animaciones-config.ts'
 import type { AnimacionesConfig } from '../shared/tipos.ts'
@@ -427,7 +428,9 @@ function pintar() {
   const main = el('main', { id: 'contenido' })
   app.append(main)
   renderPagina(main)
+  if (ruta() === '/') marcarAparicion(main)
   iniciarAnimaciones(main, ruta())
+  iniciarAnimacionScroll(main)
   if (!minimo) {
     app.append(footer())
     app.append(bottom())
@@ -1027,6 +1030,7 @@ function paginaInicio(main: HTMLElement) {
   }
   cont0.append(atajos)
   main.append(cont0)
+  main.append(seccionRuedaScroll())
   const galeria = anim.galeriaHorizontal.activo ? seccionGaleriaHorizontal(anim) : null
   if (galeria) main.append(galeria)
   const cont = el('div', { class: 'contenedor' })
