@@ -24,6 +24,31 @@ if (typeof location !== 'undefined') {
   if (r && r.startsWith('/')) history.replaceState(null, '', r)
 }
 
+/* Archivos guardados en Firebase (rtdb-media://id): se piden aparte y se ponen cuando llegan. */
+type ResolverMedio = (valor: string) => Promise<string>
+let resolverMedio: ResolverMedio | null = null
+const PREFIJO_MEDIO = 'rtdb-media://'
+
+export function usarResolverMedios(fn: ResolverMedio) {
+  resolverMedio = fn
+}
+
+/** Pone src/poster/href. Si es una referencia a un archivo de Firebase, la resuelve sin trabar la página. */
+export function ponerUrl(node: Element, attr: string, valor: string) {
+  if (valor.startsWith(PREFIJO_MEDIO)) {
+    node.setAttribute('data-medio-' + attr, valor)
+    node.removeAttribute(attr)
+    resolverMedio?.(valor)
+      .then((url) => {
+        if (url && node.getAttribute('data-medio-' + attr) === valor) node.setAttribute(attr, url)
+      })
+      .catch(() => node.setAttribute('data-medio-error', '1'))
+    return
+  }
+  node.removeAttribute('data-medio-' + attr)
+  node.setAttribute(attr, attr === 'href' || attr === 'src' ? conBase(valor) : valor)
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attrs: Record<string, string | number | boolean | null | undefined> = {},
@@ -35,7 +60,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     if (k === 'class') node.className = String(v)
     else if (k === 'for') node.setAttribute('for', String(v))
     else if (v === true) node.setAttribute(k, '')
-    else if ((k === 'href' || k === 'src') && typeof v === 'string') node.setAttribute(k, conBase(v))
+    else if ((k === 'href' || k === 'src' || k === 'poster') && typeof v === 'string') ponerUrl(node, k, v)
     else node.setAttribute(k, String(v))
   }
   for (const kid of kids) {

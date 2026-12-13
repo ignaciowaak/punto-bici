@@ -14,10 +14,12 @@ describe('entrega Cloudinary', () => {
     assert.equal(esUrlCloudinary(url), true)
   })
 
-  it('reemplaza una transformación vieja y no usa datos embebidos', () => {
+  it('reemplaza una transformación vieja y muestra fotos guardadas en Firebase', () => {
     const url = 'https://res.cloudinary.com/demo/image/upload/c_fill,w_200/v3/foto.webp'
     assert.match(reescribirEntrega(url, 'grande'), /\/f_auto,q_auto,c_limit,w_900\/v3\/foto\.webp$/)
-    assert.equal(urlEntrega({ url: 'data:image/webp;base64,AAAA', tamano: 'mini' }), '')
+    assert.equal(urlEntrega({ url: 'data:image/webp;base64,AAAA', tamano: 'mini' }), 'data:image/webp;base64,AAAA')
+    assert.equal(urlEntrega({ url: 'data:image/webp;base64,AAAA', tamano: 'borrosa' }), '')
+    assert.equal(urlEntrega({ url: 'data:text/html;base64,AAAA', tamano: 'mini' }), '')
   })
 
   it('arma la URL con public_id si todavía no hay secure_url', () => {
