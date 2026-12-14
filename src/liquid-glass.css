@@ -1,8 +1,7 @@
 /* Liquid glass (estilo iOS) para la cabecera, la franja superior y la barra inferior móvil. */
 
-/* Botón de arrepentimiento de la franja superior: pasa de botón a enlace de texto discreto (sigue en la primera pantalla). */
-.barra .btn-arrep{background:transparent;border:0;color:#D6D6D6;font-weight:500;font-size:12px;text-decoration:underline;text-underline-offset:2px;text-decoration-color:rgba(255,255,255,.35);padding:0 4px;height:24px;border-radius:6px}
-.barra .btn-arrep:hover{color:#fff}
+/* Enlace de arrepentimiento: solo en el pie, chico y discreto. */
+.footer .pie-arrep{font-size:13px;color:#CFCFCF;text-decoration:underline;text-underline-offset:2px}
 
 /* Respaldo sólido si no hay backdrop-filter */
 .barra{background:#1F1F1F}

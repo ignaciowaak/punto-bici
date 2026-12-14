@@ -29,8 +29,6 @@ export function cintaHorario(h: Horarios, cierres: Record<string, { motivo: stri
   const cinta = el('div', { class: 'hh-cinta' }, [
     el('span', { class: 'hh-estado' + (abierto ? ' hh-abierto' : '') }, [el('i', { 'aria-hidden': 'true' }), estado]),
     el('div', { class: 'hh-ventana' }, [el('div', { class: 'hh-pista' }, [grupo(false), grupo(true)])]),
-    // Botón de arrepentimiento (Res. 424/2020): discreto pero visible en la primera pantalla, fijo en la cabecera.
-    el('a', { class: 'hh-arrep', href: '/arrepentimiento' }, ['Arrepentimiento']),
   ])
   cinta.setAttribute('role', 'note')
   cinta.setAttribute('aria-label', estado + '. ' + texto.replace(/\s+/g, ' '))
