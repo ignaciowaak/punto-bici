@@ -4,6 +4,8 @@ import { get, getDatabase, ref, set, update } from 'firebase/database'
 import { atraparFoco, conBase, el, foco, sinBase, vaciar } from '../src/dom.ts'
 import { icono } from '../src/iconos.ts'
 import { modal, toast } from './ui/dialogo.ts'
+import { activarVisor } from '../src/visor-fotos.ts'
+import '../src/visor-fotos.css'
 import './css/tokens.css'
 import './estilos.css'
 import { catPathDe, claveRedireccion, puedeArchivar, recalcularRutas, renumerarHermanos, siguienteOrden } from '../shared/arbol.ts'
@@ -586,7 +588,9 @@ function tarjetaPrevia(p: Producto, promos: Promo[], foto: string, umbral = 3) {
   const precio = resolverPrecio(p, promos)
   const badge = etiquetaPromo(precio)
   const card = el('article', { class: 'pv-card' })
-  card.append(foto ? el('img', { src: foto, alt: '' }) : el('div', { class: 'pv-sinfoto' }, ['Foto próximamente']))
+  const imgPrevia = foto ? el('img', { src: foto, alt: '' }) : null
+  if (imgPrevia) activarVisor(imgPrevia, () => ({ lista: [{ src: foto }], inicio: 0 }))
+  card.append(imgPrevia ?? el('div', { class: 'pv-sinfoto' }, ['Foto próximamente']))
   if (badge === 'oferta') card.append(el('span', { class: 'pv-badge' }, ['-' + precio.porcentaje + '%']))
   else if (badge === 'combo' || p.combo) card.append(el('span', { class: 'pv-badge' }, ['Combo']))
   card.append(el('strong', { class: 'pv-nombre' }, [p.nombre || 'Nombre del producto']))
@@ -712,7 +716,14 @@ async function vistaProductos(data: Datos) {
     item.dataset.nombre = (p.nombre || '').toLowerCase()
     const f = p.fotos?.[0]
     const src = f ? urlEntrega({ url: f.url, publicId: f.publicId, cloud: data.config.cloudinary?.cloudName, tamano: 'mini' }) : ''
-    item.append(src ? el('img', { class: 'pl-foto', src, alt: '', width: '64', height: '64', loading: 'lazy' }) : el('div', { class: 'pl-foto pl-sinfoto' }, [icono('image', 22)]))
+    const imgLista = src ? el('img', { class: 'pl-foto', src, alt: '', width: '64', height: '64', loading: 'lazy' }) : null
+    if (imgLista) {
+      activarVisor(imgLista, () => ({
+        lista: ordenarFotos(p.fotos).map((x) => ({ src: urlEntrega({ url: x.url, publicId: x.publicId, cloud: data.config.cloudinary?.cloudName, tamano: 'grande' }), alt: p.nombre })),
+        inicio: 0,
+      }))
+    }
+    item.append(imgLista ?? el('div', { class: 'pl-foto pl-sinfoto' }, [icono('image', 22)]))
     const info = el('div', { class: 'pl-info' })
     info.append(enlace('/productos/' + p.id, [p.nombre], { class: 'pl-nombre' }))
     const badges = el('div', { class: 'fila pl-badges' })
@@ -867,7 +878,9 @@ function asistenteProducto(data: Datos, id: string | null) {
             dibujarFotos()
             pintarPrevia()
           })
-          item.append(el('img', { src: srcFoto(f), alt: 'Foto ' + (idx + 1) }))
+          const imgFoto = el('img', { src: srcFoto(f), alt: 'Foto ' + (idx + 1) })
+          activarVisor(imgFoto, () => ({ lista: fotos.map((x, k) => ({ src: srcFoto(x, 'grande'), alt: 'Foto ' + (k + 1) })), inicio: idx }))
+          item.append(imgFoto)
           item.append(el('span', { class: 'ad-badge ' + (idx === 0 ? 'ad-badge--info' : 'foto-num') }, [idx === 0 ? 'Portada' : String(idx + 1)]))
           const mover = (a: number) => () => {
             fotos = moverItem(fotos, idx, a)

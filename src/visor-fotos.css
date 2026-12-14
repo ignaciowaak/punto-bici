@@ -1,0 +1,38 @@
+/* Visor de fotos a pantalla completa. Lógica en src/visor-fotos.ts. Rojo #D00A0A y negro #0D0D0D. Solo opacity/transform. */
+.visor{position:fixed; inset:0; z-index:2000; display:grid; place-items:center; background:rgba(13,13,13,.98); opacity:0; transition:opacity .22s ease; touch-action:none; overscroll-behavior:contain}
+.visor--visible{opacity:1}
+.visor__escena{position:absolute; inset:0; display:grid; place-items:center; padding:max(56px, env(safe-area-inset-top)) 12px max(56px, env(safe-area-inset-bottom)); overflow:hidden}
+.visor__img{max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; border-radius:6px; user-select:none; -webkit-user-drag:none; transform:scale(.96); transition:transform .28s cubic-bezier(.2,.7,.2,1)}
+.visor--visible .visor__img{transform:none}
+.visor__img--arrastra{transition:none}
+.visor__img--der{animation:visor-der .26s cubic-bezier(.2,.7,.2,1)}
+.visor__img--izq{animation:visor-izq .26s cubic-bezier(.2,.7,.2,1)}
+@keyframes visor-der{from{opacity:.2; transform:translateX(36px)}to{opacity:1; transform:none}}
+@keyframes visor-izq{from{opacity:.2; transform:translateX(-36px)}to{opacity:1; transform:none}}
+.visor__btn{position:absolute; z-index:1; display:grid; place-items:center; width:46px; height:46px; padding:0; border:2px solid rgba(255,255,255,.18); border-radius:50%; background:rgba(13,13,13,.72); color:#fff; cursor:pointer; transition:background .15s ease, border-color .15s ease, transform .15s ease; -webkit-tap-highlight-color:transparent}
+.visor__btn:hover{background:#D00A0A; border-color:#D00A0A}
+.visor__btn:active{transform:scale(.94)}
+.visor__btn:focus-visible{outline:3px solid #fff; outline-offset:2px; background:#D00A0A; border-color:#D00A0A}
+.visor__cerrar{top:max(12px, env(safe-area-inset-top)); right:12px; background:#D00A0A; border-color:#D00A0A}
+.visor__cerrar:hover{background:#A80808; border-color:#A80808}
+.visor__flecha{top:50%; margin-top:-23px}
+.visor__flecha:active{transform:scale(.94)}
+.visor__flecha--ant{left:12px}
+.visor__flecha--sig{right:12px}
+.visor__contador{position:absolute; bottom:max(14px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); padding:5px 14px; border-radius:999px; background:#D00A0A; color:#fff; font-size:14px; font-weight:700; letter-spacing:.06em; font-variant-numeric:tabular-nums}
+@media (max-width:640px){
+  .visor__escena{padding-left:0; padding-right:0}
+  .visor__img{border-radius:0}
+  .visor__flecha{width:40px; height:40px; margin-top:-20px}
+  .visor__flecha--ant{left:6px}
+  .visor__flecha--sig{right:6px}
+}
+html.visor-abierto,html.visor-abierto body{overflow:hidden}
+html.visor-abierto body{padding-right:var(--visor-barra,0)}
+.visor-ampliable{cursor:zoom-in}
+.visor-ampliable:focus-visible{outline:3px solid #D00A0A; outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  .visor,.visor__img,.visor__btn{transition:none}
+  .visor__img{transform:none}
+  .visor__img--der,.visor__img--izq{animation:none}
+}

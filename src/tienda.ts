@@ -1,6 +1,7 @@
 import { iniciarAnimaciones, limpiarAnimaciones } from './animaciones.ts'
 import { iniciarAnimacionScroll, marcarAparicion, seccionRuedaScroll } from './animacion-scroll.ts'
 import { iniciarCadenaOfertas, seccionCadenaOfertas } from './cadena-ofertas.ts'
+import { activarVisor } from './visor-fotos.ts'
 import { volarAlCarrito } from './carrito-elastico.ts'
 import { galeriaDesdeCatalogo, normalizarAnimaciones } from '../shared/animaciones-config.ts'
 import type { AnimacionesConfig } from '../shared/tipos.ts'
@@ -39,7 +40,7 @@ import { linkSeguro } from '../shared/links.ts'
 import { variablesDiseno } from '../shared/diseno.ts'
 import { cotizar, TOPE_CANTIDAD } from '../shared/pedido.ts'
 import { emailValido, limpiarTelefono, nombreValido, sugerirEmail, telefonoValido } from '../shared/validar.ts'
-import type { Categoria, Producto } from '../shared/tipos.ts'
+import type { Categoria, FotoRef, Producto } from '../shared/tipos.ts'
 import { indiceCircular, mediosProducto, ordenarFotos } from '../shared/galeria.ts'
 import { posterVideo, urlEntregaVideo } from '../shared/cloudinary.ts'
 
@@ -917,7 +918,8 @@ function redireccion(): string | null {
   return map[claveRedireccion(rutaCat)] || map[rutaCat] || map[claveRedireccion(cola)] || map[cola] || null
 }
 
-function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false): HTMLElement {
+/** visor: al tocar la foto se abre el visor a pantalla completa con estas fotos (por defecto, todas las del producto). */
+function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, tamano: 'mini' | 'grande' = 'mini', prioridad = false, visor?: { fotos?: FotoRef[] }): HTMLElement {
   const box = el('div', { class: 'foto' })
   const foto = ordenarFotos(p.fotos)[0]
   const url = urlFoto(foto, cloud(), tamano)
@@ -941,10 +943,18 @@ function fotoBox(p: Producto | { fotos?: Producto['fotos']; nombre: string }, ta
     srcset: srcsetFoto(foto, cloud()),
     sizes: tamano === 'grande' ? '(min-width:1024px) 50vw, 100vw' : '(min-width:1024px) 200px, 45vw',
   })
-  img.addEventListener('click', () => {
-    const zoom = urlFoto(foto, cloud(), 'zoom')
-    if (zoom) img.setAttribute('src', zoom)
-  })
+  if (visor) {
+    activarVisor(img, () => {
+      const todas = visor.fotos ?? ordenarFotos(p.fotos)
+      const lista = todas.map((f) => ({ src: urlFoto(f, cloud(), 'zoom'), alt: f.alt || p.nombre }))
+      return { lista, inicio: Math.max(0, todas.indexOf(foto)) }
+    })
+  } else {
+    img.addEventListener('click', () => {
+      const zoom = urlFoto(foto, cloud(), 'zoom')
+      if (zoom) img.setAttribute('src', zoom)
+    })
+  }
   if (!prioridad) img.setAttribute('loading', 'lazy')
   else img.setAttribute('fetchpriority', 'high')
   box.append(img)
@@ -961,7 +971,7 @@ function tarjeta(p: Producto, i: number): HTMLElement {
   const badge = etiquetaPromo(precio)
   const card = el('article', { class: 'card' })
   const linkFoto = el('a', { href: `/producto/${p.slug}` })
-  linkFoto.append(fotoBox(p, 'mini', i < 4))
+  linkFoto.append(fotoBox(p, 'mini', i < 4, {}))
   card.append(linkFoto)
   if (badge === 'oferta') card.append(el('span', { class: 'badge' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
   else if (badge === 'combo' || p.combo) card.append(el('span', { class: 'badge' }, [t('comboBadge')]))
@@ -1548,8 +1558,9 @@ function paginaCategoria(main: HTMLElement) {
 /** Galería de la ficha: foto grande, miniaturas, flechas, teclado y deslizar. Las fotos van primero y después los videos. */
 function galeriaProducto(p: Producto): HTMLElement {
   const medios = mediosProducto(p)
-  if (medios.length <= 1 && medios[0]?.tipo !== 'video') return fotoBox(p, 'grande', true)
+  if (medios.length <= 1 && medios[0]?.tipo !== 'video') return fotoBox(p, 'grande', true, {})
   const nube = cloud()
+  const soloFotos = medios.flatMap((m) => (m.tipo === 'foto' ? [m.foto] : []))
   const gal = el('div', { class: 'galeria', role: 'region', 'aria-roledescription': 'galería', 'aria-label': 'Fotos y videos de ' + p.nombre, tabindex: '0' })
   const escena = el('div', { class: 'galeria-escena' })
   const contador = el('span', { class: 'galeria-contador', 'aria-live': 'polite' })
@@ -1561,7 +1572,7 @@ function galeriaProducto(p: Producto): HTMLElement {
     for (const v of escena.querySelectorAll('video')) v.pause()
     vaciar(escena)
     const m = medios[actual]
-    if (m.tipo === 'foto') escena.append(fotoBox({ nombre: p.nombre, fotos: [m.foto] }, 'grande', actual === 0))
+    if (m.tipo === 'foto') escena.append(fotoBox({ nombre: p.nombre, fotos: [m.foto] }, 'grande', actual === 0, { fotos: soloFotos }))
     else {
       const box = el('div', { class: 'foto foto-video' })
       const poster = posterVideo({ url: m.video.url, publicId: m.video.publicId, cloud: nube, poster: m.video.poster })
