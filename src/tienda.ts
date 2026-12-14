@@ -6,6 +6,7 @@ import { volarAlCarrito } from './carrito-elastico.ts'
 import { galeriaDesdeCatalogo, normalizarAnimaciones } from '../shared/animaciones-config.ts'
 import type { AnimacionesConfig } from '../shared/tipos.ts'
 import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
+import { cintaHorario } from './horario-header.ts'
 
 const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
 import { icono } from './iconos.ts'
@@ -647,6 +648,7 @@ function shell(): HTMLElement {
   const movil = el('div', { class: 'busca-wrap' })
   movil.append(buscaBox(false))
   cab.append(movil)
+  cab.append(cintaHorario(d.config.horarios, d.config.cierres ?? {}))
   frag.append(cab)
   frag.append(navDesk())
   requestAnimationFrame(() => {

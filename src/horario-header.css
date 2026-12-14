@@ -1,0 +1,22 @@
+/* Horario de atención en la cabecera (cinta lenta, solo transform) */
+.hh-cinta{display:flex;align-items:center;gap:10px;background:rgba(13,13,13,.35);color:#fff;border-top:1px solid rgba(255,255,255,.08);font-size:12.5px;line-height:1;padding:0 16px;min-height:30px;overflow:hidden}
+.hh-estado{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;font-weight:700;letter-spacing:.02em;white-space:nowrap;padding:3px 9px;border:1px solid rgba(255,255,255,.25);border-radius:99px}
+.hh-estado i{width:7px;height:7px;border-radius:99px;background:#8a8a8a}
+.hh-estado.hh-abierto{border-color:#D00A0A}
+.hh-estado.hh-abierto i{background:#D00A0A;box-shadow:0 0 0 3px rgba(208,10,10,.25)}
+.hh-ventana{flex:1 1 auto;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.hh-pista{display:flex;width:max-content;animation:hh-correr 38s linear infinite;will-change:transform}
+.hh-grupo{display:flex;flex:0 0 auto}
+.hh-txt{white-space:nowrap;padding-right:64px;color:#EDEDED;letter-spacing:.01em}
+.hh-cinta:hover .hh-pista,.hh-cinta:focus-within .hh-pista{animation-play-state:paused}
+@keyframes hh-correr{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+.hh-arrep{flex:0 0 auto;color:#CFCFCF;font-size:11.5px;text-decoration:underline;text-underline-offset:2px;text-decoration-color:rgba(255,255,255,.35);padding:6px 2px;white-space:nowrap}
+.hh-arrep:hover,.hh-arrep:focus-visible{color:#fff;text-decoration-color:#D00A0A}
+@media (min-width:1024px){.hh-cinta{font-size:13px;min-height:32px;padding:0 max(32px,calc((100% - 1200px)/2))}.hh-arrep{font-size:12px}}
+@media (max-width:480px){.hh-cinta{font-size:12px;gap:8px;padding:0 10px}.hh-estado{padding:3px 7px}.hh-txt{padding-right:48px}.hh-pista{animation-duration:32s}.hh-arrep{font-size:11px}}
+@media (prefers-reduced-motion:reduce){
+  .hh-pista{animation:none;width:auto;max-width:100%}
+  .hh-grupo[aria-hidden]{display:none}
+  .hh-txt{padding-right:0;overflow:hidden;text-overflow:ellipsis}
+  .hh-ventana{-webkit-mask-image:none;mask-image:none}
+}
