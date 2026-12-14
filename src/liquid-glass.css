@@ -25,7 +25,7 @@ body.scrolled .cabecera{box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgb
 
 /* Móvil: cabecera pegada al borde de arriba, de lado a lado; solo las esquinas de abajo redondeadas */
 @media (max-width:1023px){
-  .cabecera{margin:0;border:0;border-bottom:1px solid rgba(255,255,255,.14);border-radius:0 0 20px 20px;overflow:hidden}
+  .cabecera{margin:0;border:0;border-bottom:1px solid rgba(255,255,255,.14);border-radius:0 0 20px 20px;overflow:visible}
   body.scrolled .cabecera{padding-top:env(safe-area-inset-top)}
   .cabecera .hh-cinta{border-top:1px solid rgba(255,255,255,.08)}
 }
@@ -41,3 +41,6 @@ body.scrolled .cabecera{box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgb
   body.sin-bottom{padding-bottom:0}
 }
 .barra .btn-arrep{white-space:nowrap}
+
+/* Buscador: la lista de sugerencias no se recorta con la cabecera y queda por encima de la portada y de la barra inferior */
+.cabecera .sugerencias{z-index:210;max-height:min(60dvh,calc(100dvh - 250px - var(--bottom,70px) - env(safe-area-inset-bottom)));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}

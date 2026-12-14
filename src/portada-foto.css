@@ -29,3 +29,17 @@
   @keyframes pb-kb{from{scale:1}to{scale:1.07}}
 }
 @media (prefers-reduced-motion:reduce){.hc-media img{animation:none}}
+
+/* Foto de portada completa, sin recortes: se ve entera (contain) y los bordes se rellenan con negro #0D0D0D */
+.hc-media{background:#0D0D0D}
+.hc-media img.hc-foto,.hc-media video{object-fit:contain!important;object-position:center center!important}
+@media (min-width:768px){
+  .hc-media .hc-local{left:0;right:0;width:100%}
+}
+@media (max-width:767px){
+  .hc-media{height:auto;aspect-ratio:3/2;max-height:none}
+}
+/* Sin zoom: agrandar la foto la recortaría */
+.hc-media img.hc-foto{animation:none!important}
+/* La animación de entrada (GSAP, escala 1.12→1.02) y el parallax también recortaban la foto */
+.hc-media img.hc-foto,.hc-media video.hc-fondo{transform:none!important}
