@@ -12,3 +12,11 @@
 .tu-nota{font-style:italic}
 .tu-botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .tu-ayuda{margin:0;font-size:12px;color:#666}
+.tu-fecha{margin:0;font-weight:700;color:#D00A0A}
+.tu-pedido{margin:0;font-size:13px;color:#666}
+.tu-panel{border:1px solid #0D0D0D;border-left:4px solid #D00A0A;border-radius:10px;padding:12px;background:#FAFAFA;display:grid;gap:8px}
+.tu-panel[hidden]{display:none}
+.tu-panel-t{margin:0;font-weight:700}
+.tu-panel-f{display:flex;flex-wrap:wrap;gap:12px}
+.tu-panel-f label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.tu-panel-f input{min-height:44px;padding:6px 10px;border:1px solid #767676;border-radius:8px;font:inherit}

@@ -1,0 +1,31 @@
+/* Portada: la foto se ve entera y el texto queda legible (velo solo detrás del texto; en celular el texto va debajo de la foto). */
+
+/* Compu: velo rojo y negro solo del lado del texto; el resto de la foto queda brillante */
+@media (min-width:768px){
+  .hc-velo{background:
+    linear-gradient(90deg,rgba(11,5,5,.9) 0%,rgba(11,5,5,.78) 26%,rgba(11,5,5,.34) 46%,rgba(11,5,5,0) 62%),
+    radial-gradient(ellipse 55% 70% at 8% 78%,rgba(208,10,10,.20),transparent 70%),
+    linear-gradient(180deg,rgba(11,5,5,.28) 0%,rgba(11,5,5,0) 22%,rgba(11,5,5,0) 62%,rgba(11,5,5,.82) 100%)}
+  .hero-cine h1{text-shadow:0 2px 24px rgba(0,0,0,.55)}
+  .hc-sub{max-width:44ch;text-shadow:0 1px 14px rgba(0,0,0,.6)}
+  .hc-eyebrow{text-shadow:0 1px 10px rgba(0,0,0,.6)}
+}
+
+/* Celular: foto arriba (con el cartel a la vista) y el texto debajo, sobre fondo oscuro */
+@media (max-width:767px){
+  .hero-cine{justify-content:flex-start;min-height:0;background:#0b0505}
+  .hc-media{position:relative;inset:auto;z-index:0;height:clamp(230px,40svh,360px);flex:0 0 auto}
+  .hc-media img,.hc-media video{object-position:60% 38%}
+  .hc-local{object-position:64% 36%!important}
+  .hc-velo{background:linear-gradient(180deg,rgba(11,5,5,.30) 0%,rgba(11,5,5,0) 28%,rgba(11,5,5,0) 58%,#0b0505 100%)}
+  .hc-contenido{margin-top:-8px;padding:0 0 20px}
+  .hero-cine h1{font-size:calc(clamp(38px,11vw,56px) * var(--pb-escala,1))}
+  .hc-pausa{top:12px}
+}
+
+/* Zoom muy lento y sutil (solo la foto; con «reducir movimiento» no se anima) */
+@media (prefers-reduced-motion:no-preference){
+  .hc-media img.hc-foto{animation:pb-kb 36s ease-in-out infinite alternate;will-change:scale}
+  @keyframes pb-kb{from{scale:1}to{scale:1.07}}
+}
+@media (prefers-reduced-motion:reduce){.hc-media img{animation:none}}

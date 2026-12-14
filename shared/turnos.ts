@@ -22,3 +22,12 @@ export function telefonoWhatsapp(tel = ''): string {
   if (d.length === 7) d = '223' + d
   return '549' + d
 }
+
+/** Nombre completo: los turnos nuevos guardan nombre y apellido por separado; los viejos, todo en «nombre». */
+export function nombreCompleto(t: { nombre?: string; apellido?: string }): string {
+  return [t.nombre, t.apellido].map((x) => String(x || '').trim()).filter(Boolean).join(' ')
+}
+export const fechaValida = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T12:00:00Z'))
+export const horaValida = (s: unknown): s is string => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s)
+/** Día y hora definitivos si existen; si no, lo que pidió el cliente. */
+export const fechaDelTurno = (t: { fecha?: string; dia?: string }) => t.fecha || t.dia || ''

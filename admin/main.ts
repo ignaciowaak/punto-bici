@@ -2123,16 +2123,17 @@ function vistaTurnos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Turnos de service']))
   if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos nuevos. Cuando alguien pida uno desde la tienda, aparece acá.']))
-  else box.append(listaTurnos(data.turnos, async (id, estado) => {
+  else box.append(listaTurnos(data.turnos, async (id, estado, extra) => {
     const token = await user?.getIdToken()
     const res = await fetch(apiUrl('/api/admin-accion'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ accion: 'turno', id, estado }),
+      body: JSON.stringify({ accion: 'turno', id, estado, ...extra }),
     })
     const r = (await res.json().catch(() => ({}))) as { email?: boolean; push?: boolean }
     if (!res.ok) toast('No pudimos actualizar el turno.')
     else if (estado === 'aprobado') toast(`Turno ${id} aprobado. Email: ${r.email ? 'enviado' : 'no enviado'} · Aviso al navegador: ${r.push ? 'enviado' : 'no'}.`)
+    else if (estado === 'reprogramar') toast(`Turno ${id} reprogramado. Email: ${r.email ? 'enviado' : 'no enviado'} · Aviso al navegador: ${r.push ? 'enviado' : 'no'}.`)
     else if (estado === 'rechazado') toast(`Turno ${id} rechazado. Email: ${r.email ? 'enviado' : 'no enviado'}.`)
     else toast(`Turno ${id}: marcado como ${estado}.`)
     pintar()

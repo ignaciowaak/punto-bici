@@ -11,9 +11,11 @@ export const handler = async (event: Evento) => {
   if (body.empresa) return json(200, { ok: true, id: 'T-000000' })
   if (!(await turnstileOk(body.turnstile, ip))) return json(400, { error: 'verificacion' })
   const nombre = String(body.nombre || '')
+  const apellido = String(body.apellido || '')
+  const marca = String(body.marca || '').trim().slice(0, 40)
   const tel = limpiarTelefono(String(body.telefono || ''))
   const email = String(body.email || '').trim().toLowerCase().slice(0, 120)
-  if (!nombreValido(nombre) || !telefonoValido(tel) || !emailValido(email) || !body.servicio || !body.bici || !body.dia || !body.franja) {
+  if (!nombreValido(nombre) || !nombreValido(apellido) || marca.length < 2 || !telefonoValido(tel) || !emailValido(email) || !body.servicio || !body.bici || !body.dia || !body.franja) {
     return json(400, { error: 'datos' })
   }
   const seq = await dbTx<number>('meta/secuencias/turnos', (cur) => (Number(cur) || 0) + 1)
@@ -29,6 +31,8 @@ export const handler = async (event: Evento) => {
     franja: String(body.franja).slice(0, 20),
     comentario: String(body.comentario || '').slice(0, 300),
     nombre: nombre.trim(),
+    apellido: apellido.trim(),
+    marca,
     telefono: tel,
     email,
     clave,

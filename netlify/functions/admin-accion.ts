@@ -2,6 +2,7 @@ import type { Producto } from '../../shared/tipos.ts'
 import { SIGUIENTE } from '../../shared/pedidos.ts'
 import { dbSet, dbTx, uidSiAdmin } from './_lib/db.ts'
 import { notificarTurno, type Turno } from './_lib/turnos.ts'
+import { fechaValida, horaValida } from '../../shared/turnos.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
 import { ajustarItem, avisarListo } from './_lib/pago.ts'
 import { conCors, opciones, rechazarOrigen } from './_lib/cors.ts'
@@ -58,14 +59,38 @@ export const handler = async (event: Evento) => {
   if (accion === 'turno') {
     const id = String(body.id || '')
     const estado = String(body.estado || 'contactado')
-    if (!/^T-\d{6}$/.test(id) || !['nuevo', 'pendiente', 'aprobado', 'rechazado', 'contactado', 'hecho', 'cancelado'].includes(estado)) return conCors(event, json(400, { error: 'datos' }))
+    const reprogramar = estado === 'reprogramar'
+    if (!/^T-\d{6}$/.test(id) || !(reprogramar || ['nuevo', 'pendiente', 'aprobado', 'rechazado', 'contactado', 'hecho', 'cancelado'].includes(estado))) return conCors(event, json(400, { error: 'datos' }))
     const decide = estado === 'aprobado' || estado === 'rechazado'
+    const fecha = String(body.fecha || '')
+    const hora = String(body.hora || '')
+    // Aprobar y reprogramar piden el día y la hora definitivos de la visita.
+    if ((estado === 'aprobado' || reprogramar) && (!fechaValida(fecha) || !horaValida(hora))) return conCors(event, json(400, { error: 'fecha' }))
+    let cambio = false
     const tx = await dbTx<Turno>(`turnos/${id}`, (cur) => {
       if (!cur) return undefined
       if (decide && !['pendiente', 'nuevo'].includes(cur.estado || 'nuevo')) return undefined
-      return { ...cur, estado, actualizado: Date.now(), uid } as Turno
+      if (reprogramar) {
+        if (cur.estado !== 'aprobado') return undefined
+        cambio = cur.fecha !== fecha || cur.hora !== hora
+        if (!cambio) return cur
+        const avisos = { ...(cur.avisos || {}) }
+        // Si cambia el día, los recordatorios vuelven a salir para la fecha nueva.
+        if (cur.fecha !== fecha) {
+          delete avisos.diaAntes
+          delete avisos.manana
+        }
+        return { ...cur, fecha, hora, avisos, actualizado: Date.now(), uid } as Turno
+      }
+      const base = { ...cur, estado, actualizado: Date.now(), uid } as Turno
+      return estado === 'aprobado' ? { ...base, fecha, hora } : base
     })
-    if (!tx.committed) return conCors(event, json(decide ? 409 : 404, { error: 'no' }))
+    if (!tx.committed) return conCors(event, json(decide || reprogramar ? 409 : 404, { error: 'no' }))
+    if (reprogramar) {
+      if (!cambio || !tx.value) return conCors(event, json(200, { ok: true, sinCambios: true }))
+      const aviso = await notificarTurno(tx.value, 'reprogramado').catch(() => ({ email: false, push: false }))
+      return conCors(event, json(200, { ok: true, ...aviso }))
+    }
     if (decide && tx.value) {
       const aviso = await notificarTurno(tx.value, estado as 'aprobado' | 'rechazado').catch(() => ({ email: false, push: false }))
       await dbSet(`turnos/${id}/avisos/${estado}`, Date.now()).catch(() => {})
