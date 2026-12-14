@@ -167,8 +167,9 @@ function enlace(href: string, kids: (Node | string)[], attrs: Record<string, str
   return a
 }
 
+/** Dirección pública de la tienda (VITE_API_ORIGIN es la de las funciones, no la de la tienda). */
 function urlTienda() {
-  return String(import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '') || '/'
+  return String(import.meta.env.VITE_STORE_URL || 'https://punto-bici.pages.dev/').replace(/\/?$/, '/')
 }
 
 function abrirMas() {
@@ -1088,6 +1089,8 @@ function asistenteProducto(data: Datos, id: string | null) {
         actualizado: Date.now(),
       }
       await set(ref(db, nodo('catalogo/' + pid)), JSON.parse(JSON.stringify(producto)))
+      // La ficha del cliente lee la descripción larga de detalle/<id>: si se editó el texto, se actualiza ahí también.
+      if (p && (p.descripcionCorta || '') !== b.descripcionCorta) await update(ref(db, nodo('detalle/' + pid)), { descripcion: b.descripcionCorta })
       if (b.oferta > 0) {
         await set(ref(db, nodo('promociones/' + promoId)), {
           id: promoId,
@@ -1394,6 +1397,7 @@ async function moverOrden(data: Awaited<ReturnType<typeof leer>>, c: Categoria, 
   const cambios: Record<string, number> = {}
   for (const [id, n] of Object.entries(numeros)) cambios[`${id}/orden`] = n
   await update(ref(db, nodo('categorias')), cambios)
+  await update(ref(db, nodo('config')), { version: Date.now() })
   pintar()
 }
 
@@ -1517,6 +1521,7 @@ function vistaBanners(data: Awaited<ReturnType<typeof leer>>) {
       activa: true,
       orden: 10,
     })
+    await update(ref(db, nodo('config')), { version: Date.now() })
     pintar()
   })
   box.append(form)

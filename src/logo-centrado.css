@@ -1,0 +1,19 @@
+/* Logo centrado en la cabecera (compu y celular), sea texto o foto. Izquierda: menú o buscador. Derecha: cuenta y carrito. */
+.fila-header.fila-centrada{display:grid;grid-template-columns:minmax(96px,1fr) minmax(0,auto) minmax(96px,1fr);align-items:center;column-gap:12px}
+.fh-izq{display:flex;align-items:center;gap:12px;min-width:0;justify-self:start}
+.fh-der{display:flex;align-items:center;gap:8px;justify-self:end}
+.fila-centrada .logo{flex:none;justify-content:center;min-width:0;max-width:100%;justify-self:center}
+
+/* Ranura de la foto del logo: alto entre 40 y 56 px, sin deformar, centrada */
+.fila-centrada .logo-img{display:block;width:auto;height:auto;max-height:40px;max-width:100%;object-fit:contain;object-position:center;border-radius:8px;flex:0 1 auto;min-width:0}
+.fila-centrada .logo-marca{align-items:center;text-align:center}
+
+@media (min-width:1024px){
+  .fila-header.fila-centrada{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:24px}
+  .fh-izq{justify-self:stretch}
+  .fh-izq .busca-desk{flex:1;min-width:0;max-width:440px}
+  .fh-der{gap:14px}
+  .fila-centrada .logo{max-width:280px}
+  .fila-centrada .logo-img{max-height:52px;max-width:260px}
+}
+@media (max-width:359px){ .fila-header.fila-centrada{grid-template-columns:minmax(84px,1fr) minmax(0,auto) minmax(84px,1fr);column-gap:6px} }

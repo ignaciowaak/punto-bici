@@ -8,6 +8,8 @@ function baseDatos(): string {
   return url.replace(/\/$/, '')
 }
 const CACHE = 'pb_datos_v1'
+/** El caché de la sesión sirve solo si la versión coincide Y es reciente: así un cambio del panel que no suba la versión se ve igual en ~1 minuto. */
+const CACHE_MAX_MS = 60_000
 
 export type Datos = {
   config: Config
@@ -77,8 +79,8 @@ export async function cargarDatos(): Promise<void> {
     const version = await getJson<number>('config/version')
     const cacheRaw = leerAlmacen('sessionStorage')
     if (cacheRaw) {
-      const cache = JSON.parse(cacheRaw) as Datos & { version?: number }
-      if (cache.version != null && cache.version === version && cache.config) {
+      const cache = JSON.parse(cacheRaw) as Datos & { version?: number; guardado?: number }
+      if (cache.version != null && cache.version === version && cache.config && Date.now() - (cache.guardado ?? 0) < CACHE_MAX_MS) {
         datos = cache
         errorCarga = null
         avisar()
@@ -105,7 +107,7 @@ export async function cargarDatos(): Promise<void> {
       banners: Object.values(banners ?? {}),
       detalle: {},
     }
-    guardarAlmacen('sessionStorage', JSON.stringify({ ...datos, version: config.version }))
+    guardarAlmacen('sessionStorage', JSON.stringify({ ...datos, version: config.version, guardado: Date.now() }))
     errorCarga = null
   } catch {
     const local = leerAlmacen('localStorage')
