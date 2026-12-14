@@ -5,6 +5,7 @@ import { atraparFoco, conBase, el, foco, sinBase, vaciar } from '../src/dom.ts'
 import { icono } from '../src/iconos.ts'
 import { modal, toast } from './ui/dialogo.ts'
 import { activarVisor } from '../src/visor-fotos.ts'
+import { listaTurnos, type TurnoAdmin } from './turnos.ts'
 import '../src/visor-fotos.css'
 import './css/tokens.css'
 import './estilos.css'
@@ -131,7 +132,7 @@ async function leer() {
     promociones: (promociones.val() || {}) as Record<string, Promo>,
     banners: (banners.val() || {}) as Record<string, { id: string; texto?: string; titulo?: string; href?: string; ubicacion?: string; activa?: boolean; orden?: number }>,
     pedidos: (pedidos.val() || {}) as Record<string, { id: string; estado: string; total?: number; cliente?: { nombre?: string; email?: string }; creado?: number; items?: { id: string; nombre: string; cantidad: number; precio?: number }[] }>,
-    turnos: (turnos.val() || {}) as Record<string, { id: string; nombre?: string; servicio?: string; estado?: string; telefono?: string }>,
+    turnos: (turnos.val() || {}) as Record<string, TurnoAdmin>,
     avisos: (avisos.val() || {}) as Record<string, { productoId?: string; contacto?: string }>,
     arrepentimientos: (arrepentimientos.val() || {}) as Record<string, { codigo?: string; pedido?: string; email?: string; estado?: string }>,
     visitas: (visitas.val() || {}) as Record<string, number>,
@@ -305,7 +306,7 @@ function vistaInicio(data: Datos) {
   const ingresos = pagados.reduce((a, p) => a + (p.total || 0), 0)
   const clientes = new Set(pagados.map((p) => p.cliente?.email).filter(Boolean))
   const paraPreparar = pedidos.filter((p) => p.estado === 'pagado' || p.estado === 'pagado_revisar_stock').length
-  const turnosNuevos = Object.values(data.turnos).filter((t) => !t.estado || t.estado === 'nuevo').length
+  const turnosNuevos = Object.values(data.turnos).filter((t) => !t.estado || t.estado === 'nuevo' || t.estado === 'pendiente').length
   const sinStock = Object.values(data.catalogo).filter((p) => p.visible !== false && Number(p.stock) <= 0).length
   box.append(el('h1', {}, ['¿Qué querés hacer hoy?']))
   box.append(el('p', { class: 'ad-ayuda' }, ['Tocá una tarjeta y te guiamos paso a paso. Nada cambia en la tienda hasta que toques «Guardar».']))
@@ -332,7 +333,7 @@ function vistaInicio(data: Datos) {
     ['/pedidos', 'Ver pedidos', paraPreparar ? paraPreparar + ' para preparar' : 'Ventas y envíos.', 'package'],
     ['/categorias', 'Categorías', 'El menú de la tienda.', 'layout-grid'],
     ['/promociones', 'Promociones', 'Ofertas y combos.', 'tag'],
-    ['/turnos', 'Turnos de service', turnosNuevos ? turnosNuevos + ' nuevos' : 'Pedidos de service.', 'wrench'],
+    ['/turnos', 'Turnos de service', turnosNuevos ? turnosNuevos + ' por aprobar' : 'Pedidos de service.', 'wrench'],
     ['/mercadopago', 'Mercado Pago', 'Conectá la cuenta para cobrar.', 'credit-card'],
   ]
   const grid = el('div', { class: 'acciones' })
@@ -2121,30 +2122,21 @@ function vistaPedidos(data: Awaited<ReturnType<typeof leer>>) {
 function vistaTurnos(data: Awaited<ReturnType<typeof leer>>) {
   const box = el('div')
   box.append(el('h1', {}, ['Turnos de service']))
-  const siguiente: Record<string, string> = { nuevo: 'contactado', contactado: 'hecho' }
-  const etiqueta: Record<string, string> = { nuevo: 'Marcar contactado', contactado: 'Marcar hecho' }
   if (!Object.keys(data.turnos).length) box.append(el('p', {}, ['No hay turnos nuevos. Cuando alguien pida uno desde la tienda, aparece acá.']))
-  for (const t of Object.values(data.turnos)) {
-    const fila = el('div', { class: 'card' })
-    fila.append(el('p', {}, [`${t.id} · ${t.nombre || ''} · ${t.servicio || ''} · ${t.estado || 'nuevo'}`]))
-    const paso = siguiente[t.estado || 'nuevo']
-    if (paso) {
-      const b = el('button', { class: 'btn', type: 'button' }, [etiqueta[t.estado || 'nuevo']])
-      b.addEventListener('click', async () => {
-        const token = await user?.getIdToken()
-        const res = await fetch(apiUrl('/api/admin-accion'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ accion: 'turno', id: t.id, estado: paso }),
-        })
-        if (res.ok) toast(`Turno ${t.id}: marcado como ${paso}.`)
-        else toast('No pudimos actualizar el turno.')
-        pintar()
-      })
-      fila.append(b)
-    }
-    box.append(fila)
-  }
+  else box.append(listaTurnos(data.turnos, async (id, estado) => {
+    const token = await user?.getIdToken()
+    const res = await fetch(apiUrl('/api/admin-accion'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ accion: 'turno', id, estado }),
+    })
+    const r = (await res.json().catch(() => ({}))) as { email?: boolean; push?: boolean }
+    if (!res.ok) toast('No pudimos actualizar el turno.')
+    else if (estado === 'aprobado') toast(`Turno ${id} aprobado. Email: ${r.email ? 'enviado' : 'no enviado'} · Aviso al navegador: ${r.push ? 'enviado' : 'no'}.`)
+    else if (estado === 'rechazado') toast(`Turno ${id} rechazado. Email: ${r.email ? 'enviado' : 'no enviado'}.`)
+    else toast(`Turno ${id}: marcado como ${estado}.`)
+    pintar()
+  }))
   box.append(el('h2', {}, ['Avisos de stock']))
   if (!Object.keys(data.avisos).length) box.append(el('p', {}, ['Nadie pidió que le avisemos todavía.']))
   for (const a of Object.values(data.avisos)) box.append(el('div', {}, [`${a.productoId} · ${a.contacto}`]))

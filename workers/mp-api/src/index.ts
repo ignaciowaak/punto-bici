@@ -12,6 +12,8 @@ import { handler as h_registrar_visita } from '../../../netlify/functions/regist
 import { handler as h_registrar_clic } from '../../../netlify/functions/registrar-clic.ts'
 import { handler as h_avisar_stock } from '../../../netlify/functions/avisar-stock.ts'
 import { handler as h_solicitar_turno } from '../../../netlify/functions/solicitar-turno.ts'
+import { handler as h_turno_push } from '../../../netlify/functions/turno-push.ts'
+import { recordatoriosTurnos } from '../../../netlify/functions/_lib/turnos.ts'
 import { handler as h_arrepentimiento } from '../../../netlify/functions/arrepentimiento.ts'
 import { conCorsTienda, opcionesTienda, rechazarOrigenTienda } from '../../../netlify/functions/_lib/cors.ts'
 import type { Evento } from '../../../netlify/functions/_lib/http.ts'
@@ -58,6 +60,7 @@ const RUTAS: Record<string, Handler> = {
   '/api/avisar-stock': conTienda(h_avisar_stock),
   '/api/solicitar-turno': conTienda(h_solicitar_turno),
   '/api/arrepentimiento': conTienda(h_arrepentimiento),
+  '/api/turno-push': conTienda(h_turno_push),
 }
 
 async function aEvento(request: Request): Promise<Evento> {
@@ -81,5 +84,10 @@ export default {
     const r = await handler(await aEvento(request))
     const sinCuerpo = r.statusCode === 204 || r.statusCode === 304 || (r.statusCode >= 300 && r.statusCode < 400 && !r.body)
     return new Response(sinCuerpo ? null : r.body, { status: r.statusCode, headers: r.headers })
+  },
+  /** Cron (UTC): 21:00 = 18:00 ART recordatorio del día anterior; 11:00 = 08:00 ART recordatorio de la mañana. */
+  async scheduled(event: { cron: string }, _env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }) {
+    const tipo = event.cron.startsWith('0 21') ? 'diaAntes' : 'manana'
+    ctx.waitUntil(recordatoriosTurnos(tipo).then((n) => console.info('recordatorios', tipo, n)).catch((e) => console.error('recordatorios', String(e))))
   },
 }

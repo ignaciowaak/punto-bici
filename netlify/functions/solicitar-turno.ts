@@ -1,4 +1,4 @@
-import { limpiarTelefono, nombreValido, telefonoValido } from '../../shared/validar.ts'
+import { emailValido, limpiarTelefono, nombreValido, telefonoValido } from '../../shared/validar.ts'
 import { dbSet, dbTx } from './_lib/db.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
 import { ipDe, limitarAccion, turnstileOk } from './_lib/limite.ts'
@@ -12,15 +12,17 @@ export const handler = async (event: Evento) => {
   if (!(await turnstileOk(body.turnstile, ip))) return json(400, { error: 'verificacion' })
   const nombre = String(body.nombre || '')
   const tel = limpiarTelefono(String(body.telefono || ''))
-  if (!nombreValido(nombre) || !telefonoValido(tel) || !body.servicio || !body.bici || !body.dia || !body.franja) {
+  const email = String(body.email || '').trim().toLowerCase().slice(0, 120)
+  if (!nombreValido(nombre) || !telefonoValido(tel) || !emailValido(email) || !body.servicio || !body.bici || !body.dia || !body.franja) {
     return json(400, { error: 'datos' })
   }
   const seq = await dbTx<number>('meta/secuencias/turnos', (cur) => (Number(cur) || 0) + 1)
+  const clave = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
   const id = `T-${String(seq.value || 1).padStart(6, '0')}`
   await dbSet(`turnos/${id}`, {
     id,
     creado: Date.now(),
-    estado: 'nuevo',
+    estado: 'pendiente',
     servicio: String(body.servicio).slice(0, 40),
     bici: String(body.bici).slice(0, 40),
     dia: String(body.dia).slice(0, 12),
@@ -28,6 +30,8 @@ export const handler = async (event: Evento) => {
     comentario: String(body.comentario || '').slice(0, 300),
     nombre: nombre.trim(),
     telefono: tel,
+    email,
+    clave,
   })
-  return json(200, { ok: true, id })
+  return json(200, { ok: true, id, clave })
 }

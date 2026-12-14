@@ -36,6 +36,7 @@ import { buscarIndice, stockTotal } from '../shared/buscar.ts'
 import { etiquetaPromo, resolverPrecio } from '../shared/promos.ts'
 import { formatPrecio, horaCorta, fechaCorta, tpl } from '../shared/formato.ts'
 import { estadoLocal, partesAR, franjaDelDia, horariosPorDia } from '../shared/horas.ts'
+import { ofrecerAvisos } from './turnos-push.ts'
 import { linkSeguro } from '../shared/links.ts'
 import { variablesDiseno } from '../shared/diseno.ts'
 import { cotizar, TOPE_CANTIDAD } from '../shared/pedido.ts'
@@ -1925,6 +1926,7 @@ function paginaTurno(main: HTMLElement) {
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('queLePasa')]), el('textarea', { name: 'comentario', maxlength: '300' })]))
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('nombre')]), el('input', { name: 'nombre', required: 'true', autocomplete: 'name' })]))
   form.append(el('label', { class: 'campo' }, [el('span', {}, [t('celular')]), el('input', { name: 'telefono', required: 'true', inputmode: 'tel', autocomplete: 'tel' })]))
+  form.append(el('label', { class: 'campo' }, [el('span', {}, ['Email']), el('input', { name: 'email', type: 'email', required: 'true', autocomplete: 'email', maxlength: '120' })]))
   form.append(el('label', { class: 'sr' }, [t('honeypot'), el('input', { name: 'empresa', tabindex: '-1', autocomplete: 'off' })]))
   form.append(el('button', { class: 'btn btn-rojo btn-lg', type: 'submit' }, [t('pedirTurnoBtn')]))
   form.append(el('p', {}, [el('a', { class: 'btn btn-wa', href: wa(t('whatsappGeneral')) }, [t('enviarWhatsapp')])]))
@@ -1939,6 +1941,10 @@ function paginaTurno(main: HTMLElement) {
     const box = el('div', { class: res.ok ? 'ok' : 'alerta', role: 'status' })
     box.textContent = res.ok ? `${t('turnoOk')} ${data.id || ''}` : t('turnoError')
     form.before(box)
+    if (res.ok) {
+      form.hidden = true
+      ofrecerAvisos(API, String(data.id || ''), String(data.clave || ''), box)
+    }
   })
   cont.append(form)
   main.append(cont)

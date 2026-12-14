@@ -1,0 +1,14 @@
+/* Turnos de service (panel) */
+.tu-resumen{font-weight:600;margin:0 0 12px}
+.tu-card{border-left:4px solid var(--pb-gris-300,#D4D4D4);display:grid;gap:6px}
+.tu-pendiente,.tu-nuevo{border-left-color:#D00A0A}
+.tu-aprobado{border-left-color:#0D0D0D}
+.tu-rechazado,.tu-cancelado,.tu-hecho{opacity:.75}
+.tu-cabeza{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tu-estado{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:3px 10px;border-radius:99px;background:#0D0D0D;color:#fff}
+.tu-pendiente .tu-estado,.tu-nuevo .tu-estado{background:#D00A0A}
+.tu-cuando{margin:0;font-weight:600}
+.tu-datos,.tu-nota{margin:0;color:#444;overflow-wrap:anywhere}
+.tu-nota{font-style:italic}
+.tu-botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.tu-ayuda{margin:0;font-size:12px;color:#666}

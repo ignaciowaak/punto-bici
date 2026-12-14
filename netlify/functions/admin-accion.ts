@@ -1,6 +1,7 @@
 import type { Producto } from '../../shared/tipos.ts'
 import { SIGUIENTE } from '../../shared/pedidos.ts'
-import { dbTx, uidSiAdmin } from './_lib/db.ts'
+import { dbSet, dbTx, uidSiAdmin } from './_lib/db.ts'
+import { notificarTurno, type Turno } from './_lib/turnos.ts'
 import { json, leerJson, type Evento } from './_lib/http.ts'
 import { ajustarItem, avisarListo } from './_lib/pago.ts'
 import { conCors, opciones, rechazarOrigen } from './_lib/cors.ts'
@@ -57,12 +58,19 @@ export const handler = async (event: Evento) => {
   if (accion === 'turno') {
     const id = String(body.id || '')
     const estado = String(body.estado || 'contactado')
-    if (!/^T-\d{6}$/.test(id) || !['nuevo', 'contactado', 'hecho', 'cancelado'].includes(estado)) return conCors(event, json(400, { error: 'datos' }))
-    const tx = await dbTx<Record<string, unknown>>(`turnos/${id}`, (cur) => {
+    if (!/^T-\d{6}$/.test(id) || !['nuevo', 'pendiente', 'aprobado', 'rechazado', 'contactado', 'hecho', 'cancelado'].includes(estado)) return conCors(event, json(400, { error: 'datos' }))
+    const decide = estado === 'aprobado' || estado === 'rechazado'
+    const tx = await dbTx<Turno>(`turnos/${id}`, (cur) => {
       if (!cur) return undefined
-      return { ...cur, estado, actualizado: Date.now(), uid }
+      if (decide && !['pendiente', 'nuevo'].includes(cur.estado || 'nuevo')) return undefined
+      return { ...cur, estado, actualizado: Date.now(), uid } as Turno
     })
-    if (!tx.committed) return conCors(event, json(404, { error: 'no' }))
+    if (!tx.committed) return conCors(event, json(decide ? 409 : 404, { error: 'no' }))
+    if (decide && tx.value) {
+      const aviso = await notificarTurno(tx.value, estado as 'aprobado' | 'rechazado').catch(() => ({ email: false, push: false }))
+      await dbSet(`turnos/${id}/avisos/${estado}`, Date.now()).catch(() => {})
+      return conCors(event, json(200, { ok: true, ...aviso }))
+    }
     return conCors(event, json(200, { ok: true }))
   }
   if (accion === 'reponer') {

@@ -10,3 +10,9 @@ compatibility_flags = ["nodejs_compat"]
 
 # Secrets (wrangler secret put): MP_CLIENT_SECRET, MP_TOKEN_ENC_KEY, FIREBASE_SERVICE_ACCOUNT_JSON
 # Vars: MP_CLIENT_ID, MP_REDIRECT_URI, FIREBASE_DATABASE_URL, FIREBASE_ADMIN_UID, ADMIN_ORIGIN, ADMIN_URL, CONTEXT
+
+# Recordatorios de turnos (UTC): 21:00 = 18:00 ART (día anterior) y 11:00 = 08:00 ART (mañana del turno).
+[triggers]
+crons = ["0 21 * * *", "0 11 * * *"]
+
+# Web Push: VAPID_PUBLIC_KEY (var) y VAPID_PRIVATE_KEY (secret).
