@@ -55,8 +55,8 @@ export function iniciarAnimaciones(main: HTMLElement, ruta: string) {
     }
 
     // Secciones: entrada escalonada al llegar al viewport.
-    const secciones = [...main.querySelectorAll<HTMLElement>('.seccion, .banda-service')].filter((s) => !s.closest('.ficha, .checkout, .gh, .ta'))
-    const tarjetas = [...main.querySelectorAll<HTMLElement>('.card, .resena, .taller-card, .cat-card, .paso, .conf, .atajo, .badge-google')]
+    const secciones = [...main.querySelectorAll<HTMLElement>('.seccion, .banda-service')].filter((s) => !s.closest('.ficha, .checkout, .gh, .ta') && !s.classList.contains('rs-aparecer') && !s.closest('.rs-aparecer'))
+    const tarjetas = [...main.querySelectorAll<HTMLElement>('.card, .resena, .taller-card, .cat-card, .paso, .conf, .atajo, .badge-google')].filter((c) => !c.classList.contains('rs-carta'))
     const esconder = (els: HTMLElement[], y: number) => {
       els.forEach((e) => e.classList.add('gs-anim'))
       gsap.set(els, { opacity: 0, y })

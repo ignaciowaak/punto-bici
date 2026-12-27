@@ -1,12 +1,12 @@
-/* ───────── Animaciones de scroll livianas (sin dependencias) ─────────
-   Técnica: CSS scroll-driven animations (animation-timeline). Donde no hay soporte
-   (Safari / Firefox), src/animacion-scroll.ts calcula el avance y lo pasa en variables.
-   Con «reducir movimiento» no se anima nada y todo queda visible. */
+/* ───────── Coreografía de scroll cinematográfica en 4 actos (60fps GPU) ─────────
+   Paleta estricta Punto Bici: #D00A0A rojo, #0D0D0D negro, blanco/grises.
+   Motor continuo en src/animacion-scroll.ts (--sp, --sp-in, --sp-out, --sp-stack)
+   idéntico en iOS Safari, Chrome y escritorio. Sin librerías pagas. */
 
-/* ── Rueda que gira con el scroll (portada) ── */
+/* ── Rueda que gira con el scroll (portada — intacta) ── */
 .rueda-scroll{
-  --rs-p:0;              /* avance de la sección, 0 → 1 */
-  --rs-fondo:0;          /* negro → blanco */
+  --rs-p:0;
+  --rs-fondo:0;
   --rs-f1:1; --rs-f2:0; --rs-f3:0;
   --rs-alto-cab:var(--header-h, 0px);
   position:relative; height:230vh;
@@ -49,113 +49,150 @@
 .rueda-scroll__frase--3{opacity:var(--rs-f3); transform:translateY(calc((1 - var(--rs-f3)) * 28px))}
 .rueda-scroll__frase em{font-style:inherit; color:#D00A0A}
 
-/* Navegadores con scroll-driven animations: todo lo hace el CSS. */
+/* Rueda 3D con scroll-timeline nativo cuando el navegador lo soporta */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .rueda-scroll{ view-timeline-name:--rs-rueda; view-timeline-axis:block; }
     .rueda-scroll__rueda{ animation:rs-giro linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
-    .rueda-scroll__fondo{ animation:rs-fondo linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
-    .rueda-scroll__escena{ animation:rs-escena linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
-    .rueda-scroll__frase--1{ animation:rs-frase-1 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
-    .rueda-scroll__frase--2{ animation:rs-frase-2 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
-    .rueda-scroll__frase--3{ animation:rs-frase-3 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
+    .rueda-scroll__fondo{ opacity:0; animation:rs-fondo linear both; animation-timeline:--rs-rueda; animation-range:contain 62% contain 82%; }
+    .rueda-scroll__frase{ color:#fff; animation:rs-texto-oscuro linear both; animation-timeline:--rs-rueda; animation-range:contain 62% contain 82%; }
+    .rueda-scroll__frase--1{ animation:rs-f1 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 34%; }
+    .rueda-scroll__frase--2{ opacity:0; animation:rs-f2 linear both; animation-timeline:--rs-rueda; animation-range:contain 28% contain 70%; }
+    .rueda-scroll__frase--3{ opacity:0; animation:rs-f3 linear both; animation-timeline:--rs-rueda; animation-range:contain 64% contain 88%; }
   }
 }
+
 @keyframes rs-giro{
   from{ transform:perspective(1100px) rotateY(-34deg) rotateX(12deg) rotate(0deg); }
   to{ transform:perspective(1100px) rotateY(34deg) rotateX(-8deg) rotate(540deg); }
 }
-@keyframes rs-fondo{ 0%,62%{ opacity:0 } 82%,100%{ opacity:1 } }
-@keyframes rs-escena{ 0%,62%{ background-color:#0D0D0D } 82%,100%{ background-color:#fff } }
-@keyframes rs-frase-1{
-  0%{ opacity:1; transform:none; color:#fff; text-shadow:0 2px 26px rgba(0,0,0,.45) }
-  22%{ opacity:1; transform:none }
-  32%,100%{ opacity:0; transform:translateY(-28px) }
+@keyframes rs-fondo{ from{ opacity:0 } to{ opacity:1 } }
+@keyframes rs-texto-oscuro{ from{ color:#fff } to{ color:#0D0D0D; text-shadow:none } }
+@keyframes rs-f1{
+  0%,66%{ opacity:1; transform:translateY(0) }
+  100%{ opacity:0; transform:translateY(-24px) }
 }
-@keyframes rs-frase-2{
-  0%,30%{ opacity:0; transform:translateY(28px); color:#fff }
-  40%,58%{ opacity:1; transform:none; color:#fff; text-shadow:0 2px 26px rgba(0,0,0,.45) }
-  68%,100%{ opacity:0; transform:translateY(-28px); color:#fff }
+@keyframes rs-f2{
+  0%{ opacity:0; transform:translateY(28px) }
+  22%,76%{ opacity:1; transform:translateY(0) }
+  100%{ opacity:0; transform:translateY(-24px) }
 }
-@keyframes rs-frase-3{
-  0%,66%{ opacity:0; transform:translateY(28px); color:#0D0D0D }
-  78%,100%{ opacity:1; transform:none; color:#0D0D0D; text-shadow:none }
+@keyframes rs-f3{
+  0%{ opacity:0; transform:translateY(28px); color:#fff }
+  55%{ opacity:1; transform:translateY(0); color:#0D0D0D; text-shadow:none }
+  100%{ opacity:1; transform:translateY(0); color:#0D0D0D; text-shadow:none }
 }
 
-/* ── Portada: coreografía de scroll (reemplaza el fade + slide-up genérico) ──
-   1) Riel rojo de avance arriba de todo.  2) Títulos: revelado por máscara de izquierda a derecha
-   y la línea roja se dibuja.  3) Tarjetas: entrada escalonada con máscara, atada al scroll.
-   4) Taller (celular): las tarjetas se apilan con profundidad.
-   Solo transform / opacity / clip-path. Las secciones ya no se mueven enteras (sin saltos de layout). */
-.rs-aparecer{ opacity:1; transform:none; }
-/* GSAP también hacía fade + slide-up en la portada: se deja quieto solo en la home. */
-main:has(.rueda-scroll) .gs-anim{ opacity:1 !important; transform:none !important; }
-
+/* ── Barra de progreso roja fija justo debajo de la cabecera sticky ── */
 .rs-riel{
-  position:fixed; top:0; left:0; right:0; height:3px; z-index:400;
-  background:#D00A0A; transform-origin:0 50%; transform:scaleX(var(--rs-avance, 0));
-  pointer-events:none;
+  position:fixed; left:0; right:0; top:var(--rs-riel-top, 0px);
+  height:4px; z-index:190; pointer-events:none;
+  background:rgba(13,13,13,.32);
+}
+.rs-riel::after{
+  content:""; display:block; width:100%; height:100%;
+  background:linear-gradient(90deg, #9E0707 0%, #D00A0A 65%, #FF2A2A 100%);
+  transform-origin:left center;
+  transform:scaleX(var(--rs-avance, 0));
+  box-shadow:0 0 12px rgba(208,10,10,.82), 0 1px 4px rgba(208,10,10,.55);
+  will-change:transform;
 }
 
-/* Estado inicial (solo si hay movimiento permitido). El contenido nunca queda invisible sin scroll:
-   los rangos terminan antes de que el elemento llegue al centro de la pantalla. */
+/* ── Coreografía activa (solo cuando no hay prefers-reduced-motion) ── */
 @media (prefers-reduced-motion: no-preference) {
-  .rs-titulo{ clip-path:inset(-6px 100% -6px -4px); }
-  .rs-titulo::after{ transform:scaleX(0); transform-origin:0 50%; }
-  .rs-carta{ opacity:0; clip-path:inset(0 0 100% 0); transform:translateY(14px) scale(.985); }
-  .rs-titulo.rs-visible{ clip-path:inset(-6px -4px -6px -4px); transition:clip-path .75s cubic-bezier(.2,.7,.2,1); }
-  .rs-titulo.rs-visible::after{ transform:scaleX(1); transition:transform .55s cubic-bezier(.2,.7,.2,1) .35s; }
-  .rs-carta.rs-visible{
-    opacity:1; clip-path:inset(0 0 -8% 0); transform:none;
-    transition:opacity .5s ease-out, clip-path .6s cubic-bezier(.2,.7,.2,1), transform .6s cubic-bezier(.2,.7,.2,1);
-    transition-delay:calc(var(--rs-i, 0) * 70ms);
+  /* Evita desborde horizontal por perspectiva 3D sin romper position:sticky ni recortar tarjetas en Y */
+  main.rs-activo,
+  main.rs-activo > .contenedor{
+    overflow-x:clip;
+  }
+
+  /* Acto 1 · Títulos editoriales cinéticos: desplazamiento vertical 48px, escala, máscara vertical limpia y barra roja dinámica */
+  main.rs-activo .rs-titulo{
+    padding-right:6px;
+    transform-origin:left bottom;
+    transform:translate3d(0, calc((1 - var(--sp, 1)) * 48px), 0)
+      scale(calc(0.94 + var(--sp, 1) * 0.06));
+    opacity:calc(0.15 + var(--sp, 1) * 0.85);
+    clip-path:inset(0 -8px calc((1 - var(--sp, 1)) * 45%) -4px);
+    will-change:transform, opacity, clip-path;
+  }
+  main.rs-activo .rs-titulo::after{
+    height:4px;
+    width:76px;
+    background:#D00A0A;
+    transform-origin:left center;
+    transform:scaleX(calc(0.12 + var(--sp, 1) * 0.88));
+    box-shadow:0 0 10px rgba(208,10,10,.45);
+    will-change:transform;
+  }
+
+  /* Acto 2 · Ola de tarjetas en perspectiva 3D (scrub continuo al subir y bajar) */
+  main.rs-activo .rs-carta{
+    transform-origin:50% 100%;
+    transform:perspective(1000px)
+      rotateX(calc((1 - var(--sp, 1)) * 18deg))
+      translate3d(0, calc((1 - var(--sp, 1)) * 52px), 0)
+      scale(calc(0.89 + var(--sp, 1) * 0.11));
+    opacity:calc(0.15 + var(--sp, 1) * 0.85);
+    transition:box-shadow .3s var(--ease), border-color .3s var(--ease), background-color .3s var(--ease);
+    will-change:transform, opacity;
+  }
+
+  /* Acto 3 · Profundidad entre secciones (solo en bandas sin sticky interno) */
+  main.rs-activo .rs-banda:not(#taller):not(.ta):not(.gh):not(.rueda-scroll){
+    transform-origin:50% 0%;
+    transform:translate3d(0, calc((1 - var(--sp-in, 1)) * 26px), 0)
+      scale(calc(1 - var(--sp-out, 0) * 0.03));
+    border-top:2px solid rgba(208,10,10, calc(0.18 + var(--sp-in, 1) * 0.48));
+    box-shadow:0 -12px 32px rgba(13,13,13, calc(var(--sp-in, 1) * 0.07));
+    will-change:transform;
+  }
+
+  /* Acto 4 · Taller en celular: apilado sticky dramático con profundidad, borde rojo y sombra */
+  @media (max-width:767px) {
+    main.rs-activo #taller .taller-grid{
+      display:flex; flex-direction:column; gap:18px;
+    }
+    main.rs-activo #taller .taller-card{
+      position:sticky;
+      top:calc(var(--header-h, 104px) + 14px + var(--t-i, 0) * 18px);
+      z-index:calc(1 + var(--t-i, 0));
+      background:#141010;
+      border:1px solid rgba(255,255,255,.18);
+      border-top:3px solid #D00A0A;
+      box-shadow:0 -16px 36px rgba(0,0,0,.55);
+      transform-origin:50% 0%;
+      transform:translate3d(0, calc(var(--sp-stack, 0) * -8px), 0)
+        scale(calc(1 - var(--sp-stack, 0) * 0.06));
+      filter:brightness(calc(1 - var(--sp-stack, 0) * 0.24));
+      opacity:1;
+      will-change:transform, filter;
+    }
+  }
+
+  @media (min-width:768px) {
+    main.rs-activo #taller .taller-card{
+      border-top:3px solid #D00A0A;
+      box-shadow:0 14px 32px rgba(0,0,0,.38);
+    }
   }
 }
 
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .rs-riel{ animation:rs-riel linear both; animation-timeline:scroll(root block); }
-    .rs-titulo{ animation:rs-titulo linear both; animation-timeline:view(); animation-range:entry 0% entry 90%; }
-    .rs-titulo::after{ animation:rs-linea linear both; animation-timeline:view(); animation-range:entry 40% entry 120%; }
-    .rs-carta{ animation:rs-carta linear both; animation-timeline:view(); animation-range:entry 0% entry 80%; }
-    .rs-carta:nth-child(2){ animation-range:entry 8% entry 88%; }
-    .rs-carta:nth-child(3){ animation-range:entry 16% entry 96%; }
-    .rs-carta:nth-child(4){ animation-range:entry 24% cover 30%; }
-    .rs-carta:nth-child(n+5){ animation-range:entry 30% cover 36%; }
-  }
-}
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .rs-riel{ animation:rs-riel linear both; animation-timeline:scroll(root block); }
-  }
-}
-@keyframes rs-riel{ from{ transform:scaleX(0) } to{ transform:scaleX(1) } }
-@keyframes rs-titulo{ from{ clip-path:inset(-6px 100% -6px -4px) } to{ clip-path:inset(-6px -4px -6px -4px) } }
-@keyframes rs-linea{ from{ transform:scaleX(0) } to{ transform:scaleX(1) } }
-@keyframes rs-carta{
-  from{ opacity:0; clip-path:inset(0 0 100% 0); transform:translateY(14px) scale(.985); }
-  to{ opacity:1; clip-path:inset(0 0 -8% 0); transform:none; }
-}
-
-/* Taller en celular: tarjetas apiladas con profundidad (sticky dentro de su grilla; no cambia el alto). */
-@media (max-width:767px) and (prefers-reduced-motion: no-preference) {
-  #taller .taller-grid{ display:flex; flex-direction:column; }
-  #taller .taller-card{
-    position:sticky; top:calc(var(--header-h, 104px) + 12px);
-    background:#171010; border-color:rgba(255,255,255,.18);
-    box-shadow:0 -10px 28px rgba(0,0,0,.45);
-  }
-  #taller .taller-card:first-child{ border-top:3px solid #D00A0A; }
-  #taller .taller-card + .taller-card{ top:calc(var(--header-h, 104px) + 26px); border-top:3px solid #D00A0A; }
-}
-/* ── Reducir movimiento: sección corta, rueda quieta y las tres frases visibles ── */
+/* ── Reducir movimiento: todo estático, nítido y 100% visible ── */
 @media (prefers-reduced-motion: reduce) {
   .rueda-scroll{ height:auto; }
   .rueda-scroll__escena{ position:relative; height:auto; min-height:0; padding:48px 0; gap:20px; display:flex; flex-direction:column; align-items:center; }
   .rueda-scroll__rueda{ transform:none; width:min(70vw, 360px); }
   .rueda-scroll__frases{ position:static; display:flex; flex-direction:column; gap:6px; }
   .rueda-scroll__frase{ opacity:1 !important; transform:none !important; font-size:calc(clamp(32px, 8vw, 64px) * var(--pb-escala,1)); }
-  .rs-riel{ display:none; }
-  .rs-titulo, .rs-carta{ animation:none; clip-path:none; opacity:1; transform:none; transition:none; }
-  .rs-titulo::after{ animation:none; transform:none; }
+  .rs-riel{ display:none !important; }
+  .rs-titulo, .rs-carta, .rs-banda, #taller .taller-card{
+    animation:none !important;
+    clip-path:none !important;
+    opacity:1 !important;
+    transform:none !important;
+    filter:none !important;
+    transition:none !important;
+  }
+  .rs-titulo::after{ animation:none !important; transform:none !important; }
 }
