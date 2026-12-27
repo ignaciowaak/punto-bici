@@ -82,20 +82,72 @@
   78%,100%{ opacity:1; transform:none; color:#0D0D0D; text-shadow:none }
 }
 
-/* ── Aparición simple (fade + slide-up) de las secciones de la home ── */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .rs-aparecer{
-      animation:rs-aparecer linear both; animation-timeline:view();
-      animation-range:entry 0% entry 55%;
-    }
+/* ── Portada: coreografía de scroll (reemplaza el fade + slide-up genérico) ──
+   1) Riel rojo de avance arriba de todo.  2) Títulos: revelado por máscara de izquierda a derecha
+   y la línea roja se dibuja.  3) Tarjetas: entrada escalonada con máscara, atada al scroll.
+   4) Taller (celular): las tarjetas se apilan con profundidad.
+   Solo transform / opacity / clip-path. Las secciones ya no se mueven enteras (sin saltos de layout). */
+.rs-aparecer{ opacity:1; transform:none; }
+/* GSAP también hacía fade + slide-up en la portada: se deja quieto solo en la home. */
+main:has(.rueda-scroll) .gs-anim{ opacity:1 !important; transform:none !important; }
+
+.rs-riel{
+  position:fixed; top:0; left:0; right:0; height:3px; z-index:400;
+  background:#D00A0A; transform-origin:0 50%; transform:scaleX(var(--rs-avance, 0));
+  pointer-events:none;
+}
+
+/* Estado inicial (solo si hay movimiento permitido). El contenido nunca queda invisible sin scroll:
+   los rangos terminan antes de que el elemento llegue al centro de la pantalla. */
+@media (prefers-reduced-motion: no-preference) {
+  .rs-titulo{ clip-path:inset(-6px 100% -6px -4px); }
+  .rs-titulo::after{ transform:scaleX(0); transform-origin:0 50%; }
+  .rs-carta{ opacity:0; clip-path:inset(0 0 100% 0); transform:translateY(14px) scale(.985); }
+  .rs-titulo.rs-visible{ clip-path:inset(-6px -4px -6px -4px); transition:clip-path .75s cubic-bezier(.2,.7,.2,1); }
+  .rs-titulo.rs-visible::after{ transform:scaleX(1); transition:transform .55s cubic-bezier(.2,.7,.2,1) .35s; }
+  .rs-carta.rs-visible{
+    opacity:1; clip-path:inset(0 0 -8% 0); transform:none;
+    transition:opacity .5s ease-out, clip-path .6s cubic-bezier(.2,.7,.2,1), transform .6s cubic-bezier(.2,.7,.2,1);
+    transition-delay:calc(var(--rs-i, 0) * 70ms);
   }
 }
-@keyframes rs-aparecer{ from{ opacity:0; transform:translateY(32px) } to{ opacity:1; transform:none } }
-/* Respaldo JS: ocultas solo si el JS está activo y hasta que entran en pantalla. */
-.rs-aparecer--espera{ opacity:0; transform:translateY(32px); transition:opacity .7s var(--ease,ease-out), transform .7s var(--ease,ease-out); }
-.rs-aparecer--visible{ opacity:1; transform:none; }
 
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rs-riel{ animation:rs-riel linear both; animation-timeline:scroll(root block); }
+    .rs-titulo{ animation:rs-titulo linear both; animation-timeline:view(); animation-range:entry 0% entry 90%; }
+    .rs-titulo::after{ animation:rs-linea linear both; animation-timeline:view(); animation-range:entry 40% entry 120%; }
+    .rs-carta{ animation:rs-carta linear both; animation-timeline:view(); animation-range:entry 0% entry 80%; }
+    .rs-carta:nth-child(2){ animation-range:entry 8% entry 88%; }
+    .rs-carta:nth-child(3){ animation-range:entry 16% entry 96%; }
+    .rs-carta:nth-child(4){ animation-range:entry 24% cover 30%; }
+    .rs-carta:nth-child(n+5){ animation-range:entry 30% cover 36%; }
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rs-riel{ animation:rs-riel linear both; animation-timeline:scroll(root block); }
+  }
+}
+@keyframes rs-riel{ from{ transform:scaleX(0) } to{ transform:scaleX(1) } }
+@keyframes rs-titulo{ from{ clip-path:inset(-6px 100% -6px -4px) } to{ clip-path:inset(-6px -4px -6px -4px) } }
+@keyframes rs-linea{ from{ transform:scaleX(0) } to{ transform:scaleX(1) } }
+@keyframes rs-carta{
+  from{ opacity:0; clip-path:inset(0 0 100% 0); transform:translateY(14px) scale(.985); }
+  to{ opacity:1; clip-path:inset(0 0 -8% 0); transform:none; }
+}
+
+/* Taller en celular: tarjetas apiladas con profundidad (sticky dentro de su grilla; no cambia el alto). */
+@media (max-width:767px) and (prefers-reduced-motion: no-preference) {
+  #taller .taller-grid{ display:flex; flex-direction:column; }
+  #taller .taller-card{
+    position:sticky; top:calc(var(--header-h, 104px) + 12px);
+    background:#171010; border-color:rgba(255,255,255,.18);
+    box-shadow:0 -10px 28px rgba(0,0,0,.45);
+  }
+  #taller .taller-card:first-child{ border-top:3px solid #D00A0A; }
+  #taller .taller-card + .taller-card{ top:calc(var(--header-h, 104px) + 26px); border-top:3px solid #D00A0A; }
+}
 /* ── Reducir movimiento: sección corta, rueda quieta y las tres frases visibles ── */
 @media (prefers-reduced-motion: reduce) {
   .rueda-scroll{ height:auto; }
@@ -103,5 +155,7 @@
   .rueda-scroll__rueda{ transform:none; width:min(70vw, 360px); }
   .rueda-scroll__frases{ position:static; display:flex; flex-direction:column; gap:6px; }
   .rueda-scroll__frase{ opacity:1 !important; transform:none !important; font-size:calc(clamp(32px, 8vw, 64px) * var(--pb-escala,1)); }
-  .rs-aparecer, .rs-aparecer--espera{ animation:none; opacity:1; transform:none; transition:none; }
+  .rs-riel{ display:none; }
+  .rs-titulo, .rs-carta{ animation:none; clip-path:none; opacity:1; transform:none; transition:none; }
+  .rs-titulo::after{ animation:none; transform:none; }
 }

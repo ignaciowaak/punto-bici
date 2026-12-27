@@ -9,7 +9,39 @@ const limitar = (n: number) => Math.min(1, Math.max(0, n))
 /** Sube de 0 a 1 entre a y b, y vuelve a 0 entre c y d. */
 const tramo = (p: number, a: number, b: number, c = 2, d = 3) => Math.min(limitar((p - a) / (b - a)), 1 - limitar((p - c) / (d - c)))
 
+let riel: HTMLElement | null = null
+let rielPedido = 0
+function pintarRiel() {
+  rielPedido = 0
+  if (!riel) return
+  const max = document.documentElement.scrollHeight - innerHeight
+  riel.style.setProperty('--rs-avance', (max > 0 ? limitar(scrollY / max) : 0).toFixed(4))
+}
+const alScrollRiel = () => { if (!rielPedido) rielPedido = requestAnimationFrame(pintarRiel) }
+
+/** Riel rojo de avance: solo en la portada. Con scroll-timeline nativo lo mueve el CSS. */
+function actualizarRiel(enPortada: boolean) {
+  if (!enPortada || sinMovimiento()) {
+    riel?.remove()
+    riel = null
+    removeEventListener('scroll', alScrollRiel)
+    return
+  }
+  if (!riel) {
+    riel = document.createElement('div')
+    riel.className = 'rs-riel'
+    riel.setAttribute('aria-hidden', 'true')
+    document.body.append(riel)
+  }
+  const nativo = typeof CSS !== 'undefined' && CSS.supports?.('animation-timeline: scroll()')
+  if (nativo) return
+  addEventListener('scroll', alScrollRiel, { passive: true })
+  addEventListener('resize', alScrollRiel, { passive: true })
+  pintarRiel()
+}
+
 export function iniciarAnimacionScroll(main: HTMLElement) {
+  actualizarRiel(!!main.querySelector('.rueda-scroll'))
   if (soporteNativo() || sinMovimiento()) return
   const sec = main.querySelector<HTMLElement>('.rueda-scroll')
   if (sec) {
@@ -30,12 +62,13 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
     addEventListener('resize', alScroll, { passive: true })
     pintar()
   }
-  const elementos = [...main.querySelectorAll<HTMLElement>('.rs-aparecer')]
-  if (!elementos.length || !('IntersectionObserver' in window)) return
+  const elementos = [...main.querySelectorAll<HTMLElement>('.rs-titulo, .rs-carta')]
+  if (!elementos.length) return
+  if (!('IntersectionObserver' in window)) { elementos.forEach((e) => e.classList.add('rs-visible')); return }
   const io = new IntersectionObserver((entradas) => {
-    for (const e of entradas) if (e.isIntersecting) { e.target.classList.replace('rs-aparecer--espera', 'rs-aparecer--visible'); io.unobserve(e.target) }
+    for (const e of entradas) if (e.isIntersecting) { e.target.classList.add('rs-visible'); io.unobserve(e.target) }
   }, { rootMargin: '0px 0px -8% 0px' })
-  elementos.forEach((e) => { e.classList.add('rs-aparecer--espera'); io.observe(e) })
+  elementos.forEach((e) => io.observe(e))
 }
 
 const RUEDA_SVG = `<svg class="rueda-scroll__rueda" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
@@ -74,7 +107,21 @@ export function seccionRuedaScroll(): HTMLElement {
   return sec
 }
 
-/** Marca las secciones de la home para el fade + slide-up al entrar en pantalla. */
+/** Marca la portada: títulos con revelado por máscara y tarjetas con entrada escalonada. */
 export function marcarAparicion(main: HTMLElement) {
-  main.querySelectorAll<HTMLElement>(':scope > .contenedor > .seccion, :scope > .contenedor > .seccion-ofertas, :scope > .gh, :scope > .ta').forEach((e) => e.classList.add('rs-aparecer'))
+  const secciones = [...main.querySelectorAll<HTMLElement>(':scope > .contenedor > .seccion, :scope > .contenedor > .seccion-ofertas, :scope > .gh, :scope > .ta')]
+  for (const sec of secciones) {
+    sec.classList.add('rs-aparecer')
+    sec.querySelectorAll<HTMLElement>('.titulo').forEach((t) => t.classList.add('rs-titulo'))
+    const cartas = [...sec.querySelectorAll<HTMLElement>('.cat-card, .card, .paso, .conf, .taller-card, .resena, .ta-card, .gh-item')]
+    cartas.forEach((c) => {
+      c.classList.add('rs-carta')
+      const i = c.parentElement ? [...c.parentElement.children].indexOf(c) : 0
+      c.style.setProperty('--rs-i', String(Math.min(i, 5)))
+    })
+  }
+  main.querySelectorAll<HTMLElement>(':scope > .contenedor > .atajos .atajo').forEach((a, i) => {
+    a.classList.add('rs-carta')
+    a.style.setProperty('--rs-i', String(Math.min(i, 5)))
+  })
 }
