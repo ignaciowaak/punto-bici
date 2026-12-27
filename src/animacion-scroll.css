@@ -1,10 +1,9 @@
-/* ───────── Coreografía de scroll en 3 capas · Punto Bici ─────────
-   Capa 1: transiciones dinámicas de fondo (#ECECEC → #0D0D0D → #D00A0A).
-   Capa 2: contenido real de la tienda (z-index 1..10) desplazándose detrás de las cadenas.
-   Capa 3: <canvas class="rs-escena-fija"> en primer plano (z-index 45, pointer-events: none),
+/* ───────── Coreografía WebGL 3D de scroll en 3 capas · Punto Bici ─────────
+   Capa 1: transiciones dinámicas de fondo (#ECECEC → #0D0D0D → gradiente rojo #D00A0A → #7C0505).
+   Capa 2: contenido real de la tienda (z-index 4) desplazándose detrás de las cadenas 3D.
+   Capa 3: <canvas class="rs-escena-fija"> WebGL PBR en primer plano (z-index 45, pointer-events: none),
            encima de tarjetas/secciones y debajo de cabecera (100), buscador (210) y carrito (300). */
 
-/* Canvas fijo en primer plano: nunca bloquea clics ni tapa cabecera/buscador/modales */
 .rs-escena-fija{
   position:fixed;
   inset:0;
@@ -24,7 +23,7 @@
   height:3px;
   z-index:190;
   pointer-events:none;
-  background:rgba(13,13,13,.16);
+  background:rgba(13,13,13,.18);
 }
 .rs-riel::after{
   content:"";
@@ -37,11 +36,12 @@
   box-shadow:0 0 10px rgba(208,10,10,.65);
 }
 
-/* Capa 1: fondo dinámico del <main> en portada */
+/* Capa 1: fondo dinámico + velo de gradiente carmesí profundo en Acto 4 */
 main.rs-activo{
   position:relative;
-  background:var(--rs-bg, #ECECEC);
-  transition:background-color .12s linear;
+  background-color:var(--rs-bg, #ECECEC);
+  background-image:linear-gradient(180deg, rgba(208,10,10,0) 0%, rgba(124,5,5,calc(var(--rs-rojo-op, 0) * 0.72)) 100%);
+  transition:background-color .10s linear;
   overflow-x:clip;
 }
 main.rs-activo > .contenedor{
@@ -49,6 +49,7 @@ main.rs-activo > .contenedor{
   z-index:4;
   background:transparent;
 }
+
 /* Eliminar empalmes blancos heredados para evitar franjas blancas sobre negro/rojo */
 main.rs-activo > .rueda-scroll::before,
 main.rs-activo > .rueda-scroll::after,
@@ -59,7 +60,7 @@ main.rs-activo > .gh::after{
   display:none !important;
 }
 
-/* ── Acto 1 y 2: Escenario sticky .rueda-scroll con tipografía gigante de contorno detrás de la rueda 3D ── */
+/* ── Acto 1 y 2: Escenario sticky .rueda-scroll con tipografía editorial de contorno detrás del piñón 3D ── */
 .rueda-scroll{
   position:relative;
   z-index:3;
@@ -80,11 +81,11 @@ main.rs-activo > .gh::after{
   position:absolute;
   inset:0;
   pointer-events:none;
-  background:radial-gradient(circle at 50% 48%, rgba(255,255,255,.55) 0%, rgba(236,236,236,0) 68%);
+  background:radial-gradient(circle at 50% 48%, rgba(255,255,255,.72) 0%, rgba(236,236,236,0) 64%);
   opacity:calc(1 - var(--rs-oscuro, 0));
 }
 
-/* Tipografía gigante de contorno "PUNTO BICI" que sube DETRÁS de la rueda 3D */
+/* Tipografía editorial gigante de contorno "PUNTO BICI" que sube DETRÁS del piñón 3D */
 .rueda-scroll__marca{
   position:relative;
   z-index:2;
@@ -93,10 +94,10 @@ main.rs-activo > .gh::after{
   flex-direction:column;
   align-items:center;
   justify-content:center;
-  gap:clamp(4px, 1.5vh, 14px);
+  gap:clamp(4px, 1.4vh, 14px);
   pointer-events:none;
   user-select:none;
-  transform:translate3d(0, calc((0.46 - var(--rs-p, 0)) * 62vh), 0);
+  transform:translate3d(0, calc((0.44 - var(--rs-p, 0)) * 56vh), 0);
   will-change:transform;
 }
 .rueda-scroll__outline{
@@ -104,24 +105,24 @@ main.rs-activo > .gh::after{
   font-weight:900;
   font-style:italic;
   text-transform:uppercase;
-  letter-spacing:.04em;
-  line-height:.88;
-  font-size:clamp(68px, 17vw, 220px);
+  letter-spacing:.035em;
+  line-height:.86;
+  font-size:clamp(74px, 18vw, 236px);
   color:transparent;
-  -webkit-text-stroke:2px rgba(13,13,13,.24);
+  -webkit-text-stroke:2.2px rgba(13,13,13,.28);
   white-space:nowrap;
   text-align:center;
 }
 .rueda-scroll__outline--rojo{
-  -webkit-text-stroke:2px rgba(208,10,10,.36);
+  -webkit-text-stroke:2.2px rgba(208,10,10,.44);
 }
 .rueda-scroll__sub{
-  margin-top:clamp(10px, 2vh, 22px);
-  font-size:clamp(12px, 1.6vw, 15px);
-  font-weight:800;
-  letter-spacing:.26em;
-  text-transform:uppercase;
-  color:rgba(13,13,13,.62);
+  margin-top:clamp(10px, 2vh, 20px);
+  font-family:'Inter', system-ui, sans-serif;
+  font-size:clamp(12px, 1.4vw, 15px);
+  font-weight:600;
+  letter-spacing:.16em;
+  color:rgba(13,13,13,.64);
 }
 
 /* El SVG plano queda solo como fallback si el usuario activa reducir movimiento */
@@ -140,7 +141,7 @@ main.rs-activo .rs-zona-clara .atajo{
   background:#FFFFFF;
   color:#0D0D0D;
   border-color:rgba(13,13,13,.1);
-  box-shadow:0 6px 20px rgba(0,0,0,.06);
+  box-shadow:0 8px 24px rgba(0,0,0,.06);
 }
 
 /* ── Acto 3: Zona Oscura (#0D0D0D) — Ofertas, Destacados y Banners ── */
@@ -152,24 +153,25 @@ main.rs-activo .cadena-ofertas{
 main.rs-activo .rs-zona-oscura{
   position:relative;
   z-index:4;
-  color:#FFFFFF;
+  color:#F8F9FA;
 }
 main.rs-activo .rs-zona-oscura .titulo,
 main.rs-activo .rs-zona-oscura h2,
 main.rs-activo .rs-zona-oscura h3{
   color:#FFFFFF;
+  letter-spacing:-0.01em;
 }
 main.rs-activo .rs-zona-oscura .titulo::after{
   background:#D00A0A;
 }
 main.rs-activo .rs-zona-oscura p{
-  color:#E2E2E2;
+  color:#D4D7DD;
 }
 main.rs-activo .rs-zona-oscura .card{
-  background:#171717;
+  background:#16171A;
   color:#FFFFFF;
-  border:1px solid rgba(255,255,255,.14);
-  box-shadow:0 12px 30px rgba(0,0,0,.45);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 16px 36px rgba(0,0,0,.52);
 }
 main.rs-activo .rs-zona-oscura .card .foto,
 main.rs-activo .rs-zona-oscura .card img{
@@ -183,24 +185,25 @@ main.rs-activo .rs-zona-oscura .card .precio{
 main.rs-activo .rs-zona-oscura .card .cat,
 main.rs-activo .rs-zona-oscura .card .marca,
 main.rs-activo .rs-zona-oscura .card .cuotas{
-  color:#CFCFCF;
+  color:#C6CAD2;
 }
 main.rs-activo .rs-zona-oscura .btn-sec{
   background:#FFFFFF;
   color:#0D0D0D;
   border-color:#FFFFFF;
+  font-weight:700;
 }
 main.rs-activo .rs-zona-oscura .btn-sec:hover{
-  background:#EAEAEA;
+  background:#EAECEF;
 }
 main.rs-activo .rs-zona-oscura .paso,
 main.rs-activo .rs-zona-oscura .conf{
-  background:#171717;
+  background:#16171A;
   color:#FFFFFF;
-  border:1px solid rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.12);
 }
 
-/* ── Acto 4: Zona Roja (#D00A0A → #8E0606) — Taller, Cómo comprar, Confianza, Galería, Reseñas, Ubicación ── */
+/* ── Acto 4: Zona Roja (#D00A0A → #7C0505) — Taller, Cómo comprar, Confianza, Galería, Reseñas, Ubicación ── */
 main.rs-activo .rs-zona-roja{
   position:relative;
   z-index:4;
@@ -210,12 +213,13 @@ main.rs-activo .rs-zona-roja .titulo,
 main.rs-activo .rs-zona-roja h2,
 main.rs-activo .rs-zona-roja h3{
   color:#FFFFFF;
+  text-shadow:0 2px 12px rgba(0,0,0,.18);
 }
 main.rs-activo .rs-zona-roja .titulo::after{
-  background:#0D0D0D;
+  background:#FFFFFF;
 }
 main.rs-activo .rs-zona-roja p{
-  color:rgba(255,255,255,.92);
+  color:rgba(255,255,255,.94);
 }
 main.rs-activo .rs-zona-roja .taller-card,
 main.rs-activo .rs-zona-roja .paso,
@@ -223,16 +227,16 @@ main.rs-activo .rs-zona-roja .conf,
 main.rs-activo .rs-zona-roja .resena,
 main.rs-activo .rs-zona-roja .ubicacion-card,
 main.rs-activo .rs-zona-roja .card{
-  background:rgba(13,13,13,.92);
+  background:rgba(13,14,16,.92);
   color:#FFFFFF;
   border:1px solid rgba(255,255,255,.18);
-  box-shadow:0 14px 34px rgba(0,0,0,.38);
+  box-shadow:0 18px 40px rgba(0,0,0,.42);
 }
 main.rs-activo .rs-zona-roja .taller-card p,
 main.rs-activo .rs-zona-roja .paso p,
 main.rs-activo .rs-zona-roja .conf p,
 main.rs-activo .rs-zona-roja .resena p{
-  color:#E5E5E5;
+  color:#E2E5EB;
 }
 main.rs-activo .rs-zona-roja .paso-num{
   background:#D00A0A;
@@ -247,6 +251,7 @@ main.rs-activo .rs-zona-roja .btn-rojo{
   background:#FFFFFF;
   color:#0D0D0D;
   border-color:#FFFFFF;
+  font-weight:700;
 }
 main.rs-activo .gh.rs-zona-roja,
 main.rs-activo #taller.rs-zona-roja{
@@ -254,7 +259,7 @@ main.rs-activo #taller.rs-zona-roja{
   box-shadow:none !important;
 }
 
-/* ── Pulido sutil de entrada para títulos y tarjetas (siempre 100% visibles y cliqueables) ── */
+/* ── Pulido sutil de entrada para títulos (siempre 100% visibles y cliqueables) ── */
 @media (prefers-reduced-motion: no-preference) {
   main.rs-activo .rs-titulo{
     position:relative;
