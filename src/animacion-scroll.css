@@ -1,198 +1,316 @@
-/* ───────── Coreografía de scroll cinematográfica en 4 actos (60fps GPU) ─────────
-   Paleta estricta Punto Bici: #D00A0A rojo, #0D0D0D negro, blanco/grises.
-   Motor continuo en src/animacion-scroll.ts (--sp, --sp-in, --sp-out, --sp-stack)
-   idéntico en iOS Safari, Chrome y escritorio. Sin librerías pagas. */
+/* ───────── Coreografía de scroll en 3 capas · Punto Bici ─────────
+   Capa 1: transiciones dinámicas de fondo (#ECECEC → #0D0D0D → #D00A0A).
+   Capa 2: contenido real de la tienda (z-index 1..10) desplazándose detrás de las cadenas.
+   Capa 3: <canvas class="rs-escena-fija"> en primer plano (z-index 45, pointer-events: none),
+           encima de tarjetas/secciones y debajo de cabecera (100), buscador (210) y carrito (300). */
 
-/* ── Rueda que gira con el scroll (portada — intacta) ── */
-.rueda-scroll{
-  --rs-p:0;
-  --rs-fondo:0;
-  --rs-f1:1; --rs-f2:0; --rs-f3:0;
-  --rs-alto-cab:var(--header-h, 0px);
-  position:relative; height:230vh;
-  background:#0D0D0D; color:#fff;
-}
-.rueda-scroll__escena{
-  position:sticky; top:0; height:100vh; height:100svh; overflow:hidden; isolation:isolate;
-  display:grid; place-items:center;
-  padding-top:var(--rs-alto-cab);
-}
-.rueda-scroll__fondo{
-  position:absolute; inset:0; z-index:-1; background:#fff; opacity:var(--rs-fondo);
-}
-.rueda-scroll__escena::before{
-  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-  background:radial-gradient(closest-side at 50% 50%, rgba(13,13,13,.55), rgba(13,13,13,0) 70%);
-}
-.rueda-scroll__rueda{
-  width:min(78vw, 62svh, 560px); height:auto; display:block;
-  transform:perspective(1100px)
-    rotateY(calc(-34deg + 68deg * var(--rs-p)))
-    rotateX(calc(12deg - 20deg * var(--rs-p)))
-    rotate(calc(540deg * var(--rs-p)));
-  filter:drop-shadow(0 22px 34px rgba(0,0,0,.45));
-}
-.rueda-scroll__frases{
-  position:absolute; inset:var(--rs-alto-cab) 0 0; margin:0; padding:0 20px;
-  display:grid; place-items:center; pointer-events:none;
-}
-.rueda-scroll__frase{
-  grid-area:1/1; margin:0; text-align:center; text-wrap:balance;
-  font-family:var(--fuente-titulo); font-style:var(--titulo-estilo,italic); font-weight:800;
-  text-transform:uppercase; line-height:.95; letter-spacing:-.01em;
-  font-size:calc(clamp(44px, 11vw, 120px) * var(--pb-escala,1));
-  color:color-mix(in srgb, #fff calc((1 - var(--rs-fondo)) * 100%), #0D0D0D);
-  text-shadow:0 2px 26px rgba(0,0,0,calc(.45 * (1 - var(--rs-fondo))));
-}
-.rueda-scroll__frase--1{opacity:var(--rs-f1); transform:translateY(calc((1 - var(--rs-f1)) * 28px))}
-.rueda-scroll__frase--2{opacity:var(--rs-f2); transform:translateY(calc((1 - var(--rs-f2)) * 28px))}
-.rueda-scroll__frase--3{opacity:var(--rs-f3); transform:translateY(calc((1 - var(--rs-f3)) * 28px))}
-.rueda-scroll__frase em{font-style:inherit; color:#D00A0A}
-
-/* Rueda 3D con scroll-timeline nativo cuando el navegador lo soporta */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .rueda-scroll{ view-timeline-name:--rs-rueda; view-timeline-axis:block; }
-    .rueda-scroll__rueda{ animation:rs-giro linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 100%; }
-    .rueda-scroll__fondo{ opacity:0; animation:rs-fondo linear both; animation-timeline:--rs-rueda; animation-range:contain 62% contain 82%; }
-    .rueda-scroll__frase{ color:#fff; animation:rs-texto-oscuro linear both; animation-timeline:--rs-rueda; animation-range:contain 62% contain 82%; }
-    .rueda-scroll__frase--1{ animation:rs-f1 linear both; animation-timeline:--rs-rueda; animation-range:contain 0% contain 34%; }
-    .rueda-scroll__frase--2{ opacity:0; animation:rs-f2 linear both; animation-timeline:--rs-rueda; animation-range:contain 28% contain 70%; }
-    .rueda-scroll__frase--3{ opacity:0; animation:rs-f3 linear both; animation-timeline:--rs-rueda; animation-range:contain 64% contain 88%; }
-  }
+/* Canvas fijo en primer plano: nunca bloquea clics ni tapa cabecera/buscador/modales */
+.rs-escena-fija{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:45;
+  pointer-events:none;
+  display:block;
 }
 
-@keyframes rs-giro{
-  from{ transform:perspective(1100px) rotateY(-34deg) rotateX(12deg) rotate(0deg); }
-  to{ transform:perspective(1100px) rotateY(34deg) rotateX(-8deg) rotate(540deg); }
-}
-@keyframes rs-fondo{ from{ opacity:0 } to{ opacity:1 } }
-@keyframes rs-texto-oscuro{ from{ color:#fff } to{ color:#0D0D0D; text-shadow:none } }
-@keyframes rs-f1{
-  0%,66%{ opacity:1; transform:translateY(0) }
-  100%{ opacity:0; transform:translateY(-24px) }
-}
-@keyframes rs-f2{
-  0%{ opacity:0; transform:translateY(28px) }
-  22%,76%{ opacity:1; transform:translateY(0) }
-  100%{ opacity:0; transform:translateY(-24px) }
-}
-@keyframes rs-f3{
-  0%{ opacity:0; transform:translateY(28px); color:#fff }
-  55%{ opacity:1; transform:translateY(0); color:#0D0D0D; text-shadow:none }
-  100%{ opacity:1; transform:translateY(0); color:#0D0D0D; text-shadow:none }
-}
-
-/* ── Barra de progreso roja fija justo debajo de la cabecera sticky ── */
+/* Barra roja sutil de progreso bajo la cabecera */
 .rs-riel{
-  position:fixed; left:0; right:0; top:var(--rs-riel-top, 0px);
-  height:4px; z-index:190; pointer-events:none;
-  background:rgba(13,13,13,.32);
+  position:fixed;
+  top:var(--rs-riel-top, 0px);
+  left:0;
+  width:100%;
+  height:3px;
+  z-index:190;
+  pointer-events:none;
+  background:rgba(13,13,13,.16);
 }
 .rs-riel::after{
-  content:""; display:block; width:100%; height:100%;
-  background:linear-gradient(90deg, #9E0707 0%, #D00A0A 65%, #FF2A2A 100%);
-  transform-origin:left center;
+  content:"";
+  display:block;
+  width:100%;
+  height:100%;
+  background:linear-gradient(90deg, #D00A0A 0%, #FF2A2A 82%, #FFFFFF 100%);
+  transform-origin:0 50%;
   transform:scaleX(var(--rs-avance, 0));
-  box-shadow:0 0 12px rgba(208,10,10,.82), 0 1px 4px rgba(208,10,10,.55);
+  box-shadow:0 0 10px rgba(208,10,10,.65);
+}
+
+/* Capa 1: fondo dinámico del <main> en portada */
+main.rs-activo{
+  position:relative;
+  background:var(--rs-bg, #ECECEC);
+  transition:background-color .12s linear;
+  overflow-x:clip;
+}
+main.rs-activo > .contenedor{
+  position:relative;
+  z-index:4;
+  background:transparent;
+}
+/* Eliminar empalmes blancos heredados para evitar franjas blancas sobre negro/rojo */
+main.rs-activo > .rueda-scroll::before,
+main.rs-activo > .rueda-scroll::after,
+main.rs-activo > .cadena-ofertas::before,
+main.rs-activo > .cadena-ofertas::after,
+main.rs-activo > .gh::before,
+main.rs-activo > .gh::after{
+  display:none !important;
+}
+
+/* ── Acto 1 y 2: Escenario sticky .rueda-scroll con tipografía gigante de contorno detrás de la rueda 3D ── */
+.rueda-scroll{
+  position:relative;
+  z-index:3;
+  height:250vh;
+  margin:0;
+  background:transparent;
+}
+.rueda-scroll__escena{
+  position:sticky;
+  top:0;
+  height:100svh;
+  overflow:clip;
+  display:grid;
+  place-items:center;
+  background:transparent;
+}
+.rueda-scroll__fondo{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:radial-gradient(circle at 50% 48%, rgba(255,255,255,.55) 0%, rgba(236,236,236,0) 68%);
+  opacity:calc(1 - var(--rs-oscuro, 0));
+}
+
+/* Tipografía gigante de contorno "PUNTO BICI" que sube DETRÁS de la rueda 3D */
+.rueda-scroll__marca{
+  position:relative;
+  z-index:2;
+  width:100%;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(4px, 1.5vh, 14px);
+  pointer-events:none;
+  user-select:none;
+  transform:translate3d(0, calc((0.46 - var(--rs-p, 0)) * 62vh), 0);
   will-change:transform;
 }
+.rueda-scroll__outline{
+  font-family:'Barlow Semi Condensed', 'Inter', system-ui, sans-serif;
+  font-weight:900;
+  font-style:italic;
+  text-transform:uppercase;
+  letter-spacing:.04em;
+  line-height:.88;
+  font-size:clamp(68px, 17vw, 220px);
+  color:transparent;
+  -webkit-text-stroke:2px rgba(13,13,13,.24);
+  white-space:nowrap;
+  text-align:center;
+}
+.rueda-scroll__outline--rojo{
+  -webkit-text-stroke:2px rgba(208,10,10,.36);
+}
+.rueda-scroll__sub{
+  margin-top:clamp(10px, 2vh, 22px);
+  font-size:clamp(12px, 1.6vw, 15px);
+  font-weight:800;
+  letter-spacing:.26em;
+  text-transform:uppercase;
+  color:rgba(13,13,13,.62);
+}
 
-/* ── Coreografía activa (solo cuando no hay prefers-reduced-motion) ── */
+/* El SVG plano queda solo como fallback si el usuario activa reducir movimiento */
+main.rs-activo .rueda-scroll__rueda,
+main.rs-activo .rueda-scroll__frases{
+  display:none;
+}
+
+/* ── Zona Clara (Departamentos y atajos arriba de la rueda) ── */
+main.rs-activo .rs-zona-clara{
+  position:relative;
+  z-index:4;
+}
+main.rs-activo .rs-zona-clara .cat-card,
+main.rs-activo .rs-zona-clara .atajo{
+  background:#FFFFFF;
+  color:#0D0D0D;
+  border-color:rgba(13,13,13,.1);
+  box-shadow:0 6px 20px rgba(0,0,0,.06);
+}
+
+/* ── Acto 3: Zona Oscura (#0D0D0D) — Ofertas, Destacados y Banners ── */
+main.rs-activo .cadena-ofertas{
+  position:relative;
+  z-index:4;
+  background:transparent !important;
+}
+main.rs-activo .rs-zona-oscura{
+  position:relative;
+  z-index:4;
+  color:#FFFFFF;
+}
+main.rs-activo .rs-zona-oscura .titulo,
+main.rs-activo .rs-zona-oscura h2,
+main.rs-activo .rs-zona-oscura h3{
+  color:#FFFFFF;
+}
+main.rs-activo .rs-zona-oscura .titulo::after{
+  background:#D00A0A;
+}
+main.rs-activo .rs-zona-oscura p{
+  color:#E2E2E2;
+}
+main.rs-activo .rs-zona-oscura .card{
+  background:#171717;
+  color:#FFFFFF;
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 12px 30px rgba(0,0,0,.45);
+}
+main.rs-activo .rs-zona-oscura .card .foto,
+main.rs-activo .rs-zona-oscura .card img{
+  background:#FFFFFF;
+}
+main.rs-activo .rs-zona-oscura .card h3,
+main.rs-activo .rs-zona-oscura .card .nombre,
+main.rs-activo .rs-zona-oscura .card .precio{
+  color:#FFFFFF;
+}
+main.rs-activo .rs-zona-oscura .card .cat,
+main.rs-activo .rs-zona-oscura .card .marca,
+main.rs-activo .rs-zona-oscura .card .cuotas{
+  color:#CFCFCF;
+}
+main.rs-activo .rs-zona-oscura .btn-sec{
+  background:#FFFFFF;
+  color:#0D0D0D;
+  border-color:#FFFFFF;
+}
+main.rs-activo .rs-zona-oscura .btn-sec:hover{
+  background:#EAEAEA;
+}
+main.rs-activo .rs-zona-oscura .paso,
+main.rs-activo .rs-zona-oscura .conf{
+  background:#171717;
+  color:#FFFFFF;
+  border:1px solid rgba(255,255,255,.14);
+}
+
+/* ── Acto 4: Zona Roja (#D00A0A → #8E0606) — Taller, Cómo comprar, Confianza, Galería, Reseñas, Ubicación ── */
+main.rs-activo .rs-zona-roja{
+  position:relative;
+  z-index:4;
+  color:#FFFFFF;
+}
+main.rs-activo .rs-zona-roja .titulo,
+main.rs-activo .rs-zona-roja h2,
+main.rs-activo .rs-zona-roja h3{
+  color:#FFFFFF;
+}
+main.rs-activo .rs-zona-roja .titulo::after{
+  background:#0D0D0D;
+}
+main.rs-activo .rs-zona-roja p{
+  color:rgba(255,255,255,.92);
+}
+main.rs-activo .rs-zona-roja .taller-card,
+main.rs-activo .rs-zona-roja .paso,
+main.rs-activo .rs-zona-roja .conf,
+main.rs-activo .rs-zona-roja .resena,
+main.rs-activo .rs-zona-roja .ubicacion-card,
+main.rs-activo .rs-zona-roja .card{
+  background:rgba(13,13,13,.92);
+  color:#FFFFFF;
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 14px 34px rgba(0,0,0,.38);
+}
+main.rs-activo .rs-zona-roja .taller-card p,
+main.rs-activo .rs-zona-roja .paso p,
+main.rs-activo .rs-zona-roja .conf p,
+main.rs-activo .rs-zona-roja .resena p{
+  color:#E5E5E5;
+}
+main.rs-activo .rs-zona-roja .paso-num{
+  background:#D00A0A;
+  color:#FFFFFF;
+}
+main.rs-activo .rs-zona-roja .btn-sec{
+  background:#0D0D0D;
+  color:#FFFFFF;
+  border-color:rgba(255,255,255,.28);
+}
+main.rs-activo .rs-zona-roja .btn-rojo{
+  background:#FFFFFF;
+  color:#0D0D0D;
+  border-color:#FFFFFF;
+}
+main.rs-activo .gh.rs-zona-roja,
+main.rs-activo #taller.rs-zona-roja{
+  background:transparent !important;
+  box-shadow:none !important;
+}
+
+/* ── Pulido sutil de entrada para títulos y tarjetas (siempre 100% visibles y cliqueables) ── */
 @media (prefers-reduced-motion: no-preference) {
-  /* Evita desborde horizontal por perspectiva 3D sin romper position:sticky ni recortar tarjetas en Y */
-  main.rs-activo,
-  main.rs-activo > .contenedor{
-    overflow-x:clip;
-  }
-
-  /* Acto 1 · Títulos editoriales cinéticos: desplazamiento vertical 48px, escala, máscara vertical limpia y barra roja dinámica */
   main.rs-activo .rs-titulo{
-    padding-right:6px;
-    transform-origin:left bottom;
-    transform:translate3d(0, calc((1 - var(--sp, 1)) * 48px), 0)
-      scale(calc(0.94 + var(--sp, 1) * 0.06));
-    opacity:calc(0.15 + var(--sp, 1) * 0.85);
-    clip-path:inset(0 -8px calc((1 - var(--sp, 1)) * 45%) -4px);
-    will-change:transform, opacity, clip-path;
+    position:relative;
   }
   main.rs-activo .rs-titulo::after{
-    height:4px;
-    width:76px;
+    content:"";
+    display:block;
+    width:56px;
+    height:3px;
+    margin-top:8px;
+    border-radius:999px;
     background:#D00A0A;
-    transform-origin:left center;
-    transform:scaleX(calc(0.12 + var(--sp, 1) * 0.88));
-    box-shadow:0 0 10px rgba(208,10,10,.45);
-    will-change:transform;
+    transform-origin:0 50%;
+    transform:scaleX(calc(0.25 + var(--sp, 1) * 0.75));
   }
-
-  /* Acto 2 · Ola de tarjetas en perspectiva 3D (scrub continuo al subir y bajar) */
-  main.rs-activo .rs-carta{
-    transform-origin:50% 100%;
-    transform:perspective(1000px)
-      rotateX(calc((1 - var(--sp, 1)) * 18deg))
-      translate3d(0, calc((1 - var(--sp, 1)) * 52px), 0)
-      scale(calc(0.89 + var(--sp, 1) * 0.11));
-    opacity:calc(0.15 + var(--sp, 1) * 0.85);
-    transition:box-shadow .3s var(--ease), border-color .3s var(--ease), background-color .3s var(--ease);
-    will-change:transform, opacity;
-  }
-
-  /* Acto 3 · Profundidad entre secciones (solo en bandas sin sticky interno) */
-  main.rs-activo .rs-banda:not(#taller):not(.ta):not(.gh):not(.rueda-scroll){
-    transform-origin:50% 0%;
-    transform:translate3d(0, calc((1 - var(--sp-in, 1)) * 26px), 0)
-      scale(calc(1 - var(--sp-out, 0) * 0.03));
-    border-top:2px solid rgba(208,10,10, calc(0.18 + var(--sp-in, 1) * 0.48));
-    box-shadow:0 -12px 32px rgba(13,13,13, calc(var(--sp-in, 1) * 0.07));
-    will-change:transform;
-  }
-
-  /* Acto 4 · Taller en celular: apilado sticky dramático con profundidad, borde rojo y sombra */
-  @media (max-width:767px) {
-    main.rs-activo #taller .taller-grid{
-      display:flex; flex-direction:column; gap:18px;
-    }
-    main.rs-activo #taller .taller-card{
-      position:sticky;
-      top:calc(var(--header-h, 104px) + 14px + var(--t-i, 0) * 18px);
-      z-index:calc(1 + var(--t-i, 0));
-      background:#141010;
-      border:1px solid rgba(255,255,255,.18);
-      border-top:3px solid #D00A0A;
-      box-shadow:0 -16px 36px rgba(0,0,0,.55);
-      transform-origin:50% 0%;
-      transform:translate3d(0, calc(var(--sp-stack, 0) * -8px), 0)
-        scale(calc(1 - var(--sp-stack, 0) * 0.06));
-      filter:brightness(calc(1 - var(--sp-stack, 0) * 0.24));
-      opacity:1;
-      will-change:transform, filter;
-    }
-  }
-
-  @media (min-width:768px) {
-    main.rs-activo #taller .taller-card{
-      border-top:3px solid #D00A0A;
-      box-shadow:0 14px 32px rgba(0,0,0,.38);
-    }
+  main.rs-activo .rs-zona-roja .rs-titulo::after{
+    background:#FFFFFF;
   }
 }
 
-/* ── Reducir movimiento: todo estático, nítido y 100% visible ── */
+/* Footer siempre limpio y por encima del fondo sin obstrucción */
+.footer{
+  position:relative;
+  z-index:12;
+}
+
+/* ── Reducir movimiento: todo estático, nítido y 100% legible ── */
 @media (prefers-reduced-motion: reduce) {
-  .rueda-scroll{ height:auto; }
-  .rueda-scroll__escena{ position:relative; height:auto; min-height:0; padding:48px 0; gap:20px; display:flex; flex-direction:column; align-items:center; }
-  .rueda-scroll__rueda{ transform:none; width:min(70vw, 360px); }
-  .rueda-scroll__frases{ position:static; display:flex; flex-direction:column; gap:6px; }
-  .rueda-scroll__frase{ opacity:1 !important; transform:none !important; font-size:calc(clamp(32px, 8vw, 64px) * var(--pb-escala,1)); }
-  .rs-riel{ display:none !important; }
-  .rs-titulo, .rs-carta, .rs-banda, #taller .taller-card{
-    animation:none !important;
-    clip-path:none !important;
-    opacity:1 !important;
-    transform:none !important;
-    filter:none !important;
-    transition:none !important;
+  .rs-escena-fija,
+  .rs-riel{
+    display:none !important;
   }
-  .rs-titulo::after{ animation:none !important; transform:none !important; }
+  .rueda-scroll{
+    height:auto;
+  }
+  .rueda-scroll__escena{
+    position:relative;
+    height:auto;
+    min-height:0;
+    padding:48px 16px;
+    gap:16px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  .rueda-scroll__marca{
+    transform:none !important;
+  }
+  .rueda-scroll__rueda{
+    display:block;
+    width:min(64vw, 280px);
+  }
+  .rueda-scroll__frases{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    text-align:center;
+  }
 }
