@@ -5,15 +5,13 @@
  * - Entorno metálico de estudio: PMREMGenerator + RoomEnvironment (reflejos reales, cero rellenos planos).
  * - Iluminación 3 puntos + luz puntual dinámica rojo Punto Bici (#D00A0A) que sube al entrar en Zona Roja.
  * - Acto 1: Piñón cassette CNC real de 3 coronas escalonadas (24T / 18T / 14T) con valles en U, calados de alivio,
- *   lockring rojo anodizado (#b80808, clearcoat 1.0) y medallón central con logo de Punto Bici, rodeado por una
- *   esfera de Fibonacci 3D con fotos reales del catálogo.
- * - Actos 1-3: Tarjetas fotográficas 3D con título y backing metálico biselado sincronizadas al scroll.
- * - Actos 2-5: Cadena roller real de bicicleta (placas exteriores en 8 pavonadas con anisotropía, placas internas
- *   cepilladas, rodillos cilíndricos cromados y pernos remachados) en 4 InstancedMesh sobre marcos Bishop.
+ *   lockring rojo anodizado (#b80808, clearcoat 1.0), medallón central con logo de Punto Bici, cadena roller 3D
+ *   escultórica negro pavonado/rojo anodizado envolviendo el cassette y esfera de Fibonacci 3D de bloques gruesos.
+ * - Actos 1-4: Bloques fotográficos 3D sólidos (depth 0.16) en estudio grafito oscuro #171920 + bloque hero Acto 4.
+ * - Actos 2-4: Gran ola horizontal continua de cadena roller en acero plateado/cromo brillante en 4 InstancedMesh.
  */
 import {
   ACESFilmicToneMapping,
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -22,12 +20,12 @@ import {
   Color,
   CylinderGeometry,
   DirectionalLight,
-  Euler,
   ExtrudeGeometry,
   Group,
   InstancedMesh,
   LatheGeometry,
   Material,
+  MeshBasicMaterial,
   MathUtils,
   Matrix4,
   Mesh,
@@ -302,29 +300,6 @@ function crearGeometriaLockring(outerR: number, innerR: number, depth: number): 
 }
 
 /**
- * Construye una púa/fragmento CNC biselado que vuela desde el espacio y se ensambla en el cassette.
- */
-function crearGeometriaPua(size: number): ExtrudeGeometry {
-  const s = new Shape()
-  s.moveTo(-size * 0.34, 0)
-  s.lineTo(-size * 0.2, size * 0.66)
-  s.lineTo(0, size * 1.12)
-  s.lineTo(size * 0.2, size * 0.66)
-  s.lineTo(size * 0.34, 0)
-  s.closePath()
-
-  const geo = new ExtrudeGeometry(s, {
-    depth: size * 0.18,
-    bevelEnabled: true,
-    bevelThickness: size * 0.06,
-    bevelSize: size * 0.042,
-    bevelSegments: 2,
-  })
-  geo.center()
-  return normalizarUVs(geo, 'planar') as ExtrudeGeometry
-}
-
-/**
  * Construye una placa real de cadena de bicicleta en forma de 8 (cintura cóncava + lóbulos circulares + agujeros de perno).
  * Eje largo en +X (de -pitch/2 a +pitch/2), plano de placa en XY, espesor en Z.
  * Incluye UVs explícitos para MeshPhysicalMaterial.anisotropy.
@@ -424,11 +399,12 @@ function crearGeometriaBackingTarjeta(w: number, h: number, r: number, depth: nu
   s.quadraticCurveTo(-hw, -hh, -hw + r, -hh)
   s.closePath()
 
+  const bevelThickness = Math.min(depth * 0.22, 0.028)
   const geo = new ExtrudeGeometry(s, {
     depth,
     bevelEnabled: true,
-    bevelThickness: depth * 0.45,
-    bevelSize: r * 0.22,
+    bevelThickness,
+    bevelSize: Math.min(r * 0.22, 0.024),
     bevelSegments: 2,
     curveSegments: 8,
   })
@@ -520,10 +496,11 @@ function envolverTexto2Lineas(ctx: CanvasRenderingContext2D, texto: string, maxW
     const test = cur + ' ' + words[i]
     if (ctx.measureText(test).width <= maxW) {
       cur = test
-    } else {
+    } else if (lines.length === 0) {
       lines.push(cur)
       cur = words[i]
-      if (lines.length === 1) break
+    } else {
+      cur = test
     }
   }
   if (lines.length < 2) lines.push(cur)
@@ -537,8 +514,28 @@ function envolverTexto2Lineas(ctx: CanvasRenderingContext2D, texto: string, maxW
 }
 
 /**
- * Dibuja un mosaico cuadrado para la esfera de Fibonacci (256x256).
+ * Dibuja una tarjeta vertical premium para la esfera de Fibonacci (384x480):
+ * foto de producto a todo color sobre fondo claro neutro + banda inferior oscura #0d0f14
+ * con el título real en blanco bold grande (hasta 2 líneas) y precio discreto.
  */
+function dibujarFondoEstudioGrafito(ctx: CanvasRenderingContext2D, W: number, photoH: number) {
+  ctx.fillStyle = '#171920'
+  ctx.fillRect(0, 0, W, photoH)
+  const rad = ctx.createRadialGradient(
+    W * 0.5,
+    photoH * 0.46,
+    W * 0.08,
+    W * 0.5,
+    photoH * 0.5,
+    Math.max(W, photoH) * 0.72,
+  )
+  rad.addColorStop(0, '#242834')
+  rad.addColorStop(0.58, '#171920')
+  rad.addColorStop(1, '#111319')
+  ctx.fillStyle = rad
+  ctx.fillRect(0, 0, W, photoH)
+}
+
 function dibujarTileEsfera(
   canvas: HTMLCanvasElement,
   prod: ProductoVisual3D,
@@ -548,47 +545,92 @@ function dibujarTileEsfera(
   if (!ctx) return
   const W = canvas.width
   const H = canvas.height
+  const bandaH = Math.round(H * 0.27)
+  const photoH = H - bandaH
 
-  const bg = ctx.createLinearGradient(0, 0, W, H)
-  bg.addColorStop(0, '#1a1e26')
-  bg.addColorStop(1, '#0e1015')
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, W, H)
+  // Estudio oscuro grafito #171920 con viñeta radial: evita fotos lavadas/quemadas
+  dibujarFondoEstudioGrafito(ctx, W, photoH)
 
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight)
+    const pad = Math.round(W * 0.055)
+    const boxW = W - pad * 2
+    const boxH = photoH - pad * 2
+    // "contain": el producto completo con contraste firme y sin recortes
+    const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight)
     const dw = img.naturalWidth * scale
     const dh = img.naturalHeight * scale
-    ctx.drawImage(img, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh)
-
-    const vig = ctx.createLinearGradient(0, H * 0.55, 0, H)
-    vig.addColorStop(0, 'rgba(10,12,16,0)')
-    vig.addColorStop(1, 'rgba(10,12,16,0.78)')
-    ctx.fillStyle = vig
-    ctx.fillRect(0, H * 0.55, W, H * 0.45)
-  } else {
-    ctx.fillStyle = '#b80808'
-    ctx.fillRect(0, 0, W, 10)
-    ctx.fillStyle = 'rgba(230,234,242,0.12)'
+    ctx.save()
     ctx.beginPath()
-    ctx.arc(W * 0.5, H * 0.42, W * 0.22, 0, Math.PI * 2)
+    ctx.rect(pad * 0.5, pad * 0.5, W - pad, photoH - pad)
+    ctx.clip()
+    ctx.filter = 'contrast(1.08) saturate(1.08)'
+    ctx.drawImage(img, (W - dw) * 0.5, pad + (boxH - dh) * 0.5, dw, dh)
+    ctx.filter = 'none'
+    // Viñeta perimetral sutil para integrar bordes claros al estudio grafito
+    const edgeVig = ctx.createRadialGradient(
+      W * 0.5,
+      photoH * 0.5,
+      Math.min(W, photoH) * 0.28,
+      W * 0.5,
+      photoH * 0.5,
+      Math.max(W, photoH) * 0.68,
+    )
+    edgeVig.addColorStop(0, 'rgba(17, 19, 25, 0)')
+    edgeVig.addColorStop(1, 'rgba(17, 19, 25, 0.34)')
+    ctx.fillStyle = edgeVig
+    ctx.fillRect(0, 0, W, photoH)
+    ctx.restore()
+  } else {
+    ctx.fillStyle = '#20242f'
+    ctx.beginPath()
+    ctx.arc(W * 0.5, photoH * 0.5, W * 0.22, 0, Math.PI * 2)
     ctx.fill()
+    ctx.strokeStyle = '#b80808'
+    ctx.lineWidth = 7
+    ctx.beginPath()
+    ctx.arc(W * 0.5, photoH * 0.5, W * 0.14, 0, Math.PI * 2)
+    ctx.stroke()
   }
 
-  ctx.strokeStyle = 'rgba(230,234,242,0.28)'
-  ctx.lineWidth = 4
-  ctx.strokeRect(2, 2, W - 4, H - 4)
+  // Acento rojo anodizado fino separando foto y placa de título
+  ctx.fillStyle = '#b80808'
+  ctx.fillRect(0, photoH - 5, W, 5)
 
-  ctx.fillStyle = '#f4f6fa'
-  ctx.font = '700 22px Inter, system-ui, sans-serif'
+  // Banda inferior oscura de alto contraste
+  ctx.fillStyle = '#0d0f14'
+  ctx.fillRect(0, photoH, W, bandaH)
+
+  const precio = prod.precioTexto && prod.precioTexto !== 'PUNTO BICI' ? prod.precioTexto : ''
+  const padX = 18
   ctx.textAlign = 'left'
-  ctx.textBaseline = 'bottom'
-  const lines = envolverTexto2Lineas(ctx, prod.titulo, W - 28)
-  ctx.fillText(lines[0], 14, H - 14)
+  ctx.textBaseline = 'alphabetic'
+
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '800 40px "Barlow Semi Condensed", Inter, system-ui, sans-serif'
+  const lines = envolverTexto2Lineas(ctx, prod.titulo, W - padX * 2)
+  const dosLineas = lines.length > 1
+  if (dosLineas) {
+    ctx.fillText(lines[0], padX, photoH + 44)
+    ctx.fillText(lines[1], padX, photoH + 86)
+  } else {
+    ctx.fillText(lines[0], padX, photoH + (precio ? 52 : 76))
+  }
+
+  // Precio solo si entra limpio debajo de un título de una línea (nunca achica el título)
+  if (precio && !dosLineas) {
+    ctx.fillStyle = '#ff4a4a'
+    ctx.font = '700 24px Inter, system-ui, sans-serif'
+    ctx.fillText(precio, padX, H - 12)
+  }
+
+  // Marco interior fino de estudio
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
+  ctx.lineWidth = 3
+  ctx.strokeRect(2, 2, W - 4, H - 4)
 }
 
 /**
- * Dibuja una tarjeta fotográfica 3D de alta definición (512x640) con foto + placa de título.
+ * Dibuja una tarjeta/bloque fotográfico 3D de alta definición (512x640) en estudio grafito #171920.
  */
 function dibujarTarjetaProducto(
   canvas: HTMLCanvasElement,
@@ -601,29 +643,44 @@ function dibujarTarjetaProducto(
   const H = canvas.height
   const photoH = Math.round(H * 0.72)
 
-  ctx.fillStyle = '#12151b'
-  ctx.fillRect(0, 0, W, H)
+  dibujarFondoEstudioGrafito(ctx, W, photoH)
 
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    const pad = Math.round(W * 0.05)
+    const boxW = W - pad * 2
+    const boxH = photoH - pad * 2
+    const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight)
+    const dw = img.naturalWidth * scale
+    const dh = img.naturalHeight * scale
     ctx.save()
     ctx.beginPath()
     ctx.rect(0, 0, W, photoH)
     ctx.clip()
-    const scale = Math.max(W / img.naturalWidth, photoH / img.naturalHeight)
-    const dw = img.naturalWidth * scale
-    const dh = img.naturalHeight * scale
-    ctx.drawImage(img, (W - dw) * 0.5, (photoH - dh) * 0.5, dw, dh)
+    ctx.filter = 'contrast(1.08) saturate(1.08)'
+    ctx.drawImage(img, (W - dw) * 0.5, pad + (boxH - dh) * 0.5, dw, dh)
+    ctx.filter = 'none'
+    const edgeVig = ctx.createRadialGradient(
+      W * 0.5,
+      photoH * 0.5,
+      Math.min(W, photoH) * 0.3,
+      W * 0.5,
+      photoH * 0.5,
+      Math.max(W, photoH) * 0.7,
+    )
+    edgeVig.addColorStop(0, 'rgba(17, 19, 25, 0)')
+    edgeVig.addColorStop(1, 'rgba(17, 19, 25, 0.32)')
+    ctx.fillStyle = edgeVig
+    ctx.fillRect(0, 0, W, photoH)
     ctx.restore()
   } else {
-    const g = ctx.createLinearGradient(0, 0, W, photoH)
-    g.addColorStop(0, '#1e232d')
-    g.addColorStop(1, '#101318')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, photoH)
-    ctx.strokeStyle = 'rgba(184,8,8,0.55)'
+    ctx.fillStyle = '#20242f'
+    ctx.beginPath()
+    ctx.arc(W * 0.5, photoH * 0.5, W * 0.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(184,8,8,0.7)'
     ctx.lineWidth = 6
     ctx.beginPath()
-    ctx.arc(W * 0.5, photoH * 0.5, W * 0.16, 0, Math.PI * 2)
+    ctx.arc(W * 0.5, photoH * 0.5, W * 0.14, 0, Math.PI * 2)
     ctx.stroke()
   }
 
@@ -631,25 +688,25 @@ function dibujarTarjetaProducto(
   ctx.fillRect(0, photoH, W, 6)
 
   const plateGrad = ctx.createLinearGradient(0, photoH + 6, 0, H)
-  plateGrad.addColorStop(0, '#171b22')
-  plateGrad.addColorStop(1, '#0d0f14')
+  plateGrad.addColorStop(0, '#14171f')
+  plateGrad.addColorStop(1, '#0b0d12')
   ctx.fillStyle = plateGrad
   ctx.fillRect(0, photoH + 6, W, H - photoH - 6)
 
-  ctx.fillStyle = '#e02424'
-  ctx.font = '800 20px Inter, system-ui, sans-serif'
+  ctx.fillStyle = '#ff4a4a'
+  ctx.font = '800 22px Inter, system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
   ctx.fillText(prod.precioTexto || 'PUNTO BICI · CATÁLOGO', 28, photoH + 22)
 
-  ctx.fillStyle = '#f5f7fb'
-  ctx.font = '700 30px "Barlow Semi Condensed", Inter, system-ui, sans-serif'
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '800 32px "Barlow Semi Condensed", Inter, system-ui, sans-serif'
   const lines = envolverTexto2Lineas(ctx, prod.titulo, W - 56)
   lines.forEach((ln, idx) => {
     ctx.fillText(ln, 28, photoH + 56 + idx * 38)
   })
 
-  ctx.strokeStyle = 'rgba(230,234,242,0.22)'
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)'
   ctx.lineWidth = 4
   ctx.strokeRect(2, 2, W - 4, H - 4)
 }
@@ -687,7 +744,7 @@ function obtenerProductosReales(): ProductoVisual3D[] {
         precioTexto: formatearPrecioCorto(p.precio),
         fotoUrl,
       })
-      if (resultado.length >= 24) break
+      if (resultado.length >= 30) break
     }
   }
 
@@ -696,7 +753,7 @@ function obtenerProductosReales(): ProductoVisual3D[] {
       'main img, .tarjeta img, .card img, .galeria-h img, [data-producto] img',
     )
     imgs.forEach((img, idx) => {
-      if (resultado.length >= 24) return
+      if (resultado.length >= 30) return
       const src = img.currentSrc || img.getAttribute('src') || ''
       if (!src || src.includes('logo') || src.includes('favicon') || vistos.has(src)) return
       const card = img.closest('article, a, .tarjeta, .card, li')
@@ -741,19 +798,10 @@ function obtenerUrlLogo(): string {
   return '/icon-192.png'
 }
 
-interface DatosPua {
-  mesh: Mesh
-  angle: number
-  targetR: number
-  scatterPos: Vector3
-  scatterRot: Euler
-  delay: number
-}
-
 interface SlotTileEsfera {
   canvas: HTMLCanvasElement
   texture: CanvasTexture
-  material: MeshStandardMaterial
+  material: MeshBasicMaterial
   group: Group
   baseDir: Vector3
   phase: number
@@ -762,7 +810,7 @@ interface SlotTileEsfera {
 interface SlotTarjeta3D {
   canvas: HTMLCanvasElement
   texture: CanvasTexture
-  material: MeshStandardMaterial
+  material: MeshBasicMaterial
   group: Group
   index: number
 }
@@ -892,6 +940,66 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
       envMapIntensity: 1.35,
     }),
   )
+  // Cadena escultórica Acto 1: placas exteriores negro pavonado + placas internas rojo anodizado (#b80808)
+  const matAct1ChainOuter = trackMat(
+    new MeshPhysicalMaterial({
+      color: 0x161920,
+      metalness: 0.92,
+      roughness: 0.2,
+      anisotropy: 0.85,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.15,
+      envMapIntensity: 1.55,
+    }),
+  )
+  const matAct1ChainInner = trackMat(
+    new MeshPhysicalMaterial({
+      color: 0xb80808,
+      metalness: 0.6,
+      roughness: 0.24,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      specularColor: new Color(0xffd6d6),
+      envMapIntensity: 1.45,
+    }),
+  )
+  const matAct1ChainHardware = trackMat(
+    new MeshPhysicalMaterial({
+      color: 0xc8d0de,
+      metalness: 0.97,
+      roughness: 0.1,
+      anisotropy: 0.8,
+      envMapIntensity: 1.9,
+    }),
+  )
+  // Cadena principal Actos 2–4: acero plateado/cromo brillante para la gran ola horizontal continua
+  const matChainSilverOuter = trackMat(
+    new MeshPhysicalMaterial({
+      color: 0xdce1ea,
+      metalness: 0.96,
+      roughness: 0.14,
+      anisotropy: 0.85,
+      envMapIntensity: 1.9,
+    }),
+  )
+  const matChainSilverInner = trackMat(
+    new MeshPhysicalMaterial({
+      color: 0xc2cad8,
+      metalness: 0.95,
+      roughness: 0.18,
+      anisotropy: 0.85,
+      envMapIntensity: 1.75,
+    }),
+  )
+  // Cromo brillante de rodillos y pernos de cadena (no altera el cromo del cassette)
+  const matChainChrome = trackMat(
+    new MeshPhysicalMaterial({
+      color: 0xeef2f8,
+      metalness: 0.98,
+      roughness: 0.06,
+      envMapIntensity: 2.1,
+    }),
+  )
   const matDarkBore = trackMat(
     new MeshStandardMaterial({
       color: 0x101216,
@@ -1017,44 +1125,27 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
   medallionRimMesh.position.z = 0.354
   wheelGroup.add(medallionRimMesh)
 
-  // 24 púas/fragmentos CNC 3D que vuelan desde el espacio y se ensamblan en la corona externa
-  const shardGeo = trackGeo(crearGeometriaPua(0.36))
-  const shards: DatosPua[] = []
-  const totalShards = 24
-  for (let i = 0; i < totalShards; i++) {
-    const angle = (i / totalShards) * Math.PI * 2
-    const mat = i % 6 === 0 ? matRedAnodized : i % 2 === 0 ? matChrome : matGunmetal
-    const mesh = new Mesh(shardGeo, mat)
-    const dist = 3.25 + (i % 4) * 1.12
-    const zScatter = ((i % 5) - 2) * 1.48
-    shards.push({
-      mesh,
-      angle,
-      targetR: wheelRadius * 1.1,
-      scatterPos: new Vector3(
-        Math.cos(angle + (i % 2 === 0 ? 0.28 : -0.24)) * dist,
-        Math.sin(angle + (i % 2 === 0 ? 0.28 : -0.24)) * dist,
-        zScatter,
-      ),
-      scatterRot: new Euler(
-        (i % 2 === 0 ? 1 : -1) * (1.8 + (i % 3) * 0.7),
-        (i % 3 === 0 ? -1 : 1) * (1.5 + (i % 4) * 0.6),
-        angle - Math.PI * 0.5 + (i % 2 === 0 ? 2.4 : -2.2),
-      ),
-      delay: (i % 6) * 0.042,
-    })
-    wheelGroup.add(mesh)
-  }
-
-  // ── ENTREGABLE 2A: Esfera 3D de Fibonacci con fotos reales de productos ──
+  // ── ENTREGABLE 2A: Esfera 3D de Fibonacci con bloques 3D sólidos (depth 0.16) ──
   const sphereGroup = new Group()
   scene.add(sphereGroup)
 
-  const SPHERE_COUNT = 18
+  // Capacidad 28 nodos: cáscara esférica densa con todos los productos reales (cicla limpio si hay menos)
+  const SPHERE_COUNT = 28
   const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
-  const tileFrameGeo = trackGeo(normalizarUVs(new BoxGeometry(0.54, 0.54, 0.036), 'planar'))
-  const tilePhotoGeo = trackGeo(new PlaneGeometry(0.47, 0.47))
+  const tileW = 1.0
+  const tileH = 1.25
+  const tileDepth = 0.16
+  // Bloque 3D sólido gunmetal oscuro biselado (depth 0.16, espesor total ~0.216 con biseles)
+  const tileFrameGeo = trackGeo(
+    crearGeometriaBackingTarjeta(tileW + 0.07, tileH + 0.07, 0.07, tileDepth),
+  )
+  // Anillo/canto perimetral rojo anodizado (clearcoat 1.0) visible por los 4 laterales al girar
+  const tileTrimGeo = trackGeo(
+    crearGeometriaBackingTarjeta(tileW + 0.13, tileH + 0.13, 0.085, 0.065),
+  )
+  const tilePhotoGeo = trackGeo(new PlaneGeometry(tileW * 0.95, tileH * 0.95))
   const tileSlots: SlotTileEsfera[] = []
+  const maxAniso = renderer.capabilities.getMaxAnisotropy()
 
   for (let i = 0; i < SPHERE_COUNT; i++) {
     const y = 1 - (i / (SPHERE_COUNT - 1)) * 2
@@ -1063,33 +1154,33 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
     const baseDir = new Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r).normalize()
 
     const tileCanvas = document.createElement('canvas')
-    tileCanvas.width = 256
-    tileCanvas.height = 256
+    tileCanvas.width = 384
+    tileCanvas.height = 480
     const fbProd = FALLBACK_PRODUCTOS[i % FALLBACK_PRODUCTOS.length]
     dibujarTileEsfera(tileCanvas, fbProd, null)
 
     const tex = trackTex(new CanvasTexture(tileCanvas))
     tex.colorSpace = SRGBColorSpace
-    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+    tex.anisotropy = maxAniso
 
+    // Sin iluminación ni tone mapping: estudio grafito #171920 y producto nítidos desde cualquier ángulo
     const photoMat = trackMat(
-      new MeshStandardMaterial({
+      new MeshBasicMaterial({
         map: tex,
-        roughness: 0.3,
-        metalness: 0.08,
-        envMapIntensity: 0.9,
+        toneMapped: false,
       }),
     )
 
     const g = new Group()
+    const trimMesh = new Mesh(tileTrimGeo, matRedAnodized)
     const frameMesh = new Mesh(tileFrameGeo, matGunmetal)
     const frontMesh = new Mesh(tilePhotoGeo, photoMat)
-    frontMesh.position.z = 0.02
+    frontMesh.position.z = tileDepth * 0.5 + 0.03
     const backMesh = new Mesh(tilePhotoGeo, photoMat)
-    backMesh.position.z = -0.02
+    backMesh.position.z = -(tileDepth * 0.5 + 0.03)
     backMesh.rotation.y = Math.PI
 
-    g.add(frameMesh, frontMesh, backMesh)
+    g.add(trimMesh, frameMesh, frontMesh, backMesh)
     sphereGroup.add(g)
 
     tileSlots.push({
@@ -1102,15 +1193,18 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
     })
   }
 
-  // ── ENTREGABLE 2B: Tarjetas fotográficas 3D con título para la secuencia de scroll ──
+  // ── ENTREGABLE 2B: Bloques fotográficos 3D sólidos (depth 0.16) para la secuencia de scroll ──
   const cardsGroup = new Group()
   scene.add(cardsGroup)
 
   const CARD_COUNT = 6
   const cardW = 1.18
   const cardH = 1.48
-  const cardBackingGeo = trackGeo(crearGeometriaBackingTarjeta(cardW, cardH, 0.09, 0.045))
-  const cardTrimGeo = trackGeo(normalizarUVs(new BoxGeometry(cardW * 0.88, 0.028, 0.068), 'planar'))
+  const cardDepth = 0.16
+  const cardBackingGeo = trackGeo(crearGeometriaBackingTarjeta(cardW, cardH, 0.09, cardDepth))
+  const cardTrimGeo = trackGeo(
+    crearGeometriaBackingTarjeta(cardW + 0.06, cardH + 0.06, 0.105, 0.065),
+  )
   const cardFaceGeo = trackGeo(new PlaneGeometry(cardW * 0.92, cardH * 0.93))
   const cardSlots: SlotTarjeta3D[] = []
 
@@ -1123,25 +1217,25 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
 
     const tex = trackTex(new CanvasTexture(cCanvas))
     tex.colorSpace = SRGBColorSpace
-    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+    tex.anisotropy = maxAniso
 
     const faceMat = trackMat(
-      new MeshStandardMaterial({
+      new MeshBasicMaterial({
         map: tex,
-        roughness: 0.28,
-        metalness: 0.06,
-        envMapIntensity: 0.85,
+        toneMapped: false,
       }),
     )
 
     const g = new Group()
-    const backing = new Mesh(cardBackingGeo, matGunmetal)
     const trim = new Mesh(cardTrimGeo, matRedAnodized)
-    trim.position.set(0, cardH * 0.505, 0.01)
+    const backing = new Mesh(cardBackingGeo, matGunmetal)
     const face = new Mesh(cardFaceGeo, faceMat)
-    face.position.z = 0.046
+    face.position.z = cardDepth * 0.5 + 0.03
+    const backFace = new Mesh(cardFaceGeo, faceMat)
+    backFace.position.z = -(cardDepth * 0.5 + 0.03)
+    backFace.rotation.y = Math.PI
 
-    g.add(backing, trim, face)
+    g.add(trim, backing, face, backFace)
     cardsGroup.add(g)
 
     cardSlots.push({
@@ -1152,6 +1246,46 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
       index: i,
     })
   }
+
+  // ── ENTREGABLE 3B: Gran Bloque Hero 3D protagonista para el Acto 4 de cierre ──
+  const heroBlockGroup = new Group()
+  heroBlockGroup.name = 'heroBlockGroup'
+  heroBlockGroup.visible = false
+  scene.add(heroBlockGroup)
+
+  const heroW = 1.9
+  const heroH = 2.35
+  const heroDepth = 0.22
+  const heroBackingGeo = trackGeo(crearGeometriaBackingTarjeta(heroW, heroH, 0.13, heroDepth))
+  const heroTrimGeo = trackGeo(
+    crearGeometriaBackingTarjeta(heroW + 0.08, heroH + 0.08, 0.145, 0.09),
+  )
+  const heroFaceGeo = trackGeo(new PlaneGeometry(heroW * 0.93, heroH * 0.93))
+
+  const heroCanvas = document.createElement('canvas')
+  heroCanvas.width = 512
+  heroCanvas.height = 640
+  dibujarTarjetaProducto(heroCanvas, FALLBACK_PRODUCTOS[0], null)
+
+  const heroTex = trackTex(new CanvasTexture(heroCanvas))
+  heroTex.colorSpace = SRGBColorSpace
+  heroTex.anisotropy = maxAniso
+
+  const heroFaceMat = trackMat(
+    new MeshBasicMaterial({
+      map: heroTex,
+      toneMapped: false,
+    }),
+  )
+
+  const heroTrimMesh = new Mesh(heroTrimGeo, matRedAnodized)
+  const heroBackingMesh = new Mesh(heroBackingGeo, matGunmetal)
+  const heroFrontMesh = new Mesh(heroFaceGeo, heroFaceMat)
+  heroFrontMesh.position.z = heroDepth * 0.5 + 0.032
+  const heroBackMesh = new Mesh(heroFaceGeo, heroFaceMat)
+  heroBackMesh.position.z = -(heroDepth * 0.5 + 0.032)
+  heroBackMesh.rotation.y = Math.PI
+  heroBlockGroup.add(heroTrimMesh, heroBackingMesh, heroFrontMesh, heroBackMesh)
 
   // ── Carga asíncrona y sincronización con catálogo real + DOM (CORS seguro) ──
   let disposed = false
@@ -1230,6 +1364,17 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
         })
       }
     }
+
+    const heroProd = fuente.find((p) => Boolean(p.fotoUrl)) ?? fuente[0]
+    dibujarTarjetaProducto(heroCanvas, heroProd, imgCache.get(heroProd.fotoUrl) ?? null)
+    heroTex.needsUpdate = true
+    if (heroProd.fotoUrl) {
+      cargarImagenSegura(heroProd.fotoUrl, (img) => {
+        if (disposed || !img) return
+        dibujarTarjetaProducto(heroCanvas, heroProd, img)
+        heroTex.needsUpdate = true
+      })
+    }
   }
 
   sincronizarLogoYCatalogo()
@@ -1256,26 +1401,27 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
   // ── ENTREGABLE 3: Cadena REAL de bicicleta (roller chain) en 4 InstancedMesh ──
   const CHAIN_PITCH = 0.34
   const outerPlateGeo = trackGeo(
-    crearGeometriaPlacaCadena(CHAIN_PITCH, 0.132, 0.082, 0.03, 0.044),
+    crearGeometriaPlacaCadena(CHAIN_PITCH, 0.176, 0.074, 0.046, 0.05),
   )
   const innerPlateGeo = trackGeo(
-    crearGeometriaPlacaCadena(CHAIN_PITCH, 0.12, 0.072, 0.026, 0.046),
+    crearGeometriaPlacaCadena(CHAIN_PITCH, 0.16, 0.066, 0.04, 0.052),
   )
-  const rollerGeo = trackGeo(new CylinderGeometry(0.088, 0.088, 0.092, 16))
+  const rollerGeo = trackGeo(new CylinderGeometry(0.104, 0.104, 0.104, 18))
   rollerGeo.rotateX(Math.PI * 0.5)
-  const pinGeo = trackGeo(crearGeometriaPernoRemachado(0.044, 0.255))
+  const pinGeo = trackGeo(crearGeometriaPernoRemachado(0.056, 0.36))
 
   // Apilado lateral mecánico: rodillo (±0.046) < placa interna (±0.068) < placa externa (±0.104) < perno (±0.1275)
-  const INNER_PLATE_Z = 0.068
-  const OUTER_PLATE_Z = 0.104
+  const INNER_PLATE_Z = 0.076
+  const OUTER_PLATE_Z = 0.122
 
   const MAX_PLATES = 540
   const MAX_JOINTS = 540
 
-  const outerPlatesMesh = new InstancedMesh(outerPlateGeo, matGunmetal, MAX_PLATES)
-  const innerPlatesMesh = new InstancedMesh(innerPlateGeo, matBrushedSteel, MAX_PLATES)
-  const rollersMesh = new InstancedMesh(rollerGeo, matChrome, MAX_JOINTS)
-  const pinsMesh = new InstancedMesh(pinGeo, matChrome, MAX_JOINTS)
+  // Cadena principal Actos 2–4: acero plateado/cromo brillante
+  const outerPlatesMesh = new InstancedMesh(outerPlateGeo, matChainSilverOuter, MAX_PLATES)
+  const innerPlatesMesh = new InstancedMesh(innerPlateGeo, matChainSilverInner, MAX_PLATES)
+  const rollersMesh = new InstancedMesh(rollerGeo, matChainChrome, MAX_JOINTS)
+  const pinsMesh = new InstancedMesh(pinGeo, matChainChrome, MAX_JOINTS)
 
   outerPlatesMesh.frustumCulled = false
   innerPlatesMesh.frustumCulled = false
@@ -1287,6 +1433,22 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
   pinsMesh.count = 0
 
   scene.add(outerPlatesMesh, innerPlatesMesh, rollersMesh, pinsMesh)
+
+  // Cadena escultórica Acto 1: negro pavonado + placas internas rojo anodizado envolviendo el cassette CNC
+  const ACT1_MAX_PLATES = 120
+  const ACT1_MAX_JOINTS = 120
+  const act1ChainGroup = new Group()
+  act1ChainGroup.name = 'act1ChainGroup'
+  const act1OuterPlatesMesh = new InstancedMesh(outerPlateGeo, matAct1ChainOuter, ACT1_MAX_PLATES)
+  const act1InnerPlatesMesh = new InstancedMesh(innerPlateGeo, matAct1ChainInner, ACT1_MAX_PLATES)
+  const act1RollersMesh = new InstancedMesh(rollerGeo, matAct1ChainHardware, ACT1_MAX_JOINTS)
+  const act1PinsMesh = new InstancedMesh(pinGeo, matAct1ChainHardware, ACT1_MAX_JOINTS)
+  act1OuterPlatesMesh.frustumCulled = false
+  act1InnerPlatesMesh.frustumCulled = false
+  act1RollersMesh.frustumCulled = false
+  act1PinsMesh.frustumCulled = false
+  act1ChainGroup.add(act1OuterPlatesMesh, act1InnerPlatesMesh, act1RollersMesh, act1PinsMesh)
+  scene.add(act1ChainGroup)
 
   // Variables reutilizables (cero GC en el loop 60fps)
   let halfH = 3.8
@@ -1310,13 +1472,6 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
   const refUpY = new Vector3(0, 1, 0)
   const tmpLookTarget = new Vector3()
 
-  const curvePts3 = [new Vector3(), new Vector3(), new Vector3()]
-  const curvePts4 = [
-    new Vector3(),
-    new Vector3(),
-    new Vector3(),
-    new Vector3(),
-  ]
   const curvePts5 = [
     new Vector3(),
     new Vector3(),
@@ -1326,8 +1481,106 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
   ]
 
   // Curva pooleada: se reasigna el array de puntos de control y se recalculan longitudes de arco por cadena
-  const curveCadena = new CatmullRomCurve3(curvePts3, false, 'centripetal', 0.5)
-  curveCadena.arcLengthDivisions = 48
+  const curveCadena = new CatmullRomCurve3(curvePts5, false, 'centripetal', 0.5)
+  curveCadena.arcLengthDivisions = 64
+
+  // Precomputa una sola vez el lazo 3D cerrado de la cadena negro/rojo envolviendo el cassette CNC en Acto 1
+  {
+    const haloCtrlPts: Vector3[] = []
+    const haloSegs = 12
+    const rx = wheelRadius * 1.24
+    const ry = wheelRadius * 1.18
+    for (let i = 0; i < haloSegs; i++) {
+      const a = (i / haloSegs) * Math.PI * 2
+      haloCtrlPts.push(new Vector3(Math.cos(a) * rx, Math.sin(a) * ry, Math.sin(a * 2) * 0.34))
+    }
+    const haloCurve = new CatmullRomCurve3(haloCtrlPts, true, 'centripetal', 0.5)
+    haloCurve.arcLengthDivisions = 96
+    const haloLen = haloCurve.getLength()
+    const haloScale = 0.78
+    const haloPitch = CHAIN_PITCH * haloScale
+    const rawPitches = Math.max(8, Math.round(haloLen / haloPitch))
+    // Número par de pasos para alternar perfectamente placas exteriores negras e internas rojas sin costura
+    const totalPitches = Math.min(ACT1_MAX_JOINTS, rawPitches & ~1)
+
+    let a1Outer = 0
+    let a1Inner = 0
+    let a1Rollers = 0
+    let a1Pins = 0
+
+    haloCurve.getTangentAt(0, prevTangent).normalize()
+    const initUp = Math.abs(prevTangent.z) < 0.9 ? refUpZ : refUpY
+    frameNormal.crossVectors(initUp, prevTangent).normalize()
+    frameBinormal.crossVectors(prevTangent, frameNormal).normalize()
+
+    for (let i = 0; i < totalPitches; i++) {
+      const u = i / totalPitches
+      const uNext = ((i + 1) % totalPitches) / totalPitches
+      haloCurve.getPointAt(u, tmpPos)
+      haloCurve.getPointAt(uNext, tmpPosNext)
+      haloCurve.getTangentAt(u, curTangent).normalize()
+
+      const dot = clamp(prevTangent.dot(curTangent), -1, 1)
+      if (dot < 0.99999) {
+        rotAxis.crossVectors(prevTangent, curTangent)
+        const axisLen = rotAxis.length()
+        if (axisLen > 1e-5) {
+          rotAxis.divideScalar(axisLen)
+          twistQuat.setFromAxisAngle(rotAxis, Math.acos(dot))
+          frameNormal.applyQuaternion(twistQuat).normalize()
+        }
+      }
+      frameBinormal.crossVectors(curTangent, frameNormal).normalize()
+      prevTangent.copy(curTangent)
+
+      tmpBasis.makeBasis(curTangent, frameNormal, frameBinormal)
+      tmpQuat.setFromRotationMatrix(tmpBasis)
+      tmpScale.set(haloScale, haloScale, haloScale)
+      tmpMatrix.compose(tmpPos, tmpQuat, tmpScale)
+      if (a1Rollers < ACT1_MAX_JOINTS) act1RollersMesh.setMatrixAt(a1Rollers++, tmpMatrix)
+      if (a1Pins < ACT1_MAX_JOINTS) act1PinsMesh.setMatrixAt(a1Pins++, tmpMatrix)
+
+      tmpMid.addVectors(tmpPos, tmpPosNext).multiplyScalar(0.5)
+      segTangent.subVectors(tmpPosNext, tmpPos)
+      const segLen = segTangent.length()
+      if (segLen > 1e-5) segTangent.divideScalar(segLen)
+      else segTangent.copy(curTangent)
+
+      frameNormal.crossVectors(frameBinormal, segTangent).normalize()
+      frameBinormal.crossVectors(segTangent, frameNormal).normalize()
+      tmpBasis.makeBasis(segTangent, frameNormal, frameBinormal)
+      tmpQuat.setFromRotationMatrix(tmpBasis)
+
+      const isOuter = (i & 1) === 0
+      const zOff = (isOuter ? OUTER_PLATE_Z : INNER_PLATE_Z) * haloScale
+      tmpScale.set(segLen / CHAIN_PITCH, haloScale, haloScale)
+
+      tmpOffsetPos.copy(tmpMid).addScaledVector(frameBinormal, zOff)
+      tmpMatrix.compose(tmpOffsetPos, tmpQuat, tmpScale)
+      if (isOuter) {
+        if (a1Outer < ACT1_MAX_PLATES) act1OuterPlatesMesh.setMatrixAt(a1Outer++, tmpMatrix)
+      } else {
+        if (a1Inner < ACT1_MAX_PLATES) act1InnerPlatesMesh.setMatrixAt(a1Inner++, tmpMatrix)
+      }
+
+      tmpOffsetPos.copy(tmpMid).addScaledVector(frameBinormal, -zOff)
+      tmpMatrix.compose(tmpOffsetPos, tmpQuat, tmpScale)
+      if (isOuter) {
+        if (a1Outer < ACT1_MAX_PLATES) act1OuterPlatesMesh.setMatrixAt(a1Outer++, tmpMatrix)
+      } else {
+        if (a1Inner < ACT1_MAX_PLATES) act1InnerPlatesMesh.setMatrixAt(a1Inner++, tmpMatrix)
+      }
+    }
+
+    act1OuterPlatesMesh.count = a1Outer
+    act1InnerPlatesMesh.count = a1Inner
+    act1RollersMesh.count = a1Rollers
+    act1PinsMesh.count = a1Pins
+    act1OuterPlatesMesh.instanceMatrix.needsUpdate = true
+    act1InnerPlatesMesh.instanceMatrix.needsUpdate = true
+    act1RollersMesh.instanceMatrix.needsUpdate = true
+    act1PinsMesh.instanceMatrix.needsUpdate = true
+  }
 
   let countOuter = 0
   let countInner = 0
@@ -1448,6 +1701,7 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
   let smFoot = 0
   let smVel = 0
   let smEsferaP = 0
+  let ubicacionEl: HTMLElement | null = null
   let iniciado = false
 
   function resize(vw: number, vh: number) {
@@ -1481,6 +1735,10 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
     innerPlatesMesh.instanceMatrix.needsUpdate = true
     rollersMesh.instanceMatrix.needsUpdate = true
     pinsMesh.instanceMatrix.needsUpdate = true
+    act1OuterPlatesMesh.instanceMatrix.needsUpdate = true
+    act1InnerPlatesMesh.instanceMatrix.needsUpdate = true
+    act1RollersMesh.instanceMatrix.needsUpdate = true
+    act1PinsMesh.instanceMatrix.needsUpdate = true
   }
   canvas.addEventListener('webglcontextlost', alPerderContexto, false)
   canvas.addEventListener('webglcontextrestored', alRestaurarContexto, false)
@@ -1516,8 +1774,10 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
 
     if (smEntrada <= 0.004 || smFoot >= 0.994) {
       wheelGroup.visible = false
+      act1ChainGroup.visible = false
       sphereGroup.visible = false
       cardsGroup.visible = false
+      heroBlockGroup.visible = false
       outerPlatesMesh.count = 0
       innerPlatesMesh.count = 0
       rollersMesh.count = 0
@@ -1554,70 +1814,65 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
     if (wheelVis > 0.01) {
       wheelGroup.visible = true
       const assembleP = smoothstep(0.0, 0.54, smPRueda)
-      const baseScale = esMovil ? Math.min(W * 0.4, 0.88) : Math.min(W * 0.2, 1.12)
+      // Encuadre Acto 1 para 28 tarjetas verticales 1.0×1.25: en móvil manda el ancho (W),
+      // en escritorio manda el alto y el subtítulo inferior "Repuestos · Accesorios · Taller".
+      const baseScale = esMovil ? Math.min(W * 0.3, 0.54) : Math.min(W * 0.13, 0.8)
       const curScale = baseScale * (0.45 + 0.55 * easeOutCubic(smEntrada)) * (1 - wheelExit * 0.35)
 
       wheelGroup.scale.setScalar(curScale)
       wheelGroup.position.set(
         0,
-        lerp(0, H * 0.72, wheelExit) - (esMovil ? 0.12 : 0.08),
+        lerp(0, H * 0.72, wheelExit),
         lerp(0.6, -3.5, wheelExit),
       )
 
-      wheelGroup.rotation.z = -smPRueda * Math.PI * 3.0 - t * 0.18
+      wheelGroup.rotation.z = -smEsferaP * Math.PI * 3.0 - t * 0.18
       wheelGroup.rotation.x = Math.sin(t * 0.85 + smPRueda * 2.2) * 0.22 + 0.18
       wheelGroup.rotation.y = Math.cos(t * 0.7 + smPRueda * 1.8) * 0.3
 
       // Contrarrotación suave del medallón para mantener legible el logo Punto Bici
       medallionMesh.rotation.z = -wheelGroup.rotation.z * 0.85
 
-      for (let i = 0; i < shards.length; i++) {
-        const s = shards[i]
-        const localP = easeOutCubic(clamp((assembleP - s.delay) / (1 - s.delay)))
-        const tx = Math.cos(s.angle) * s.targetR
-        const ty = Math.sin(s.angle) * s.targetR
-
-        s.mesh.position.set(
-          lerp(s.scatterPos.x, tx, localP),
-          lerp(s.scatterPos.y, ty, localP),
-          lerp(s.scatterPos.z, -0.19, localP),
-        )
-        s.mesh.rotation.set(
-          lerp(s.scatterRot.x, 0, localP),
-          lerp(s.scatterRot.y, 0, localP),
-          lerp(s.scatterRot.z, s.angle - Math.PI * 0.5, localP),
-        )
-        s.mesh.scale.setScalar(lerp(0.65, 1.0, localP))
-      }
+      // Cadena escultórica negro pavonado + rojo anodizado envolviendo el piñón CNC en Acto 1
+      act1ChainGroup.visible = true
+      act1ChainGroup.position.copy(wheelGroup.position)
+      act1ChainGroup.scale.setScalar(curScale * (0.9 + 0.1 * assembleP))
+      // Órbita armónica vinculada al scroll con inercia (smEsferaP), contraria al giro del cassette
+      act1ChainGroup.rotation.z = smEsferaP * Math.PI * 2.2 + t * 0.28
+      act1ChainGroup.rotation.x = 0.46 + Math.sin(t * 0.75 + smEsferaP * 1.6) * 0.16
+      act1ChainGroup.rotation.y = -0.34 + Math.cos(t * 0.65 + smEsferaP * 1.4) * 0.2
 
       sphereGroup.visible = true
       sphereGroup.position.copy(wheelGroup.position)
       sphereGroup.rotation.y = t * 0.22 + smEsferaP * Math.PI * 1.4
       sphereGroup.rotation.x = Math.sin(t * 0.35) * 0.18 + 0.12
-      const sphereRadius = (esMovil ? 2.15 : 2.95) * curScale * (0.85 + 0.25 * assembleP)
-      const tileScale = curScale * (esMovil ? 0.76 : 0.92) * (0.35 + 0.65 * easeOutCubic(wheelVis))
+      // Cáscara más amplia para alojar 28 tarjetas ~2x más grandes sin amontonarse sobre el cassette
+      const sphereRadius = (esMovil ? 2.15 : 2.1) * 0.88 * curScale * (0.85 + 0.25 * assembleP)
+      const tileScale = curScale * (esMovil ? 0.72 : 0.78) * 0.88 * (0.35 + 0.65 * easeOutCubic(wheelVis))
 
-      // Acto 1→2: explosión radial 3D de los 18 productos (reversible: se reensamblan al subir)
+      // Acto 1→2: explosión radial 3D de los 28 productos (reversible: se reensamblan al subir)
       const explodeP = smoothstep(0.5, 0.9, smPRueda)
-      const explodeReach = esMovil ? 6.2 : 8.4
+      const explodeReach = esMovil ? 7.2 : 9.6
 
       for (let i = 0; i < tileSlots.length; i++) {
         const slot = tileSlots[i]
         const breathe = 1 + Math.sin(t * 1.3 + slot.phase) * 0.045
-        const stagger = (i % 6) * 0.03
+        // Stagger repartido por índice sobre las 28 tarjetas (máx. 0.18), nulo al inicio: reversible
+        const stagger = (i / Math.max(1, tileSlots.length - 1)) * 0.18
         const fly = easeOutCubic(clamp((explodeP - stagger) / (1 - stagger)))
         // Los productos del frente (z+) salen más hacia cámara: perspectiva cinematográfica
-        const depthBoost = 1 + Math.max(0, slot.baseDir.z) * 0.45
+        const depthBoost = 1 + Math.max(0, slot.baseDir.z) * 0.6
         const radial = sphereRadius * breathe + fly * explodeReach * depthBoost
         slot.group.position.copy(slot.baseDir).multiplyScalar(radial)
-        slot.group.position.z += fly * slot.baseDir.z * 1.6
+        slot.group.position.z += fly * (slot.baseDir.z * 1.8 + Math.max(0, slot.baseDir.z) * 1.2)
         tmpLookTarget.copy(slot.group.position).multiplyScalar(2)
         slot.group.lookAt(tmpLookTarget)
-        slot.group.rotation.z += fly * (i % 2 === 0 ? 0.9 : -0.9)
-        slot.group.scale.setScalar(tileScale * (1 + fly * 0.35))
+        slot.group.rotation.z += fly * (i % 2 === 0 ? 0.7 : -0.7)
+        slot.group.scale.setScalar(tileScale * (1 + fly * 0.3))
       }
     } else {
       wheelGroup.visible = false
+      act1ChainGroup.visible = false
       sphereGroup.visible = false
     }
 
@@ -1630,8 +1885,9 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
       const cardScaleBase = (esMovil ? 0.46 : 0.66) * easeOutCubic(cardsAlpha)
       // Recorrido limpio: columnas laterales + franja baja, nunca el centro (precios/títulos/wordmark)
       // Zona Roja (taller + section.ta "Todo para tu bici, en un solo lugar"):
-      // las 6 tarjetas 3D flotantes se desvanecen a escala 0 en escritorio y móvil.
-      // Arranca en smRed 0.04 (Zona Oscura intacta) y termina en 0.16, antes del h2 de section.ta.
+      // las 6 tarjetas 3D flotantes bajan a las esquinas inferiores y se achican, sin apagarse,
+      // lejos del h2 "TODO PARA TU BICI, EN UN SOLO LUGAR" y su subtítulo.
+      // Arranca en smRed 0.04 (Zona Oscura intacta) y termina en 0.16; reversible al subir.
       const despejeRojo = smoothstep(0.04, 0.16, smRed)
       const edgeX = W * (esMovil ? 0.86 : 0.88)
       const drift = smPRueda * 0.9 + smDark * 1.2 + smRed * 0.8
@@ -1639,12 +1895,6 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
       for (let i = 0; i < cardSlots.length; i++) {
         const slot = cardSlots[i]
         const lane = i % 3 // 0,1: columna lateral · 2: franja baja
-        const visZona = 1 - despejeRojo
-        if (visZona <= 0.001) {
-          slot.group.visible = false
-          slot.group.scale.setScalar(0)
-          continue
-        }
         slot.group.visible = true
         const side = i < 3 ? -1 : 1
         const phase = drift + i * 1.05 + t * 0.18
@@ -1658,6 +1908,11 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
           cx = side * edgeX + bob * W * 0.015
           cy = (lane === 0 ? H * 0.34 : -H * 0.3) + bob * H * 0.1
         }
+        // Zona Roja: destino en esquina inferior, escalonado por carril y con balanceo corto
+        const esquinaX = side * W * (esMovil ? 0.94 : 0.96)
+        const esquinaY = -H * (esMovil ? 0.86 : 0.88) + lane * H * 0.025 + bob * H * 0.015
+        cx = lerp(cx, esquinaX + side * lane * W * 0.012, despejeRojo)
+        cy = lerp(cy, esquinaY, despejeRojo)
         cy += easeOutCubic(smFoot) * (H * 1.8)
         // Profundidad cinematográfica: alterna adelante/atrás del plano medio
         const cz = Math.cos(phase * 0.7 + i) * 1.35 - 0.4
@@ -1669,7 +1924,8 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
           side * 0.04 + bob * 0.03,
         )
         const depthScale = lerp(0.74, 1.06, clamp((cz + 2.0) / 3.2))
-        slot.group.scale.setScalar(cardScaleBase * depthScale * visZona)
+        const escalaRojo = lerp(1, esMovil ? 0.5 : 0.55, despejeRojo)
+        slot.group.scale.setScalar(cardScaleBase * depthScale * escalaRojo)
       }
     } else {
       cardsGroup.visible = false
@@ -1681,78 +1937,64 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
     countRollers = 0
     countPins = 0
 
-    const linkScale = esMovil ? 0.78 : 0.96
+    const linkScale = esMovil ? 1.0 : 1.08
     const inertia = clamp(smVel * 0.018, -0.55, 0.55)
     const releaseLift = easeOutCubic(smFoot) * (H * 2.5)
     const releaseZ = -easeOutCubic(smFoot) * 2.2
 
-    // ACTO 2: 3 cadenas disparadas desde el cassette central hacia izq, der y abajo
-    const shootP = smoothstep(0.48, 0.92, smPRueda)
-    const shootFade = 1 - smoothstep(0.86, 1.0, smPRueda)
-    if (shootP > 0.01 && shootFade > 0.02) {
-      const wy = wheelGroup.position.y
-      const wWave = Math.sin(t * 2.1) * 0.24
-      const shootReveal = shootP * shootFade
+    // ACTOS 2–4: Gran ola horizontal continua de cadena roller en acero plateado/cromo brillante
+    const waveReveal = smoothstep(0.48, 0.88, smPRueda) * (1 - smoothstep(0.7, 0.98, smFoot))
+    if (waveReveal > 0.01) {
+      const wavePhase = t * 1.55 + smPRueda * 2.2 + smDark * 1.8 + smRed * 2.0
+      const ampY = (esMovil ? 0.28 : 0.42) + Math.abs(inertia) * 0.35
+      // Altura base suave: arranca acompañando la salida del cassette y desciende a franja baja limpia en Actos 3-4
+      // Zona Roja: la ola baja a la franja inferior y reduce amplitud para no cruzar el h2/subtítulo de section.ta
+      const rojoOla = smoothstep(0.04, 0.3, smRed)
+      const baseY =
+        lerp(-H * 0.42, -H * 0.72, Math.max(smDark, smRed)) - rojoOla * H * (esMovil ? 0.1 : 0.08) + releaseLift
+      const ampOla = ampY * lerp(1, esMovil ? 0.55 : 0.6, rojoOla)
+      const zBase = 1.65 + releaseZ
 
-      curvePts3[0].set(-0.35, wy, 0.2)
-      curvePts3[1].set(-W * 0.55, wy + 0.32 + wWave, 1.15)
-      curvePts3[2].set(-W * 1.25, wy - 0.38 - wWave * 0.6, 1.85)
-      agregarCadenaRoller(curvePts3, shootReveal, linkScale, 0)
+      curvePts5[0].set(-W * 1.28, baseY + Math.sin(wavePhase) * ampOla * 0.65, zBase - 0.35)
+      curvePts5[1].set(-W * 0.62, baseY - Math.cos(wavePhase + 0.7) * ampOla + inertia * 0.25, zBase + 0.55)
+      curvePts5[2].set(0, baseY + Math.sin(wavePhase + 1.4) * ampOla * 0.85, zBase + 0.85)
+      curvePts5[3].set(W * 0.62, baseY + Math.cos(wavePhase + 2.1) * ampOla - inertia * 0.25, zBase + 0.5)
+      curvePts5[4].set(W * 1.28, baseY - Math.sin(wavePhase + 2.8) * ampOla * 0.65, zBase - 0.25)
 
-      curvePts3[0].set(0.35, wy, 0.2)
-      curvePts3[1].set(W * 0.55, wy - 0.28 - wWave, 1.15)
-      curvePts3[2].set(W * 1.25, wy + 0.36 + wWave * 0.6, 1.85)
-      agregarCadenaRoller(curvePts3, shootReveal, linkScale, 1)
-
-      curvePts3[0].set(-0.2, wy - 0.45, 0.2)
-      curvePts3[1].set(-W * 0.62 + wWave * 0.4, lerp(wy - 0.6, -H * 0.95, 0.55), 1.3)
-      curvePts3[2].set(-W * 1.2 - wWave * 0.3, -H * 1.3, 2.0)
-      agregarCadenaRoller(curvePts3, shootReveal, linkScale, 0)
+      agregarCadenaRoller(curvePts5, waveReveal, linkScale * (esMovil ? 1.04 : 1.12), 0)
     }
 
-    // ACTO 3 (Zona Negra #0D0D0D): Cadena roller escultórica cruzando en primer plano
-    const darkChainAlpha = smoothstep(0.35, 0.85, smDark) * (1 - smoothstep(0.18, 0.82, smRed))
-    if (darkChainAlpha > 0.01) {
-      const sw1 = Math.sin(t * 1.65) * 0.14 + inertia * 0.4
-      const sw2 = Math.cos(t * 1.35 + 1.0) * 0.14 - inertia * 0.3
-      const zFront = 1.65 + releaseZ
-
-      curvePts4[0].set(-W * 1.2, -H * 0.66 + sw1 * 0.45 + releaseLift, zFront - 0.3)
-      curvePts4[1].set(-W * 0.38, -H * 0.8 + sw2 * 0.65 + releaseLift, zFront + 0.6)
-      curvePts4[2].set(W * 0.36, -H * 0.84 + sw1 * 0.7 + releaseLift, zFront + 0.8)
-      curvePts4[3].set(W * 1.2, -H * 0.68 + sw2 * 0.45 + releaseLift, zFront - 0.15)
-      agregarCadenaRoller(curvePts4, darkChainAlpha, linkScale * (esMovil ? 1.02 : 1.08), 0)
-
-      curvePts3[0].set(W * 1.18, H * 0.72 - sw2 * 0.4 + releaseLift, zFront - 0.6)
-      curvePts3[1].set(W * 0.95, H * 0.25 + sw1 * 0.45 + releaseLift, zFront + 0.2)
-      curvePts3[2].set(W * 1.16, -H * 0.18 - sw1 * 0.35 + releaseLift, zFront - 0.3)
-      agregarCadenaRoller(curvePts3, darkChainAlpha, linkScale * 0.86, 1)
-    }
-
-    // ACTO 4 (Zona Roja #D00A0A -> #7C0505): Cadenas serpenteantes verticales y horizontales
-    const redChainAlpha = smoothstep(0.12, 0.75, smRed)
-    if (redChainAlpha > 0.01) {
-      const rw1 = Math.sin(t * 1.75) * 0.16 + inertia * 0.45
-      const rw2 = Math.cos(t * 1.45 + 0.9) * 0.14 - inertia * 0.35
-      const zRed = 1.7 + releaseZ
-      const edgeX = esMovil ? W * 0.88 : W * 0.84
-      // Móvil: la cadena izquierda sale casi fuera del borde para no pasar detrás de
-      // la "T" de "TODO", la "S" de "Service" ni la "a" de "asesoramiento" (section.ta)
-      const bordeIzqX = esMovil ? W * 1.14 : edgeX
-      const vaivenIzq = esMovil ? 0.3 : 1
-
-      curvePts4[0].set(-bordeIzqX + rw1 * 0.4 * vaivenIzq, H * 1.25 + releaseLift, zRed - 0.3)
-      curvePts4[1].set(-bordeIzqX + 0.28 * vaivenIzq + rw2 * 0.5 * vaivenIzq, H * 0.36 + releaseLift, zRed + 0.45)
-      curvePts4[2].set(-bordeIzqX - 0.16 * vaivenIzq + rw1 * 0.5 * vaivenIzq, -H * 0.38 + releaseLift, zRed + 0.35)
-      curvePts4[3].set(-bordeIzqX + 0.18 * vaivenIzq + rw2 * 0.4 * vaivenIzq, -H * 1.25 + releaseLift, zRed - 0.2)
-      agregarCadenaRoller(curvePts4, redChainAlpha, linkScale * 0.96, 0)
-
-      curvePts5[0].set(-W * 1.2, -H * 0.78 + rw2 * 0.4 + releaseLift, zRed + 0.2)
-      curvePts5[1].set(-W * 0.22, -H * 0.86 - rw1 * 0.45 + releaseLift, zRed + 0.65)
-      curvePts5[2].set(edgeX - 0.12 + rw1 * 0.4, -H * 0.74 + releaseLift, zRed + 0.5)
-      curvePts5[3].set(edgeX + 0.14 - rw2 * 0.4, H * 0.38 + releaseLift, zRed + 0.25)
-      curvePts5[4].set(edgeX - 0.08 + rw1 * 0.3, H * 1.25 + releaseLift, zRed - 0.3)
-      agregarCadenaRoller(curvePts5, redChainAlpha, linkScale * 0.94, 1)
+    // ACTO 4 (Zona Roja): Gran bloque 3D protagonista a la derecha listo para encuadre de Director Cine
+    // Cierre: entra tarde en Zona Roja (después de section.ta) y sale con el footer, sin saltos
+    // Salida antes de Horarios + Mapa (#ubicacion, justo antes del footer): smFoot recién arranca con el footer,
+    // así que se lee el top de #ubicacion y el bloque termina en escala 0 antes de que esa sección entre en pantalla.
+    if (!ubicacionEl || !ubicacionEl.isConnected) ubicacionEl = document.getElementById('ubicacion')
+    const vhPx = Math.max(1, window.innerHeight)
+    const salidaMapa = ubicacionEl
+      ? smoothstep(vhPx * 1.6, vhPx * 1.08, ubicacionEl.getBoundingClientRect().top)
+      : 0
+    const salidaCierre = Math.max(salidaMapa, smoothstep(0.0, 0.2, smFoot))
+    const heroVis = smoothstep(0.62, 0.92, smRed) * (1 - salidaCierre)
+    if (heroVis > 0.01) {
+      const heroEase = easeOutCubic(heroVis)
+      heroBlockGroup.visible = true
+      const heroScale = (esMovil ? 0.5 : 0.86) * heroEase * (1 + Math.sin(t * 0.9) * 0.022)
+      // Móvil: centrado en la franja baja libre, por encima de la ola; escritorio: a la derecha, equilibra el CTA
+      const heroX = esMovil ? 0 : W * 0.56
+      const heroY = esMovil ? -H * 0.5 : -H * 0.04
+      heroBlockGroup.position.set(
+        heroX,
+        lerp(heroY - H * 0.3, heroY, heroEase) + Math.sin(t * 0.9) * 0.06 + releaseLift * 0.65,
+        0.75 + releaseZ,
+      )
+      heroBlockGroup.rotation.set(
+        0.08 + Math.cos(t * 0.45) * 0.05 + velCam * 0.05,
+        (esMovil ? -0.22 : -0.38) + Math.sin(t * 0.55) * 0.08 + velCam * 0.08,
+        -0.03 + Math.sin(t * 0.4) * 0.02,
+      )
+      heroBlockGroup.scale.setScalar(heroScale)
+    } else {
+      heroBlockGroup.visible = false
     }
 
     outerPlatesMesh.count = countOuter
@@ -1791,6 +2033,10 @@ export function crearEscena3D(canvas: HTMLCanvasElement): ControladorEscena3D | 
     innerPlatesMesh.dispose()
     rollersMesh.dispose()
     pinsMesh.dispose()
+    act1OuterPlatesMesh.dispose()
+    act1InnerPlatesMesh.dispose()
+    act1RollersMesh.dispose()
+    act1PinsMesh.dispose()
     scene.environment = null
     renderer.dispose()
     renderer.forceContextLoss()

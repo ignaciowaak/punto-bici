@@ -81,7 +81,7 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
   const canvas = document.createElement('canvas')
   canvas.className = 'rs-escena-fija'
   canvas.setAttribute('aria-hidden', 'true')
-  document.body.append(canvas)
+  main.prepend(canvas) // dentro de main: el stacking context de main (overflow-x: clip) atrapaba el z-index 10 del contenido y el canvas (z 5, hijo de body) se pintaba encima de títulos y cards
 
   const cabecera = document.querySelector<HTMLElement>('.cabecera')
   const footerEl = document.querySelector<HTMLElement>('footer.footer')

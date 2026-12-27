@@ -139,10 +139,15 @@ function tablaHorarios(): HTMLElement {
   return tabla
 }
 
+/** Eyebrow editorial de las cabeceras de la home (estilos en src/animacion-scroll.css). */
+function kickerHome(texto: string): HTMLElement {
+  return el('p', { class: 'pb-kicker', 'aria-hidden': 'true' }, [texto])
+}
+
 function seccionUbicacion(titulo = 'Dónde estamos'): HTMLElement {
   const n = getDatos()!.config.negocio
   const sec = el('section', { class: 'seccion ubicacion', id: 'ubicacion' })
-  sec.append(el('h2', { class: 'titulo' }, [titulo]))
+  sec.append(kickerHome('Visitanos'), el('h2', { class: 'titulo' }, [titulo]))
   const grid = el('div', { class: 'ubicacion-grid' })
   const info = el('div', { class: 'ubicacion-info' })
   info.append(el('p', { class: 'ubicacion-dir' }, [icono('map-pin', 22), el('strong', {}, [n.direccion])]))
@@ -172,7 +177,7 @@ function seccionResenas(): HTMLElement | null {
   if (!r?.puntaje || !r.cantidad) return null
   const url = linkSeguro(r.url || '')
   const sec = el('section', { class: 'seccion', id: 'resenas' })
-  sec.append(el('h2', { class: 'titulo' }, ['Lo que dicen en Google']))
+  sec.append(kickerHome('Reseñas'), el('h2', { class: 'titulo' }, ['Lo que dicen en Google']))
   const puntaje = Number(r.puntaje).toFixed(1).replace('.', ',')
   const badge = el(url ? 'a' : 'div', { class: 'badge-google', href: url || undefined, 'data-externo': url ? '1' : undefined, target: url ? '_blank' : undefined, rel: url ? 'noopener' : undefined })
   badge.append(el('span', { class: 'estrellas', 'aria-hidden': 'true' }, ['★★★★★']), el('strong', {}, [`${puntaje} estrellas · ${r.cantidad} reseñas`]), el('span', {}, ['en Google']))
@@ -201,6 +206,8 @@ function colganteOferta(p: Producto): HTMLElement {
   const precio = resolverPrecio(p, getDatos()!.promos)
   const card = el('a', { class: 'cadena-ofertas__card', href: `/producto/${p.slug}` })
   card.append(fotoBox(p, 'mini'))
+  const cat = getDatos()!.categorias[p.catId]
+  if (cat) card.append(el('span', { class: 'pb-card-cat' }, [cat.nombreCorto || cat.nombre]))
   if (etiquetaPromo(precio) === 'oferta') card.append(el('span', { class: 'badge' }, [tx('ofertaBadge', { n: precio.porcentaje })]))
   card.append(el('div', { class: 'nombre-prod' }, [p.nombre]))
   const variantes = p.variantes ? Object.values(p.variantes) : []
@@ -216,7 +223,7 @@ function seccionTaller(): HTMLElement {
   const completo = s?.paquetes?.find((p) => p.id === 'completo')
   const sec = el('section', { class: 'seccion', id: 'taller' })
   const banda = el('div', { class: 'banda-service' })
-  banda.append(el('h2', { class: 'titulo', style: 'color:#fff' }, ['Taller y reparaciones']))
+  banda.append(kickerHome('Servicio técnico'), el('h2', { class: 'titulo', style: 'color:#fff' }, ['Taller y reparaciones']))
   const grid = el('div', { class: 'taller-grid' })
   grid.append(el('div', { class: 'taller-card' }, [
     el('strong', {}, ['Service completo']),
@@ -1132,7 +1139,7 @@ function paginaInicioCarrusel(main: HTMLElement) {
 function seccionDepartamentos(): HTMLElement {
   const d = getDatos()!
   const secCats = el('section', { class: 'seccion' })
-  secCats.append(el('h2', { class: 'titulo' }, [t('departamentos')]))
+  secCats.append(kickerHome('Catálogo'), el('h2', { class: 'titulo' }, [t('departamentos')]))
   const tira = el('div', { class: 'tira' })
   for (const dep of hijosVisibles(null).filter((c) => c.tipo !== 'enlace')) {
   const a = el('a', { class: 'cat-card', href: `/categoria/${dep.ruta}` })
@@ -1140,7 +1147,9 @@ function seccionDepartamentos(): HTMLElement {
   tira.append(a)
   }
   secCats.append(el('div', { class: 'tira-wrap' }, [tira]))
-  secCats.append(el('h2', { class: 'titulo', style: 'margin-top:24px' }, [t('masBuscados')]))
+  const kMas = kickerHome('Lo más pedido')
+  kMas.style.marginTop = '36px'
+  secCats.append(kMas, el('h2', { class: 'titulo' }, [t('masBuscados')]))
   const tira2 = el('div', { class: 'tira' })
   const rep = d.categorias.repuestos
   if (rep) {
@@ -1167,7 +1176,7 @@ function restoInicio(main: HTMLElement, cont: HTMLElement, anim: AnimacionesConf
   }
   const dest = d.productos.filter((p) => p.destacado && p.visible !== false).sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).slice(0, 6)
   const secD = el('section', { class: 'seccion' })
-  secD.append(el('h2', { class: 'titulo' }, [t('destacados')]))
+  secD.append(kickerHome('Selección'), el('h2', { class: 'titulo' }, [t('destacados')]))
   const grid = el('div', { class: 'grilla destacados' })
   dest.forEach((p, i) => grid.append(tarjeta(p, i)))
   secD.append(grid)
@@ -1178,7 +1187,7 @@ function restoInicio(main: HTMLElement, cont: HTMLElement, anim: AnimacionesConf
   const apiladas = anim.tarjetasApiladas.activo ? seccionTarjetasApiladas(anim) : null
   if (apiladas) cont.append(apiladas)
   const secC = el('section', { class: 'seccion' })
-  secC.append(el('h2', { class: 'titulo' }, [t('comoTitulo')]))
+  secC.append(kickerHome('Paso a paso'), el('h2', { class: 'titulo' }, [t('comoTitulo')]))
   const pasos = el('div', { class: 'pasos' })
   ;(d.config.comoComprar ?? []).forEach((p, i) => {
     const card = el('article', { class: 'paso' })
@@ -1189,8 +1198,9 @@ function restoInicio(main: HTMLElement, cont: HTMLElement, anim: AnimacionesConf
   })
   secC.append(pasos)
   cont.append(secC)
-  const secT = el('section', { class: 'seccion' })
+  const secT = el('section', { class: 'seccion', id: 'confianza' })
   const conf = el('div', { class: 'confianza' })
+  if ((d.config.confianza ?? []).length) secT.append(kickerHome('Por qué elegirnos'), el('h2', { class: 'titulo' }, ['Comprá con confianza']))
   for (const c of d.config.confianza ?? []) {
     const card = el('article', { class: 'conf' })
     card.append(icono(c.icono || 'shield', 28))
@@ -1291,7 +1301,7 @@ function seccionGaleriaHorizontal(anim: AnimacionesConfig): HTMLElement | null {
   if (!items.length) return null
   const sec = el('section', { class: 'gh', 'aria-labelledby': 'gh-titulo' })
   const cab = el('div', { class: 'gh-cab contenedor' })
-  cab.append(el('h2', { class: 'titulo', id: 'gh-titulo' }, [g.titulo || 'Destacados']))
+  cab.append(kickerHome('Galería'), el('h2', { class: 'titulo', id: 'gh-titulo' }, [g.titulo || 'Destacados']))
   if (g.subtitulo) cab.append(el('p', { class: 'gh-sub' }, [g.subtitulo]))
   cab.append(el('div', { class: 'gh-progreso', 'aria-hidden': 'true' }, [el('i')]))
   sec.append(cab)
@@ -1324,7 +1334,7 @@ function seccionTarjetasApiladas(anim: AnimacionesConfig): HTMLElement | null {
   const items = cfg.items ?? []
   if (!items.length) return null
   const sec = el('section', { class: 'ta', 'aria-labelledby': 'ta-titulo' })
-  sec.append(el('h2', { class: 'titulo', id: 'ta-titulo' }, [cfg.titulo || 'Punto Bici']))
+  sec.append(kickerHome('Punto Bici'), el('h2', { class: 'titulo', id: 'ta-titulo' }, [cfg.titulo || 'Punto Bici']))
   if (cfg.subtitulo) sec.append(el('p', { class: 'ta-sub' }, [cfg.subtitulo]))
   const lista = el('ol', { class: 'ta-lista', role: 'list', style: '--ta-n:' + items.length })
   items.forEach((it, i) => {
