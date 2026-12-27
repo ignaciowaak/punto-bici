@@ -22,6 +22,7 @@ function sombraHeader() {
 }
 
 function mostrar(els: Element[]) {
+  if (!els.length) return
   gsap.set(els, { clearProps: 'opacity,transform,visibility' })
   els.forEach((e) => e.classList.remove('gs-anim'))
 }
@@ -58,6 +59,8 @@ export function iniciarAnimaciones(main: HTMLElement, ruta: string) {
     const secciones = [...main.querySelectorAll<HTMLElement>('.seccion, .banda-service')].filter((s) => !s.closest('.ficha, .checkout, .gh, .ta') && !s.classList.contains('rs-aparecer') && !s.closest('.rs-aparecer'))
     const tarjetas = [...main.querySelectorAll<HTMLElement>('.card, .resena, .taller-card, .cat-card, .paso, .conf, .atajo, .badge-google')].filter((c) => !c.classList.contains('rs-carta'))
     const esconder = (els: HTMLElement[], y: number) => {
+      // GSAP avisa "target not found" si recibe un array vacío (p. ej. /productos sin .seccion).
+      if (!els.length) return
       els.forEach((e) => e.classList.add('gs-anim'))
       gsap.set(els, { opacity: 0, y })
     }
@@ -71,7 +74,7 @@ export function iniciarAnimaciones(main: HTMLElement, ruta: string) {
         onEnter: () => gsap.to(s, { opacity: 1, y: 0, duration: 0.8, ease: EASE, onComplete: () => mostrar([s]) }),
       }),
     )
-    ScrollTrigger.batch(tarjetas, {
+    if (tarjetas.length) ScrollTrigger.batch(tarjetas, {
       start: 'top 94%',
       once: true,
       onEnter: (els) => gsap.to(els, { opacity: 1, y: 0, duration: 0.7, ease: EASE, stagger: 0.09, overwrite: true, onComplete: () => mostrar(els as Element[]) }),

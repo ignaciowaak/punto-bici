@@ -5,8 +5,9 @@
 
 /* El fondo detrás de la zona de arriba es negro: nunca se ve blanco alrededor ni al rebotar la pantalla en iPhone */
 html{background:#0D0D0D}
-body{background-image:linear-gradient(#0D0D0D,#0D0D0D);background-repeat:no-repeat;background-size:100% 260px}
+body{background-image:linear-gradient(#0D0D0D,#0D0D0D);background-repeat:no-repeat;background-size:100% 136px}
 @media (min-width:1024px){body{background-size:100% 142px}}
+main:not(.rs-activo){background:var(--pb-fondo,#FFFFFF);color:var(--pb-tinta,#1A1A1A)}
 
 /* Respaldo sólido si no hay backdrop-filter */
 .barra{background:#141414;padding-top:env(safe-area-inset-top)}

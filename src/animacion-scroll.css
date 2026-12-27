@@ -1,15 +1,15 @@
 /* ───────── Coreografía WebGL 3D de scroll en 3 capas · Punto Bici ─────────
-   Capa 1: transiciones dinámicas de fondo (#ECECEC → #0D0D0D → gradiente rojo #D00A0A → #7C0505).
-   Capa 2: contenido real de la tienda (z-index 4) desplazándose detrás de las cadenas 3D.
-   Capa 3: <canvas class="rs-escena-fija"> WebGL PBR en primer plano (z-index 45, pointer-events: none),
-           encima de tarjetas/secciones y debajo de cabecera (100), buscador (210) y carrito (300). */
+   Capa 1: transiciones dinámicas de fondo (#ECECEC → #0D0D0D → gradiente carmesí #D00A0A → #6B0404).
+   Capa 2: .rueda-scroll (z-index 3) detrás del piñón 3D; contenido real (z-index 10) por delante de las cadenas 3D.
+   Capa 3: <canvas class="rs-escena-fija"> WebGL PBR (z-index 5, pointer-events: none),
+           delante del wordmark del hero (3) y detrás de tarjetas/secciones (10) para no tapar precios ni textos. */
 
 .rs-escena-fija{
   position:fixed;
   inset:0;
   width:100%;
   height:100%;
-  z-index:45;
+  z-index:5;
   pointer-events:none;
   display:block;
 }
@@ -36,17 +36,41 @@
   box-shadow:0 0 10px rgba(208,10,10,.65);
 }
 
-/* Capa 1: fondo dinámico + velo de gradiente carmesí profundo en Acto 4 */
+/* Capa 1: fondo dinámico + gradación carmesí profunda (#D00A0A → #6B0404) en Acto 4 */
 main.rs-activo{
   position:relative;
   background-color:var(--rs-bg, #ECECEC);
-  background-image:linear-gradient(180deg, rgba(208,10,10,0) 0%, rgba(124,5,5,calc(var(--rs-rojo-op, 0) * 0.72)) 100%);
-  transition:background-color .10s linear;
+  background-image:linear-gradient(
+    180deg,
+    rgba(208,10,10,calc(var(--rs-rojo-op, 0) * 0.14)) 0%,
+    rgba(107,4,4,calc(var(--rs-rojo-op, 0) * 0.82)) 100%
+  );
+  transition:background-color .14s ease-out;
   overflow-x:clip;
 }
-main.rs-activo > .contenedor{
+
+/* Viñeta fílmica radial muy sutil: unifica 3D y tarjetas en una misma paleta (cero costo GPU) */
+main.rs-activo::after{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:46;
+  pointer-events:none;
+  background:radial-gradient(
+    ellipse 80% 76% at 50% 48%,
+    rgba(13,13,13,0) 58%,
+    rgba(13,13,13,0.10) 84%,
+    rgba(13,13,13,0.22) 100%
+  );
+}
+main.rs-activo > .contenedor,
+main.rs-activo > section:not(.rueda-scroll),
+main.rs-activo section.ta,
+main.rs-activo .gh{
   position:relative;
-  z-index:4;
+  z-index:10;
+}
+main.rs-activo > .contenedor{
   background:transparent;
 }
 
@@ -108,33 +132,34 @@ main.rs-activo > .gh::after{
   letter-spacing:.035em;
   line-height:.86;
   font-size:clamp(74px, 18vw, 236px);
-  color:transparent;
-  -webkit-text-stroke:2.2px rgba(13,13,13,.28);
+  color:rgba(13,13,13,.09);
+  -webkit-text-stroke:2.5px #1E1E1E;
   white-space:nowrap;
   text-align:center;
 }
 .rueda-scroll__outline--rojo{
-  -webkit-text-stroke:2.2px rgba(208,10,10,.44);
+  color:rgba(208,10,10,.11);
+  -webkit-text-stroke:2.5px #B50808;
 }
 .rueda-scroll__sub{
-  margin-top:clamp(10px, 2vh, 20px);
+  margin-top:clamp(22px, 5vh, 48px);
   font-family:'Inter', system-ui, sans-serif;
-  font-size:clamp(12px, 1.4vw, 15px);
+  font-size:clamp(13px, 1.4vw, 15px);
   font-weight:600;
-  letter-spacing:.16em;
-  color:rgba(13,13,13,.64);
+  letter-spacing:.14em;
+  color:#1F2024;
 }
 
 /* El SVG plano queda solo como fallback si el usuario activa reducir movimiento */
-main.rs-activo .rueda-scroll__rueda,
-main.rs-activo .rueda-scroll__frases{
+main.rs-webgl-ok .rueda-scroll__rueda,
+main.rs-webgl-ok .rueda-scroll__frases{
   display:none;
 }
 
 /* ── Zona Clara (Departamentos y atajos arriba de la rueda) ── */
 main.rs-activo .rs-zona-clara{
   position:relative;
-  z-index:4;
+  z-index:10;
 }
 main.rs-activo .rs-zona-clara .cat-card,
 main.rs-activo .rs-zona-clara .atajo{
@@ -147,12 +172,12 @@ main.rs-activo .rs-zona-clara .atajo{
 /* ── Acto 3: Zona Oscura (#0D0D0D) — Ofertas, Destacados y Banners ── */
 main.rs-activo .cadena-ofertas{
   position:relative;
-  z-index:4;
+  z-index:10;
   background:transparent !important;
 }
 main.rs-activo .rs-zona-oscura{
   position:relative;
-  z-index:4;
+  z-index:10;
   color:#F8F9FA;
 }
 main.rs-activo .rs-zona-oscura .titulo,
@@ -165,10 +190,10 @@ main.rs-activo .rs-zona-oscura .titulo::after{
   background:#D00A0A;
 }
 main.rs-activo .rs-zona-oscura p{
-  color:#D4D7DD;
+  color:#D4D4D4;
 }
 main.rs-activo .rs-zona-oscura .card{
-  background:#16171A;
+  background:#151619;
   color:#FFFFFF;
   border:1px solid rgba(255,255,255,.12);
   box-shadow:0 16px 36px rgba(0,0,0,.52);
@@ -184,8 +209,10 @@ main.rs-activo .rs-zona-oscura .card .precio{
 }
 main.rs-activo .rs-zona-oscura .card .cat,
 main.rs-activo .rs-zona-oscura .card .marca,
-main.rs-activo .rs-zona-oscura .card .cuotas{
-  color:#C6CAD2;
+main.rs-activo .rs-zona-oscura .card .cuotas,
+main.rs-activo .rs-zona-oscura .card .antes,
+main.rs-activo .rs-zona-roja .card .antes{
+  color:#D4D4D4;
 }
 main.rs-activo .rs-zona-oscura .btn-sec{
   background:#FFFFFF;
@@ -198,15 +225,15 @@ main.rs-activo .rs-zona-oscura .btn-sec:hover{
 }
 main.rs-activo .rs-zona-oscura .paso,
 main.rs-activo .rs-zona-oscura .conf{
-  background:#16171A;
+  background:#151619;
   color:#FFFFFF;
   border:1px solid rgba(255,255,255,.12);
 }
 
-/* ── Acto 4: Zona Roja (#D00A0A → #7C0505) — Taller, Cómo comprar, Confianza, Galería, Reseñas, Ubicación ── */
+/* ── Acto 4: Zona Roja (#D00A0A → #6B0404) — Taller, Cómo comprar, Confianza, Galería, Reseñas, Ubicación ── */
 main.rs-activo .rs-zona-roja{
   position:relative;
-  z-index:4;
+  z-index:10;
   color:#FFFFFF;
 }
 main.rs-activo .rs-zona-roja .titulo,
@@ -253,6 +280,54 @@ main.rs-activo .rs-zona-roja .btn-rojo{
   border-color:#FFFFFF;
   font-weight:700;
 }
+main.rs-activo .rs-zona-roja #taller .banda-service .btn-rojo,
+main.rs-activo #taller.rs-zona-roja .banda-service .btn-rojo{
+  background:#D00A0A;
+  color:#FFFFFF;
+  border-color:#D00A0A;
+  font-weight:700;
+}
+main.rs-activo .rs-zona-roja #taller .banda-service .btn-rojo:hover,
+main.rs-activo #taller.rs-zona-roja .banda-service .btn-rojo:hover{
+  background:#B00808;
+  border-color:#B00808;
+}
+main.rs-activo .rs-zona-roja .btn-wa,
+#taller .btn-wa{
+  background:#141518;
+  background-image:none;
+  color:#FFFFFF;
+  border:1px solid rgba(255,255,255,.30);
+  box-shadow:none;
+}
+main.rs-activo .rs-zona-roja .btn-wa:hover,
+#taller .btn-wa:hover{
+  background:#1F2126;
+  border-color:rgba(255,255,255,.52);
+}
+main.rs-activo .rs-zona-roja .btn-wa svg,
+#taller .btn-wa svg{
+  color:currentColor;
+  flex:0 0 auto;
+}
+main.rs-activo .rs-zona-roja .taller-card small,
+main.rs-activo .rs-zona-roja .resena-autor small{
+  color:#D4D4D4;
+  opacity:1;
+  font-size:14px;
+}
+main.rs-activo .rs-zona-roja .taller-acciones a:not(.btn){
+  color:#FFFFFF;
+  font-weight:600;
+  text-underline-offset:4px;
+}
+@media (max-width: 540px){
+  main.rs-activo .rs-zona-roja .taller-acciones .btn-rojo,
+  main.rs-activo .rs-zona-roja .taller-acciones .btn-wa{
+    width:100%;
+    justify-content:center;
+  }
+}
 main.rs-activo .gh.rs-zona-roja,
 main.rs-activo #taller.rs-zona-roja{
   background:transparent !important;
@@ -283,13 +358,14 @@ main.rs-activo #taller.rs-zona-roja{
 /* Footer siempre limpio y por encima del fondo sin obstrucción */
 .footer{
   position:relative;
-  z-index:12;
+  z-index:50;
 }
 
 /* ── Reducir movimiento: todo estático, nítido y 100% legible ── */
 @media (prefers-reduced-motion: reduce) {
   .rs-escena-fija,
-  .rs-riel{
+  .rs-riel,
+  main.rs-activo::after{
     display:none !important;
   }
   .rueda-scroll{

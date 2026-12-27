@@ -69,6 +69,9 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
 
   if (!enPortada || sinMovimiento() || !ruedaSec) {
     main.classList.remove('rs-activo')
+    main.classList.remove('rs-webgl-ok')
+    main.style.removeProperty('--rs-bg')
+    main.style.removeProperty('--rs-rojo-op')
     return
   }
 
@@ -92,6 +95,16 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
   let rafId = 0
   let ultimoScrollY = window.scrollY
   let velScroll = 0
+  // Tops de los títulos leídos en la fase de lectura (reutilizado, sin asignar por frame)
+  const topsTitulos: number[] = new Array(titulos.length).fill(0)
+
+  // El SVG plano solo se oculta cuando WebGL está realmente activo (.rs-webgl-ok)
+  const alPerderContexto = () => main.classList.remove('rs-webgl-ok')
+  const alRestaurarContexto = () => {
+    if (vivo && escena3D) main.classList.add('rs-webgl-ok')
+  }
+  canvas.addEventListener('webglcontextlost', alPerderContexto)
+  canvas.addEventListener('webglcontextrestored', alRestaurarContexto)
 
   const redimensionar = () => {
     vw = window.innerWidth
@@ -99,22 +112,45 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
     escena3D?.resize(vw, vh)
   }
 
-  // Carga asíncrona y cacheada del motor WebGL PBR (Three.js en su propio chunk code-split)
-  cargarModulo3D()
+  // Carga asíncrona y cacheada del motor WebGL PBR (Three.js en su propio chunk code-split),
+  // diferida hasta que la sección de la rueda esté a ~400px del viewport.
+  let observerCarga3D: IntersectionObserver | null = null
+  const iniciarCarga3D = () => {
+    if (!vivo) return
+    cargarModulo3D()
     .then(({ crearEscena3D }) => {
       if (!vivo || !canvas.isConnected) return
       const ctrl = crearEscena3D(canvas)
       if (!ctrl) {
         canvas.remove()
+        main.classList.remove('rs-webgl-ok')
         return
       }
       escena3D = ctrl
       escena3D.resize(vw, vh)
+      main.classList.add('rs-webgl-ok')
     })
     .catch(() => {
       if (!vivo) return
       canvas.remove()
+      main.classList.remove('rs-webgl-ok')
     })
+  }
+
+  if (typeof IntersectionObserver === 'undefined') {
+    iniciarCarga3D()
+  } else {
+    observerCarga3D = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        observerCarga3D?.disconnect()
+        observerCarga3D = null
+        iniciarCarga3D()
+      },
+      { rootMargin: '400px 0px' },
+    )
+    observerCarga3D.observe(ruedaSec)
+  }
 
   const loop = (now: number) => {
     if (!vivo) return
@@ -144,6 +180,9 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
     const darkMix = smoothstep(0.66, 0.96, pRueda)
     const redMix = redRect ? smoothstep(vh * 0.86, vh * 0.24, redRect.top) : 0
     const footRelease = footRect ? smoothstep(vh * 1.02, vh * 0.22, footRect.top) : 0
+    for (let i = 0; i < titulos.length; i++) {
+      topsTitulos[i] = titulos[i].getBoundingClientRect().top
+    }
 
     // ── Escrituras DOM mínimas ──
     if (barra) {
@@ -156,7 +195,7 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
     main.style.setProperty('--rs-rojo-op', redMix.toFixed(3))
 
     for (let i = 0; i < titulos.length; i++) {
-      const top = titulos[i].getBoundingClientRect().top
+      const top = topsTitulos[i]
       const sp = clamp((vh * 0.98 - top) / (vh * 0.36))
       titulos[i].style.setProperty('--sp', sp.toFixed(2))
     }
@@ -179,11 +218,18 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
 
   limpiarAnterior = () => {
     vivo = false
+    observerCarga3D?.disconnect()
+    observerCarga3D = null
     cancelAnimationFrame(rafId)
     window.removeEventListener('resize', redimensionar)
+    canvas.removeEventListener('webglcontextlost', alPerderContexto)
+    canvas.removeEventListener('webglcontextrestored', alRestaurarContexto)
     escena3D?.dispose()
     escena3D = null
     canvas.remove()
+    main.classList.remove('rs-webgl-ok')
+    main.style.removeProperty('--rs-bg')
+    main.style.removeProperty('--rs-rojo-op')
   }
 }
 

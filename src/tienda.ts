@@ -274,7 +274,15 @@ export function arrancar() {
   })
   if (!sessionStorage.getItem('pb_visita')) {
     sessionStorage.setItem('pb_visita', '1')
-    fetch(API + '/api/registrar-visita', { method: 'POST' }).catch(() => {})
+    // La visita solo se registra contra una API del mismo origen: si VITE_API_ORIGIN apunta a otro host
+    // (p. ej. la tienda en Cloudflare Pages → punto-bici.netlify.app) el POST falla por CORS y ensucia consola/red.
+    let apiMismoOrigen = true
+    try {
+      apiMismoOrigen = !API || new URL(API, location.origin).origin === location.origin
+    } catch {
+      apiMismoOrigen = false
+    }
+    if (apiMismoOrigen) fetch(API + '/api/registrar-visita', { method: 'POST' }).catch(() => {})
   }
   void cargarDatos().then(() => pintar())
   pintar()

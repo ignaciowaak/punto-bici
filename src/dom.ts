@@ -51,7 +51,8 @@ export function vaciar(node: HTMLElement) {
 
 export function foco(node: HTMLElement) {
   node.setAttribute('tabindex', '-1')
-  node.focus()
+  // preventScroll: el foco de accesibilidad al cambiar de vista no debe desplazar la página (abría /productos en scrollY ≈ 196).
+  node.focus({ preventScroll: true })
 }
 
 export function atraparFoco(contenedor: HTMLElement, alCerrar: () => void): () => void {
