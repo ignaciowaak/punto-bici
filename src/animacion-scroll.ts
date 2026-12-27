@@ -17,16 +17,24 @@ const smoothstep = (e0: number, e1: number, x: number) => {
 }
 
 let rielEl: HTMLElement | null = null
-let canvasEl: HTMLCanvasElement | null = null
 let limpiarAnterior: (() => void) | null = null
+let modulo3DPromise: Promise<typeof import('./escena-3d-webgl.ts')> | null = null
 
-function asegurarCapaFija(enPortada: boolean): { barra: HTMLElement | null; canvas: HTMLCanvasElement | null } {
+function cargarModulo3D() {
+  if (!modulo3DPromise) {
+    modulo3DPromise = import('./escena-3d-webgl.ts').catch((err) => {
+      modulo3DPromise = null
+      throw err
+    })
+  }
+  return modulo3DPromise
+}
+
+function asegurarRiel(enPortada: boolean): HTMLElement | null {
   if (!enPortada || sinMovimiento()) {
     rielEl?.remove()
     rielEl = null
-    canvasEl?.remove()
-    canvasEl = null
-    return { barra: null, canvas: null }
+    return null
   }
   if (!rielEl || !rielEl.isConnected) {
     rielEl?.remove()
@@ -35,14 +43,7 @@ function asegurarCapaFija(enPortada: boolean): { barra: HTMLElement | null; canv
     rielEl.setAttribute('aria-hidden', 'true')
     document.body.append(rielEl)
   }
-  if (!canvasEl || !canvasEl.isConnected) {
-    canvasEl?.remove()
-    canvasEl = document.createElement('canvas')
-    canvasEl.className = 'rs-escena-fija'
-    canvasEl.setAttribute('aria-hidden', 'true')
-    document.body.append(canvasEl)
-  }
-  return { barra: rielEl, canvas: canvasEl }
+  return rielEl
 }
 
 /** Interpola RGB entre gris estudio (#ECECEC) → negro carbón (#0D0D0D) → rojo Punto Bici (#D00A0A) */
@@ -64,14 +65,20 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
 
   const ruedaSec = main.querySelector<HTMLElement>('.rueda-scroll')
   const enPortada = Boolean(ruedaSec)
-  const { barra, canvas } = asegurarCapaFija(enPortada)
+  const barra = asegurarRiel(enPortada)
 
-  if (!enPortada || sinMovimiento() || !canvas || !ruedaSec) {
+  if (!enPortada || sinMovimiento() || !ruedaSec) {
     main.classList.remove('rs-activo')
     return
   }
 
   main.classList.add('rs-activo')
+
+  // Canvas WebGL dedicado por ciclo de vida (evita conflictos de contexto al re-renderizar catálogo)
+  const canvas = document.createElement('canvas')
+  canvas.className = 'rs-escena-fija'
+  canvas.setAttribute('aria-hidden', 'true')
+  document.body.append(canvas)
 
   const cabecera = document.querySelector<HTMLElement>('.cabecera')
   const footerEl = document.querySelector<HTMLElement>('footer.footer')
@@ -92,13 +99,12 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
     escena3D?.resize(vw, vh)
   }
 
-  // Carga asíncrona del motor WebGL PBR (Three.js queda en su propio chunk code-split)
-  import('./escena-3d-webgl.ts')
+  // Carga asíncrona y cacheada del motor WebGL PBR (Three.js en su propio chunk code-split)
+  cargarModulo3D()
     .then(({ crearEscena3D }) => {
       if (!vivo || !canvas.isConnected) return
       const ctrl = crearEscena3D(canvas)
       if (!ctrl) {
-        // Fallback silencioso si el dispositivo no soporta WebGL
         canvas.remove()
         return
       }
@@ -106,7 +112,7 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
       escena3D.resize(vw, vh)
     })
     .catch(() => {
-      // Nunca romper la tienda si falla la carga del chunk 3D
+      if (!vivo) return
       canvas.remove()
     })
 
@@ -177,6 +183,7 @@ export function iniciarAnimacionScroll(main: HTMLElement) {
     window.removeEventListener('resize', redimensionar)
     escena3D?.dispose()
     escena3D = null
+    canvas.remove()
   }
 }
 
@@ -187,10 +194,6 @@ const RUEDA_SVG = `<svg class="rueda-scroll__rueda" viewBox="0 0 200 200" aria-h
   <circle cx="100" cy="100" r="7" fill="#D00A0A"/>
 </svg>`
 
-/**
- * Escenario sticky de la portada: fondo claro con tipografía gigante de contorno
- * pasando detrás del ensamble WebGL 3D.
- */
 export function seccionRuedaScroll(): HTMLElement {
   const sec = document.createElement('section')
   sec.className = 'rueda-scroll'
@@ -229,10 +232,6 @@ export function seccionRuedaScroll(): HTMLElement {
   return sec
 }
 
-/**
- * Clasifica las secciones de la portada en las 3 zonas cromáticas (clara, oscura #0D0D0D,
- * roja #D00A0A) y marca los títulos para la coreografía de scroll.
- */
 export function marcarAparicion(main: HTMLElement) {
   let fase: 'clara' | 'oscura' | 'roja' = 'clara'
 
