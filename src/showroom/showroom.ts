@@ -285,7 +285,7 @@ function disposeScene(scene: THREE.Scene) {
       obj.dispose()
       return
     }
-    if (obj instanceof THREE.Mesh) {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
       obj.geometry?.dispose()
       if (Array.isArray(obj.material)) obj.material.forEach(disposeMaterial)
       else if (obj.material) disposeMaterial(obj.material)
@@ -506,7 +506,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const lights = { hemi, sun, ceilKey, counterSpot, focusSpot, counterRim, fillFront, fillLeft, fillRight, fillBack }
 
   const escena = crearEscenaShowroom(scene)
-  const { FLOOR, CEIL, DOOR, EXT, INT, shelfGroups, gondolas, bikeGroups, staffGroups, staffRefs, doorMeshes } = escena
+  const { FLOOR, CEIL, DOOR, EXT, INT, shelfGroups, gondolas, bikeGroups, sectionAnchors, staffGroups, staffRefs, doorMeshes } = escena
 
   const camera = new THREE.PerspectiveCamera(42, 1, 1, 8000)
   camera.position.copy(EXT.pos)
@@ -1050,10 +1050,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       if (disposed) return
       escena.aplicarMaterialesGLB(gltf.scene)
       scene.add(gltf.scene)
+      escena.buildExteriorEnv()
       escena.addBrandOverlays()
       escena.buildInterior()
       escena.buildFacade()
       escena.buildBikeRack()
+      escena.buildNachoAndChair()
+      escena.buildGoogleReviewsWall()
+      escena.buildShopPolish()
       buildWaypoints()
       congelarMatricesEstaticas()
       loadEl.hidden = true
@@ -1163,8 +1167,37 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       if (!ref) continue
       dinamicos.add(ref.upper)
       dinamicos.add(ref.head)
+      dinamicos.add(ref.mouth)
       dinamicos.add(ref.rightArm)
       dinamicos.add(ref.leftArm)
+    }
+    const nacho = escena.getNacho()
+    if (nacho) {
+      dinamicos.add(nacho.root)
+      dinamicos.add(nacho.hips)
+      dinamicos.add(nacho.torso)
+      dinamicos.add(nacho.head)
+      dinamicos.add(nacho.mouth)
+      dinamicos.add(nacho.armL)
+      dinamicos.add(nacho.armR)
+      dinamicos.add(nacho.legL)
+      dinamicos.add(nacho.legR)
+      dinamicos.add(nacho.forearmL)
+      dinamicos.add(nacho.forearmR)
+      dinamicos.add(nacho.shinL)
+      dinamicos.add(nacho.shinR)
+    }
+    const envAnim = escena.getEnvAnim()
+    if (envAnim) {
+      dinamicos.add(envAnim.clouds)
+      envAnim.clouds.children.forEach((c) => dinamicos.add(c))
+      dinamicos.add(envAnim.plants)
+      envAnim.plants.traverse((o) => {
+        if (o instanceof THREE.Group) dinamicos.add(o)
+      })
+      dinamicos.add(envAnim.workshopWheel)
+      dinamicos.add(envAnim.fan)
+      dinamicos.add(envAnim.fanBlades)
     }
     scene.updateMatrixWorld(true)
     scene.traverse((o) => {
@@ -1427,6 +1460,15 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     if (mode === 'exterior') {
       if (ray.intersectObjects(doorMeshes, false).length) enterStore()
     } else if (mode === 'interior' || mode === 'section' || mode === 'staff') {
+      const reviewsRef = escena.getGoogleReviews()
+      if (reviewsRef) {
+        const revHit = ray.intersectObjects(reviewsRef.hitMeshes, false)
+        if (revHit.length) {
+          const slot = Number(revHit[0].object.userData.reviewSlot) || 1
+          googleReviewsApi.open(slot)
+          return
+        }
+      }
       const staffHit = ray.intersectObjects(staffGroups, true)
       if (staffHit.length) {
         const who = staffHit[0].object.userData.staff
@@ -1476,10 +1518,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return
     }
     ray.setFromCamera(ndcFromEvent(e), camera)
+    const reviewsRef = escena.getGoogleReviews()
     const hit =
       mode === 'exterior'
         ? ray.intersectObjects(doorMeshes, false).length
-        : ray.intersectObjects(staffGroups, true).length ||
+        : (reviewsRef ? ray.intersectObjects(reviewsRef.hitMeshes, false).length : 0) ||
+          ray.intersectObjects(staffGroups, true).length ||
           ray.intersectObjects(bikeGroups, true).length ||
           ray.intersectObjects(shelfGroups, true).length
     canvas.style.cursor = hit ? 'pointer' : 'default'
@@ -1709,6 +1753,27 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     if (drawerSection) openCatalog(drawerSection)
   }
 
+  const googleReviewsApi = {
+    get group() {
+      return escena.getGoogleReviews()?.group ?? null
+    },
+    get cards() {
+      return escena.getGoogleReviews()?.cards ?? []
+    },
+    url: null as string | null,
+    open(slot?: number) {
+      const reviewSlot = slot ?? 1
+      window.dispatchEvent(
+        new CustomEvent('pb:open-google-reviews', {
+          detail: { slot: reviewSlot, url: googleReviewsApi.url },
+        }),
+      )
+      if (googleReviewsApi.url) {
+        window.open(googleReviewsApi.url, '_blank', 'noopener,noreferrer')
+      }
+    },
+  }
+
   // API pública para QA y pases coordinados (compatibilidad con 69683d5)
   const apiPublica: Record<string, unknown> = {
     scene,
@@ -1718,7 +1783,18 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     grading: gradeGoal,
     gondolas,
     bikes: bikeGroups,
+    anchors: sectionAnchors,
     staff: staffRefs,
+    get nacho() {
+      return escena.getNacho()
+    },
+    get mouths() {
+      return escena.getMouths()
+    },
+    get envAnim() {
+      return escena.getEnvAnim()
+    },
+    googleReviews: googleReviewsApi,
     sections: GONDOLAS,
     get catalog() {
       return catalogo

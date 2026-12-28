@@ -7,11 +7,32 @@
  */
 import * as THREE from 'three'
 import { GONDOLAS, type GondolaId, type GondolaMeta } from './gondolas.ts'
+import {
+  buildExteriorEnv as buildExteriorEnvImpl,
+  buildNachoAndChair as buildNachoAndChairImpl,
+  buildGoogleReviewsWall as buildGoogleReviewsWallImpl,
+  buildShopPolish as buildShopPolishImpl,
+  type NachoRig,
+  type GoogleReviewsRef,
+  type EnvAnimRef,
+} from './escena-entorno.ts'
+
+export type { NachoRig, GoogleReviewsRef, EnvAnimRef }
+
+export type SectionAnchorRef = {
+  id: GondolaId
+  group: THREE.Group
+  groups?: THREE.Group[]
+  anchor: THREE.Object3D
+  anchors?: THREE.Object3D[]
+  localOffset: THREE.Vector3
+}
 
 export type StaffRef = {
   group: THREE.Group
   upper: THREE.Group
   head: THREE.Group
+  mouth: THREE.Mesh
   rightArm: THREE.Group
   leftArm: THREE.Group
   isFemale: boolean
@@ -138,7 +159,8 @@ function chestBadgeTex(name: string) {
 
 // ---------- PBR materials ----------
 const M = {
-  red: new THREE.MeshPhysicalMaterial({ color: '#b60812', roughness: 0.26, metalness: 0.14, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  red: new THREE.MeshPhysicalMaterial({ color: '#b60812', roughness: 0.24, metalness: 0.14, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
+  bikeBlack: new THREE.MeshPhysicalMaterial({ color: '#1a1b1f', roughness: 0.24, metalness: 0.14, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
   redMatte: new THREE.MeshStandardMaterial({ color: '#a60814', roughness: 0.62 }),
   redFabric: new THREE.MeshStandardMaterial({ color: '#9e0814', roughness: 0.85 }),
   black: new THREE.MeshStandardMaterial({ color: '#181818', roughness: 0.52, metalness: 0.22 }),
@@ -152,7 +174,7 @@ const M = {
   whiteGloss: new THREE.MeshPhysicalMaterial({ color: '#f4efe8', roughness: 0.24, clearcoat: 0.95, clearcoatRoughness: 0.1 }),
   whiteShelf: new THREE.MeshStandardMaterial({ color: '#f1e7d6', roughness: 0.56 }),
   shelfBack: new THREE.MeshStandardMaterial({ color: '#e6d8c3', roughness: 0.74 }),
-  blue: new THREE.MeshPhysicalMaterial({ color: '#1d4ea8', roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1 }),
+  blue: new THREE.MeshPhysicalMaterial({ color: '#1d4ea8', roughness: 0.26, metalness: 0.15, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
   amber: new THREE.MeshStandardMaterial({ color: '#d98218', roughness: 0.65 }),
   yellow: new THREE.MeshStandardMaterial({ color: '#f2c229', roughness: 0.5 }),
   box1: new THREE.MeshStandardMaterial({ color: '#d9c7a3', roughness: 0.84 }),
@@ -166,6 +188,7 @@ const M = {
   jeans: new THREE.MeshStandardMaterial({ color: '#293548', roughness: 0.88 }),
   ledPanel: new THREE.MeshStandardMaterial({ color: '#fff1dc', emissive: '#ffd9a8', emissiveIntensity: 1.7, roughness: 0.2 }),
   ledSpot: new THREE.MeshStandardMaterial({ color: '#ffeccf', emissive: '#ffd9a8', emissiveIntensity: 2.0, roughness: 0.15 }),
+  mouthDark: new THREE.MeshStandardMaterial({ color: '#5c2320', roughness: 0.62 }),
 };
 
 function tube(a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material, seg = 12) {
@@ -224,7 +247,11 @@ function makeBike({ color = M.red as THREE.Material, mtb = true }: { color?: THR
   b.add(tube(seatTop, V(-10, 35.5, 0), 0.6, M.silver, 8));
   const saddle = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.black);
   saddle.scale.set(5.2, 1.1, 2.4); saddle.position.set(-10.8, 36.3, 0); b.add(saddle);
-  b.add(tube(headTop, V(17.5, mtb ? 33.5 : 35, 0), 0.7, M.black, 8));
+  b.add(tube(headTop, V(17.5, mtb ? 33.5 : 35, 0), 0.7, M.silver, 8));
+  const stemClamp = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 10), M.chrome);
+  stemClamp.rotation.x = Math.PI / 2;
+  stemClamp.position.set(17.5, mtb ? 33.8 : 35.2, 0);
+  b.add(stemClamp);
   const hy = mtb ? 33.8 : 35.2;
   if (mtb) {
     b.add(tube(V(17.5, hy, -11), V(17.5, hy, 11), 0.55, M.black, 8));
@@ -505,6 +532,7 @@ function stockShelf(g: THREE.Group, kind: string, W: number, D: number, ys: numb
 const shelfGroups: THREE.Group[] = [];
 const gondolas: Partial<Record<GondolaId, THREE.Group>> = {};
 const bikeGroups: THREE.Group[] = [];
+const sectionAnchors: Partial<Record<GondolaId, SectionAnchorRef>> = {};
 
 function makeShelf(sec: GondolaMeta, { W = 104, H = 88, D = 20, island = false }: { W?: number; H?: number; D?: number; island?: boolean } = {}) {
   const g = new THREE.Group();
@@ -570,10 +598,18 @@ function makeShelf(sec: GondolaMeta, { W = 104, H = 88, D = 20, island = false }
       if (o.material.visible !== false) o.castShadow = true;
     }
   });
+  // Clean lightweight anchor above/in front of gondola for proximity highlight & floating price tag
+  const anchor = new THREE.Object3D();
+  anchor.name = 'ancla_' + sec.id;
+  anchor.position.set(0, H + sh + 8, island ? 0 : D / 2 + 4);
+  g.add(anchor);
+  g.userData.highlightAnchor = anchor;
+  g.userData.labelAnchor = anchor;
   g.userData.sign = sign;
   g.userData.island = island;
   shelfGroups.push(g);
   gondolas[sec.id] = g;
+  sectionAnchors[sec.id] = { id: sec.id, group: g, anchor, localOffset: anchor.position.clone() };
   return g;
 }
 
@@ -691,8 +727,11 @@ function makeStaffCharacter({ id, name, role, isFemale, poloMat, skinMat, accent
     const brow = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.32, 0.3), M.hairDark);
     brow.position.set(dx, 2.05, 5.05); brow.rotation.z = dx < 0 ? 0.1 : -0.1; head.add(brow);
   }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.28, 8, 16, Math.PI), M.redMatte);
-  smile.rotation.z = Math.PI; smile.position.set(0, -1.35, 5.05); head.add(smile);
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1.5, 6, 10), M.mouthDark);
+  mouth.name = id + '_mouth';
+  mouth.rotation.z = Math.PI / 2;
+  mouth.position.set(0, -1.62, 5.26);
+  head.add(mouth);
 
   // Hair
   if (isFemale) {
@@ -764,7 +803,7 @@ function makeStaffCharacter({ id, name, role, isFemale, poloMat, skinMat, accent
   });
 
   staffGroups.push(g);
-  staffRefs[id] = { group: g, upper, head, rightArm, leftArm, isFemale };
+  staffRefs[id] = { group: g, upper, head, mouth, rightArm, leftArm, isFemale };
   return g;
 }
 
@@ -1192,27 +1231,45 @@ function buildInterior() {
   // Ground floor clickable display bikes (section = 'bicicletas')
   const gb: [number, number, THREE.Material, boolean, number][] = [
     [535, -885, M.red, true, 0.55],
-    [795, -885, M.black, false, -0.55],
+    [795, -885, M.bikeBlack, false, -0.55],
     [800, -1425, M.blue, true, -0.5],
   ];
+  const bikeAnchors: THREE.Object3D[] = [];
   gb.forEach(([x, z, col, mtb, ry], idx) => {
     const grp = new THREE.Group();
-    grp.name = 'display_bike_' + idx;
+    grp.name = idx === 0 ? 'gondola_bicicletas' : 'display_bike_' + idx;
     grp.userData.section = 'bicicletas';
     const st = stand(); grp.add(st);
     const bk = makeBike({ color: col, mtb }); bk.position.y = 1.2; grp.add(bk);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(72, 46, 26), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(0, 23, 0); grp.add(hit);
+    const bAnchor = new THREE.Object3D();
+    bAnchor.name = idx === 0 ? 'ancla_bicicletas' : 'ancla_bicicletas_' + idx;
+    bAnchor.position.set(0, 50, 0);
+    grp.add(bAnchor);
+    grp.userData.highlightAnchor = bAnchor;
+    grp.userData.labelAnchor = bAnchor;
     grp.traverse(o => { if (o instanceof THREE.Mesh) o.userData.section = 'bicicletas'; });
     grp.position.set(x, FLOOR, z);
     grp.rotation.y = ry;
     scene.add(grp);
     bikeGroups.push(grp);
+    bikeAnchors.push(bAnchor);
   });
+  if (bikeGroups.length > 0 && bikeAnchors.length > 0) {
+    sectionAnchors.bicicletas = {
+      id: 'bicicletas',
+      group: bikeGroups[0],
+      groups: bikeGroups,
+      anchor: bikeAnchors[0],
+      anchors: bikeAnchors,
+      localOffset: bikeAnchors[0].position.clone(),
+    };
+  }
 
   // Upper showroom display platform bikes
   const ub: [number, THREE.Material, boolean][] = [
-    [520, M.red, true], [600, M.black, false], [680, M.red, false], [760, M.blue, true], [840, M.black, true],
+    [520, M.red, true], [600, M.bikeBlack, false], [680, M.red, false], [760, M.blue, true], [840, M.bikeBlack, true],
   ];
   for (const [x, col, mtb] of ub) {
     const st = stand(); st.position.set(x, UPPER, -872); scene.add(st);
@@ -1257,6 +1314,58 @@ function buildInterior() {
     })
   }
 
+  let nachoRef: NachoRig | null = null
+  let googleReviewsRef: GoogleReviewsRef | null = null
+  let cloudsRef: THREE.Group | null = null
+  let plantsRef: THREE.Group | null = null
+  let workshopWheelRef: THREE.Group | null = null
+  let fanRef: THREE.Group | null = null
+  let fanBladesRef: THREE.Group | null = null
+
+  function buildExteriorEnv() {
+    const res = buildExteriorEnvImpl(scene, FLOOR)
+    cloudsRef = res.clouds
+    plantsRef = res.plants
+    return res
+  }
+
+  function buildNachoAndChair() {
+    nachoRef = buildNachoAndChairImpl(scene, FLOOR, M, chestBadgeTex)
+    return nachoRef
+  }
+
+  function buildGoogleReviewsWall() {
+    googleReviewsRef = buildGoogleReviewsWallImpl(scene, M)
+    return googleReviewsRef
+  }
+
+  function buildShopPolish() {
+    const res = buildShopPolishImpl(scene, FLOOR, CEIL, M, wheel)
+    workshopWheelRef = res.workshopWheel
+    fanRef = res.fan
+    fanBladesRef = res.fanBlades
+    return res
+  }
+
+  function getEnvAnim(): EnvAnimRef | null {
+    if (!cloudsRef || !plantsRef || !workshopWheelRef || !fanRef || !fanBladesRef) return null
+    return {
+      clouds: cloudsRef,
+      plants: plantsRef,
+      workshopWheel: workshopWheelRef,
+      fan: fanRef,
+      fanBlades: fanBladesRef,
+    }
+  }
+
+  function getMouths() {
+    return {
+      nacho: nachoRef?.mouth ?? null,
+      noe: staffRefs.noe?.mouth ?? null,
+      juan: staffRefs.juan?.mouth ?? null,
+    }
+  }
+
   return {
     FLOOR,
     CEIL,
@@ -1269,14 +1378,23 @@ function buildInterior() {
     shelfGroups,
     gondolas,
     bikeGroups,
+    sectionAnchors,
     staffGroups,
     staffRefs,
     doorMeshes,
     getGlow: () => glowMesh,
+    getNacho: () => nachoRef,
+    getGoogleReviews: () => googleReviewsRef,
+    getEnvAnim,
+    getMouths,
     aplicarMaterialesGLB,
     addBrandOverlays,
+    buildExteriorEnv,
     buildInterior,
     buildFacade,
     buildBikeRack,
+    buildNachoAndChair,
+    buildGoogleReviewsWall,
+    buildShopPolish,
   }
 }
