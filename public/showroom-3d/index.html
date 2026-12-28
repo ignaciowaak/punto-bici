@@ -4,43 +4,77 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Punto Bici · Showroom 3D</title>
+<link rel="icon" href="data:,">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b1b1b}
   #c{display:block;width:100vw;height:100vh;touch-action:none}
-  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f3f1ee;font-weight:700;letter-spacing:.04em;z-index:20}
-  #pill{position:fixed;transform:translate(-50%,-120%);background:#C8102E;color:#fff;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap;z-index:5;display:none}
+  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f3f1ee;font-weight:700;letter-spacing:.04em;z-index:30}
+  #pill{position:fixed;transform:translate(-50%,-120%);background:#C8102E;color:#fff;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:auto;cursor:pointer;white-space:nowrap;z-index:5;display:none}
   #pill::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#C8102E;border-bottom:0}
   #pill.show{display:block;animation:bob 1.6s ease-in-out infinite}
   @keyframes bob{0%,100%{margin-top:0}50%{margin-top:-6px}}
-  .lbl{position:fixed;transform:translate(-50%,-50%);background:rgba(20,20,20,.88);color:#fff;font-size:12px;font-weight:700;padding:5px 9px;border-radius:6px;border-left:4px solid #C8102E;pointer-events:auto;cursor:pointer;white-space:nowrap;z-index:4;display:none}
-  #nav{position:fixed;left:14px;bottom:34px;display:none;gap:8px;z-index:6}
-  #nav button,#cartbtn{border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)}
-  #nav button{background:#fff;color:#1b1b1b}
-  #nav button.red{background:#C8102E;color:#fff}
-  #cartbtn{position:fixed;right:14px;top:14px;background:#1b1b1b;color:#fff;z-index:6}
+  #brand{position:fixed;left:14px;top:14px;background:#C8102E;color:#fff;padding:6px 12px;border-radius:8px;font-weight:900;letter-spacing:.02em;z-index:8;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  #brand i{font-style:italic;font-weight:900}
+  #cartbtn{position:fixed;right:14px;top:14px;background:#1b1b1b;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:8}
   #cartbtn b{background:#C8102E;border-radius:999px;padding:1px 7px;margin-left:6px}
-  #drawer{position:fixed;top:0;right:0;height:100%;width:min(380px,92vw);background:#fff;box-shadow:-10px 0 30px rgba(0,0,0,.18);transform:translateX(105%);transition:transform .35s ease;z-index:10;display:flex;flex-direction:column}
+  #nav{position:fixed;left:14px;top:56px;display:none;gap:8px;z-index:8;flex-wrap:wrap}
+  #nav button{border:0;border-radius:10px;padding:8px 12px;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);background:#fff;color:#1b1b1b}
+  #nav button.red{background:#C8102E;color:#fff}
+  #nav button.dark{background:#1b1b1b;color:#fff}
+  #catbar{position:fixed;left:14px;right:14px;bottom:14px;display:none;gap:6px;overflow-x:auto;padding:6px 8px;background:rgba(18,18,20,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.28);z-index:7;scrollbar-width:none}
+  #catbar::-webkit-scrollbar{display:none}
+  #catbar button{flex:0 0 auto;border:0;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.12);color:#fff;transition:background .15s,transform .15s;white-space:nowrap}
+  #catbar button:hover{background:rgba(255,255,255,.24)}
+  #catbar button.active{background:#C8102E;color:#fff}
+  #catbar button.promo{background:#C8102E;color:#fff;box-shadow:0 0 0 1px rgba(255,214,74,.65) inset}
+  #catbar button.staff-pill{background:#fff;color:#1b1b1b}
+  #dialog{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);width:min(540px,calc(100vw - 28px));background:rgba(255,255,255,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:16px;box-shadow:0 14px 36px rgba(0,0,0,.24);border:1px solid rgba(200,16,46,.18);padding:14px 16px;z-index:9;display:none}
+  #dialog.show{display:block}
+  .dlg-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .dlg-tabs{display:flex;gap:6px}
+  .dlg-tab{border:0;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;background:#efefef;color:#333;display:flex;align-items:center;gap:6px}
+  .dlg-tab .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .dlg-tab.noe .dot{background:#C8102E}
+  .dlg-tab.juan .dot{background:#1b1b1b}
+  .dlg-tab.active{background:#C8102E;color:#fff}
+  .dlg-tab.juan.active{background:#1b1b1b;color:#fff}
+  .dlg-tab.active .dot{background:#fff}
+  .dlg-close{border:0;background:#f1f1f1;border-radius:8px;width:28px;height:28px;font-size:16px;font-weight:700;cursor:pointer;color:#444}
+  .dlg-role{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#C8102E;margin-bottom:4px}
+  .dlg-text{font-size:14px;line-height:1.42;color:#1b1b1b;margin:0 0 12px;font-weight:500}
+  .dlg-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .dlg-actions a,.dlg-actions button{border:0;border-radius:10px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+  .dlg-btn-offers{background:#C8102E;color:#fff}
+  .dlg-btn-wa{background:#1fa855;color:#fff}
+  .dlg-btn-dim{background:#ededed;color:#222}
+  #drawer{position:fixed;top:0;right:0;height:100%;width:min(400px,94vw);background:#fff;box-shadow:-10px 0 30px rgba(0,0,0,.18);transform:translateX(105%);transition:transform .32s ease;z-index:12;display:flex;flex-direction:column}
   #drawer.open{transform:none}
-  #drawer header{padding:16px 18px 10px;border-bottom:1px solid #eee}
+  #drawer header{padding:16px 46px 10px 18px;border-bottom:1px solid #eee;position:relative}
   #drawer h2{margin:0;font-size:19px}
   #drawer .sub{font-size:12px;color:#666;margin-top:4px}
   #drawer .close{position:absolute;right:12px;top:12px;border:0;background:#f1f1f1;border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer}
-  #list{flex:1;overflow:auto;padding:8px 18px}
+  #list{flex:1;overflow:auto;padding:8px 16px}
   .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f0f0f0}
-  .item .n{flex:1}
-  .item .n b{display:block;font-size:14px}
-  .item .n span{font-size:12px;color:#666}
+  .thumb{width:56px;height:56px;flex:0 0 56px;border-radius:10px;background:#f4f4f6;border:1px solid #e7e7ea;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb svg{width:32px;height:32px;opacity:.75}
+  .item .n{flex:1;min-width:0}
+  .item .n b{display:block;font-size:14px;line-height:1.25}
+  .item .n span{font-size:12px;color:#666;display:block;margin-top:2px}
+  .item .col-r{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
   .item .p{font-weight:800;font-size:14px;white-space:nowrap}
-  .item .ex{display:block;font-size:10px;color:#a33;font-weight:600;text-align:right}
-  .item button{border:0;background:#C8102E;color:#fff;border-radius:8px;padding:7px 9px;font-weight:700;font-size:12px;cursor:pointer}
+  .item .ex{display:block;font-size:10px;color:#a33;font-weight:600;text-align:right;margin-top:-3px}
+  .item button{border:0;background:#C8102E;color:#fff;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap}
   #foot{padding:12px 18px 16px;border-top:1px solid #eee}
   #foot .tot{display:flex;justify-content:space-between;font-weight:800;margin-bottom:10px}
   #wa{display:block;text-align:center;background:#1fa855;color:#fff;text-decoration:none;border-radius:10px;padding:12px;font-weight:800}
   #foot .note{font-size:11px;color:#777;margin-top:8px}
-  #attrib{position:fixed;right:8px;bottom:4px;font-size:10px;color:rgba(30,30,30,.6);z-index:3}
-  #brand{position:fixed;left:14px;top:14px;background:#C8102E;color:#fff;padding:6px 12px;border-radius:8px;font-weight:900;letter-spacing:.02em;z-index:6}
-  #brand i{font-style:italic;font-weight:900}
-  @media (max-width:640px){ .lbl{font-size:10px;padding:4px 6px} #pill{font-size:12px} }
+  #attrib{position:fixed;right:8px;bottom:2px;font-size:9px;color:rgba(30,30,30,.5);z-index:3;pointer-events:none}
+  @media (max-width:640px){
+    #pill{font-size:12px}
+    #dialog{bottom:68px;padding:12px}
+    .dlg-text{font-size:13px}
+  }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -50,11 +84,32 @@
 <div id="brand">PUNTO <i>BICI</i></div>
 <div id="pill">Tocar puerta para entrar</div>
 <button id="cartbtn">Carrito <b id="cartn">0</b></button>
-<div id="nav"><button id="back">Volver al salón</button><button id="exit" class="red">Salir afuera</button></div>
+<div id="nav">
+  <button id="back">Volver al salón</button>
+  <button id="talkStaff" class="dark">Noe y Juan</button>
+  <button id="exit" class="red">Salir afuera</button>
+</div>
+<div id="dialog" role="dialog" aria-label="Bienvenida Punto Bici">
+  <div class="dlg-top">
+    <div class="dlg-tabs">
+      <button class="dlg-tab noe active" data-staff="noe"><span class="dot"></span>Noe</button>
+      <button class="dlg-tab juan" data-staff="juan"><span class="dot"></span>Juan</button>
+    </div>
+    <button class="dlg-close" id="dlgClose" aria-label="Cerrar diálogo">×</button>
+  </div>
+  <div class="dlg-role" id="dlgRole">Atención al cliente · Punto Bici</div>
+  <p class="dlg-text" id="dlgText"></p>
+  <div class="dlg-actions">
+    <button class="dlg-btn-offers" id="dlgOffers">Ver Ofertas</button>
+    <a class="dlg-btn-wa" id="dlgWa" href="https://wa.me/5492233469795?text=Hola%20Punto%20Bici!%20Quiero%20hacer%20una%20consulta." target="_blank" rel="noopener">Consultar por WhatsApp</a>
+    <button class="dlg-btn-dim" id="dlgDismiss">Cerrar</button>
+  </div>
+</div>
+<nav id="catbar" aria-label="Góndolas del salón"></nav>
 <aside id="drawer">
   <header><h2 id="dtitle">Carrito</h2><div class="sub" id="dsub"></div><button class="close" id="dclose" aria-label="Cerrar">×</button></header>
   <div id="list"></div>
-  <div id="foot"><div class="tot"><span>Total</span><span id="total">$0</span></div><a id="wa" target="_blank" rel="noopener">Consultar / Comprar por WhatsApp</a><div class="note">Los precios marcados “ejemplo” no son de una lista real. Service Completo $39.000 es precio real.</div></div>
+  <div id="foot"><div class="tot"><span>Total</span><span id="total">$0</span></div><a id="wa" target="_blank" rel="noopener">Consultar / Comprar por WhatsApp</a><div class="note">Los precios marcados “ejemplo” son provisorios hasta cargar el catálogo real. Service Completo $39.000 es precio real.</div></div>
 </aside>
 <div id="attrib">Showroom base: @ShreyanshChaurasia_13, CC-BY-4.0</div>
 <script type="module">
@@ -68,44 +123,99 @@ const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = +(Q.get('exp') || 0.92);
+renderer.toneMappingExposure = +(Q.get('exp') || 0.94);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#d6e2ef');
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = +(Q.get('env') || 0.28);
-scene.add(new THREE.HemisphereLight(0xfff6ea, 0x9a9086, 0.55));
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+scene.environmentIntensity = +(Q.get('env') || 0.34);
+
+// ---------- lighting rig ----------
+const hemi = new THREE.HemisphereLight(0xfff7ec, 0x8e867d, 0.55);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.35);
 sun.position.set(1250, 700, -250);
 sun.target.position.set(690, 100, -1000);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 3000 });
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
-const interiorLight = new THREE.PointLight(0xfff3e2, 0, 900, 1.2);
-interiorLight.position.set(690, 170, -1150);
-scene.add(interiorLight);
+
+// Ceiling interior shadow-casting spotlights + fill point lights
+const ceilKey = new THREE.SpotLight(0xfff6e9, 0, 720, Math.PI * 0.44, 0.55, 1.15);
+ceilKey.position.set(665, 185, -1040);
+ceilKey.target.position.set(665, 30, -1180);
+ceilKey.castShadow = true;
+ceilKey.shadow.mapSize.set(2048, 2048);
+ceilKey.shadow.camera.near = 20;
+ceilKey.shadow.camera.far = 650;
+ceilKey.shadow.bias = -0.0006;
+ceilKey.shadow.normalBias = 0.8;
+ceilKey.shadow.radius = 3.5;
+scene.add(ceilKey, ceilKey.target);
+
+const counterSpot = new THREE.SpotLight(0xfff4e4, 0, 560, Math.PI * 0.36, 0.52, 1.15);
+counterSpot.position.set(665, 185, -1245);
+counterSpot.target.position.set(665, 48, -1330);
+counterSpot.castShadow = true;
+counterSpot.shadow.mapSize.set(1024, 1024);
+counterSpot.shadow.camera.near = 15;
+counterSpot.shadow.camera.far = 480;
+counterSpot.shadow.bias = -0.0006;
+counterSpot.shadow.normalBias = 0.7;
+counterSpot.shadow.radius = 3;
+scene.add(counterSpot, counterSpot.target);
+
+const fillFront = new THREE.PointLight(0xfff5e8, 0, 620, 1.25);
+fillFront.position.set(665, 174, -950);
+scene.add(fillFront);
+
+const fillLeft = new THREE.PointLight(0xfff4e6, 0, 520, 1.3);
+fillLeft.position.set(555, 174, -1220);
+scene.add(fillLeft);
+
+const fillRight = new THREE.PointLight(0xfff4e6, 0, 520, 1.3);
+fillRight.position.set(775, 174, -1220);
+scene.add(fillRight);
+
+const fillBack = new THREE.PointLight(0xfff5e8, 0, 520, 1.3);
+fillBack.position.set(665, 174, -1415);
+scene.add(fillBack);
+
+const lights = { hemi, sun, ceilKey, counterSpot, fillFront, fillLeft, fillRight, fillBack };
 
 const camera = new THREE.PerspectiveCamera(42, 1, 1, 8000);
-
-function resize(){ const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
 
 // ---------- geometry constants (model units ≈ inches) ----------
-const FLOOR = 30, UPPER = 195;
+// Verified ground floor inner bounds: X 458.7..872.7, Z -814.8..-1501.8, Y 30..189
+const FLOOR = 30, CEIL = 189, UPPER = 195;
 const DOOR = new THREE.Vector3(737.7, 72, -814.5);
 const EXT = { pos: new THREE.Vector3(1230, 290, -330), tgt: new THREE.Vector3(700, 125, -800) };
-const INT = { pos: new THREE.Vector3(742, 104, -845), tgt: new THREE.Vector3(660, 62, -1360) };
+const INT = { pos: new THREE.Vector3(665, 114, -848), tgt: new THREE.Vector3(665, 68, -1350) };
+const STAFF_CAM = { pos: new THREE.Vector3(665, 92, -1192), tgt: new THREE.Vector3(665, 82, -1344) };
 
 // ---------- canvas textures ----------
 function canvasTex(w, h, draw) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -153,14 +263,16 @@ function posterQuote() {
     g.fillStyle = '#111'; g.font = '800 62px ' + FONT; g.fillText('WhatsApp 2233 469795', w / 2, 262);
   });
 }
-function labelTex(text) {
+function labelTex(text, promo = false) {
   return canvasTex(1024, 160, (g, w, h) => {
-    g.fillStyle = '#151515'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#C8102E'; g.fillRect(0, h - 16, w, 16);
+    g.fillStyle = promo ? '#C8102E' : '#151515'; g.fillRect(0, 0, w, h);
+    g.fillStyle = promo ? '#FFD64A' : '#C8102E'; g.fillRect(0, h - 18, w, 18);
+    if (promo) { g.fillStyle = '#111'; g.fillRect(0, 0, w, 12); }
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let size = 84; g.font = '900 ' + size + 'px ' + FONT;
-    while (g.measureText(text.toUpperCase()).width > w - 60 && size > 30) { size -= 4; g.font = '900 ' + size + 'px ' + FONT; }
-    g.fillText(text.toUpperCase(), w / 2, h / 2 - 6);
+    const up = promo ? '★ ' + text.toUpperCase() + ' ★' : text.toUpperCase();
+    let size = 82; g.font = '900 ' + size + 'px ' + FONT;
+    while (g.measureText(up).width > w - 64 && size > 28) { size -= 4; g.font = '900 ' + size + 'px ' + FONT; }
+    g.fillText(up, w / 2, h / 2 - 4);
   });
 }
 function emblemTex() {
@@ -171,28 +283,60 @@ function emblemTex() {
     g.font = 'italic 900 100px ' + FONT; g.fillText('BICI', w / 2, 175);
   });
 }
+function nameBadgeTex(name, role, accent = '#C8102E') {
+  return canvasTex(512, 160, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = accent; g.fillRect(0, 0, w, 24);
+    g.fillStyle = '#151515'; g.fillRect(0, h - 10, w, 10);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#111'; g.font = '900 66px ' + FONT; g.fillText(name.toUpperCase(), w / 2, 78);
+    g.fillStyle = accent; g.font = '800 28px ' + FONT; g.fillText(role.toUpperCase(), w / 2, 128);
+  });
+}
+function chestBadgeTex(name) {
+  return canvasTex(256, 96, (g, w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#C8102E'; g.fillRect(0, 0, 22, h);
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '900 48px ' + FONT; g.fillText(name.toUpperCase(), w / 2 + 8, h / 2 + 2);
+  });
+}
 
-// ---------- materials ----------
+// ---------- PBR materials ----------
 const M = {
-  red: new THREE.MeshPhysicalMaterial({ color: '#C8102E', roughness: 0.32, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 }),
-  redMatte: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.6 }),
-  black: new THREE.MeshStandardMaterial({ color: '#161616', roughness: 0.55, metalness: 0.2 }),
-  tire: new THREE.MeshStandardMaterial({ color: '#1d1d1d', roughness: 0.9 }),
-  silver: new THREE.MeshPhysicalMaterial({ color: '#c9cccf', metalness: 0.95, roughness: 0.28, anisotropy: 0.6, envMapIntensity: 1.4 }),
-  chrome: new THREE.MeshStandardMaterial({ color: '#e3e5e8', metalness: 1, roughness: 0.12, envMapIntensity: 1.6 }),
-  white: new THREE.MeshStandardMaterial({ color: '#f7f7f5', roughness: 0.45 }),
-  whiteShelf: new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.55 }),
-  shelfBack: new THREE.MeshStandardMaterial({ color: '#e6e6e3', roughness: 0.7 }),
-  blue: new THREE.MeshPhysicalMaterial({ color: '#1f4fa3', roughness: 0.35, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 }),
-  box1: new THREE.MeshStandardMaterial({ color: '#d9c7a3', roughness: 0.85 }),
-  box2: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.7 }),
-  box3: new THREE.MeshStandardMaterial({ color: '#2b2b2b', roughness: 0.7 }),
-  box4: new THREE.MeshStandardMaterial({ color: '#f0f0ee', roughness: 0.7 }),
-  rubber: new THREE.MeshStandardMaterial({ color: '#262626', roughness: 0.95 }),
+  red: new THREE.MeshPhysicalMaterial({ color: '#C8102E', roughness: 0.28, metalness: 0.14, clearcoat: 1, clearcoatRoughness: 0.1 }),
+  redMatte: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.62 }),
+  redFabric: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.85 }),
+  black: new THREE.MeshStandardMaterial({ color: '#181818', roughness: 0.52, metalness: 0.22 }),
+  blackMatte: new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.82 }),
+  blackGloss: new THREE.MeshPhysicalMaterial({ color: '#191a1d', roughness: 0.25, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.14 }),
+  tire: new THREE.MeshStandardMaterial({ color: '#1c1c1e', roughness: 0.92 }),
+  silver: new THREE.MeshPhysicalMaterial({ color: '#cccfd3', metalness: 0.94, roughness: 0.26, anisotropy: 0.7, envMapIntensity: 1.45 }),
+  chrome: new THREE.MeshStandardMaterial({ color: '#e6e8ec', metalness: 0.98, roughness: 0.12, envMapIntensity: 1.6 }),
+  alum: new THREE.MeshPhysicalMaterial({ color: '#d4d7dc', metalness: 0.88, roughness: 0.3, anisotropy: 0.8, envMapIntensity: 1.35 }),
+  white: new THREE.MeshStandardMaterial({ color: '#f7f7f5', roughness: 0.44 }),
+  whiteGloss: new THREE.MeshPhysicalMaterial({ color: '#f8f8fa', roughness: 0.22, clearcoat: 0.95, clearcoatRoughness: 0.1 }),
+  whiteShelf: new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.52 }),
+  shelfBack: new THREE.MeshStandardMaterial({ color: '#e5e5e2', roughness: 0.7 }),
+  blue: new THREE.MeshPhysicalMaterial({ color: '#1d4ea8', roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1 }),
+  amber: new THREE.MeshStandardMaterial({ color: '#d98218', roughness: 0.65 }),
+  yellow: new THREE.MeshStandardMaterial({ color: '#f2c229', roughness: 0.5 }),
+  box1: new THREE.MeshStandardMaterial({ color: '#d9c7a3', roughness: 0.84 }),
+  box2: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.68 }),
+  box3: new THREE.MeshStandardMaterial({ color: '#2b2b2e', roughness: 0.68 }),
+  box4: new THREE.MeshStandardMaterial({ color: '#f0f0ee', roughness: 0.68 }),
+  rubber: new THREE.MeshStandardMaterial({ color: '#242426', roughness: 0.94 }),
+  skinNoe: new THREE.MeshStandardMaterial({ color: '#f0c4a8', roughness: 0.72 }),
+  skinJuan: new THREE.MeshStandardMaterial({ color: '#e6b797', roughness: 0.74 }),
+  hairDark: new THREE.MeshStandardMaterial({ color: '#2a1d17', roughness: 0.76 }),
+  jeans: new THREE.MeshStandardMaterial({ color: '#293548', roughness: 0.88 }),
+  ledPanel: new THREE.MeshStandardMaterial({ color: '#fffcf5', emissive: '#fff6e4', emissiveIntensity: 1.9, roughness: 0.2 }),
+  ledSpot: new THREE.MeshStandardMaterial({ color: '#fff9ec', emissive: '#ffeec9', emissiveIntensity: 2.2, roughness: 0.15 }),
 };
 
 function tube(a, b, r, mat, seg = 12) {
-  const dir = new THREE.Vector3().subVectors(b, a); const len = dir.length();
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
   m.position.copy(a).add(b).multiplyScalar(0.5);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
@@ -201,24 +345,28 @@ function tube(a, b, r, mat, seg = 12) {
 }
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-// ---------- bicycle (units inches, faces +X, wheels in XY plane) ----------
-function wheel(R, spokes = 28) {
+// ---------- bicycle helper (units inches, faces +X) ----------
+function wheel(R, spokes = 24) {
   const g = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.TorusGeometry(R - 1.1, 1.15, 10, 48), M.tire); g.add(tire);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 2.4, 0.55, 8, 48), M.silver); g.add(rim);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.6, 14), M.silver); hub.rotation.x = Math.PI / 2; g.add(hub);
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(R - 1.1, 1.15, 10, 42), M.tire));
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(R - 2.4, 0.55, 8, 42), M.silver));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.6, 12), M.silver);
+  hub.rotation.x = Math.PI / 2; g.add(hub);
   const pos = [];
   for (let i = 0; i < spokes; i++) {
     const a = (i / spokes) * Math.PI * 2, b = a + 0.25 * (i % 2 ? 1 : -1);
     const side = i % 2 ? 1.4 : -1.4;
     pos.push(Math.cos(a) * 0.9, Math.sin(a) * 0.9, side, Math.cos(b) * (R - 2.6), Math.sin(b) * (R - 2.6), 0);
   }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#b9bdc1' })));
-  const rotor = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.28, 6, 28), M.chrome); rotor.position.z = 1.9; g.add(rotor);
+  const rotor = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.28, 6, 24), M.chrome);
+  rotor.position.z = 1.9; g.add(rotor);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
+
 function makeBike({ color = M.red, mtb = true } = {}) {
   const b = new THREE.Group();
   const R = mtb ? 13.5 : 13.8;
@@ -229,26 +377,24 @@ function makeBike({ color = M.red, mtb = true } = {}) {
   const seatTop = V(-9, mtb ? 31 : 32.5, 0), seatBase = V(-7.5, 25, 0);
   const headTop = V(14.5, mtb ? 32 : 33.5, 0), headBot = V(15.8, 26.5, 0);
   const T = 1.15;
-  b.add(tube(bb, seatTop, T, color));            // seat tube
-  b.add(tube(seatBase, headTop, T, color));      // top tube
-  b.add(tube(bb, headBot, 1.35, color));         // down tube
-  b.add(tube(headTop, headBot, 1.5, color));     // head tube
+  b.add(tube(bb, seatTop, T, color));
+  b.add(tube(seatBase, headTop, T, color));
+  b.add(tube(bb, headBot, 1.35, color));
+  b.add(tube(headTop, headBot, 1.5, color));
   for (const s of [-1.6, 1.6]) {
     b.add(tube(V(bb.x, bb.y, s), V(rear.x, rear.y, s * 0.8), 0.6, color, 8));
     b.add(tube(V(seatTop.x, seatTop.y - 1, s), V(rear.x, rear.y, s * 0.8), 0.5, color, 8));
   }
-  // fork
   b.add(tube(headBot, V(17.5, 22, 0), 1.1, mtb ? M.black : M.silver));
   for (const s of [-1.7, 1.7]) b.add(tube(V(17.5, 22, s), V(front.x, front.y, s), mtb ? 1.0 : 0.55, mtb ? M.black : M.silver, 8));
-  // seat post + saddle
   b.add(tube(seatTop, V(-10, 35.5, 0), 0.6, M.silver, 8));
-  const saddle = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.black); saddle.scale.set(5.2, 1.1, 2.4); saddle.position.set(-10.8, 36.3, 0); b.add(saddle);
-  // stem + handlebar
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.black);
+  saddle.scale.set(5.2, 1.1, 2.4); saddle.position.set(-10.8, 36.3, 0); b.add(saddle);
   b.add(tube(headTop, V(17.5, mtb ? 33.5 : 35, 0), 0.7, M.black, 8));
   const hy = mtb ? 33.8 : 35.2;
   if (mtb) {
     b.add(tube(V(17.5, hy, -11), V(17.5, hy, 11), 0.55, M.black, 8));
-    for (const s of [-1, 1]) { const grip = tube(V(17.5, hy, s * 7.5), V(17.5, hy, s * 11.2), 0.85, M.rubber, 8); b.add(grip); }
+    for (const s of [-1, 1]) b.add(tube(V(17.5, hy, s * 7.5), V(17.5, hy, s * 11.2), 0.85, M.rubber, 8));
   } else {
     b.add(tube(V(17.5, hy, -8), V(17.5, hy, 8), 0.55, M.chrome, 8));
     for (const s of [-1, 1]) {
@@ -256,144 +402,673 @@ function makeBike({ color = M.red, mtb = true } = {}) {
       b.add(tube(V(14.5, hy - 1, s * 9.5), V(13.5, hy - 6, s * 9.5), 0.8, M.rubber, 8));
     }
   }
-  // crankset + chainring + pedals
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.35, 6, 28), M.silver); ring.position.copy(bb); ring.position.z = 2.2; b.add(ring);
-  const crank1 = tube(V(bb.x, bb.y, 2.6), V(bb.x + 4.5, bb.y - 5, 2.6), 0.5, M.black, 8); b.add(crank1);
-  const crank2 = tube(V(bb.x, bb.y, -2.6), V(bb.x - 4.5, bb.y + 5, -2.6), 0.5, M.black, 8); b.add(crank2);
-  for (const [x, y, z] of [[bb.x + 4.5, bb.y - 5, 4.2], [bb.x - 4.5, bb.y + 5, -4.2]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.8, 2.6), M.black); p.position.set(x, y, z); b.add(p); }
-  // chain
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.35, 6, 24), M.silver);
+  ring.position.copy(bb); ring.position.z = 2.2; b.add(ring);
+  b.add(tube(V(bb.x, bb.y, 2.6), V(bb.x + 4.5, bb.y - 5, 2.6), 0.5, M.black, 8));
+  b.add(tube(V(bb.x, bb.y, -2.6), V(bb.x - 4.5, bb.y + 5, -2.6), 0.5, M.black, 8));
+  for (const [x, y, z] of [[bb.x + 4.5, bb.y - 5, 4.2], [bb.x - 4.5, bb.y + 5, -4.2]]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.8, 2.6), M.black); p.position.set(x, y, z); b.add(p);
+  }
   const chain = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(bb.x, bb.y + 3.6, 2.2), V(rear.x, rear.y + 1.6, 2.2), V(rear.x, rear.y - 1.6, 2.2), V(bb.x, bb.y - 3.6, 2.2), V(bb.x, bb.y + 3.6, 2.2)]), new THREE.LineBasicMaterial({ color: '#8d9196' }));
   b.add(chain);
-  // rear cassette
-  const cass = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 1, 16), M.silver); cass.rotation.x = Math.PI / 2; cass.position.set(rear.x, rear.y, 2.2); b.add(cass);
-  b.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  const cass = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 1, 16), M.silver);
+  cass.rotation.x = Math.PI / 2; cass.position.set(rear.x, rear.y, 2.2); b.add(cass);
+  b.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return b;
 }
 function stand(w = 26) {
   const s = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, 12), M.black); base.position.y = 0.6; base.receiveShadow = true; s.add(base);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, 12), M.black);
+  base.position.y = 0.6; base.receiveShadow = true; base.castShadow = true; s.add(base);
   return s;
 }
 
-// ---------- shelves ----------
+// ---------- 13 gondolas + display bicycles ----------
 const SECTIONS = [
-  { id: 'ruedas', label: 'Ruedas y Cubiertas', kind: 'wheels' },
-  { id: 'ejes', label: 'Ejes y Mazas', kind: 'hubs' },
-  { id: 'bolilleros', label: 'Bolilleros y Cajas', kind: 'bearings' },
-  { id: 'transmision', label: 'Transmisión y Cadenas', kind: 'drive' },
-  { id: 'frenos', label: 'Frenos y Cables', kind: 'brakes' },
-  { id: 'accesorios', label: 'Accesorios y Taller', kind: 'acc' },
+  { id: 'ofertas', label: 'Ofertas', short: 'Ofertas', kind: 'offers', promo: true },
+  { id: 'cascos', label: 'Cascos', short: 'Cascos', kind: 'helmets' },
+  { id: 'infladores', label: 'Infladores', short: 'Infladores', kind: 'pumps' },
+  { id: 'sillitas', label: 'Sillitas de Bicis', short: 'Sillitas', kind: 'saddles' },
+  { id: 'frenos', label: 'Frenos y Cambios', short: 'Frenos/Cambios', kind: 'brakes' },
+  { id: 'camaras-bicis', label: 'Cámaras de Bicis', short: 'Cám. Bicis', kind: 'tubes_bike' },
+  { id: 'camaras-motos', label: 'Cámaras de Motos', short: 'Cám. Motos', kind: 'tubes_moto' },
+  { id: 'pedales', label: 'Pedales', short: 'Pedales', kind: 'pedals' },
+  { id: 'ruedas', label: 'Ruedas y Cubiertas', short: 'Ruedas', kind: 'wheels' },
+  { id: 'ejes', label: 'Ejes y Mazas', short: 'Ejes/Mazas', kind: 'hubs' },
+  { id: 'bolilleros', label: 'Bolilleros y Cajas', short: 'Bolilleros', kind: 'bearings' },
+  { id: 'transmision', label: 'Transmisión y Cadenas', short: 'Transmisión', kind: 'drive' },
+  { id: 'accesorios', label: 'Accesorios y Taller', short: 'Accesorios', kind: 'acc' },
+  { id: 'bicicletas', label: 'Bicicletas', short: 'Bicicletas', kind: 'bikes', isBikes: true },
 ];
+
 const CATALOG = {
-  ruedas: [
-    ['Rueda armada MTB 29"', 'Doble pared, disco', 86500, false],
-    ['Cubierta 29x2.20', 'MTB', 24800, false],
-    ['Cubierta 26x1.95', 'Urbana / MTB', 17900, false],
-    ['Cámara 29"', 'Válvula auto', 5400, false],
+  ofertas: [
+    { name: 'Combo Service + Cadena 8/9v', spec: 'Promo taller limitada', price: 49900, real: false },
+    { name: 'Casco Urbano Vent + Luz LED', spec: 'Pack seguridad', price: 38900, real: false },
+    { name: 'Inflador de Pie + Parches', spec: 'Con manómetro 120 PSI', price: 21500, real: false },
+    { name: 'Cubierta 29x2.10 + Cámara', spec: 'Promo rodado 29"', price: 27900, real: false },
   ],
-  ejes: [
-    ['Eje pedalier sellado', 'Cartucho cuadrante', 21500, false],
-    ['Maza delantera 32H', 'Disco 6 tornillos', 19800, false],
-    ['Maza trasera 32H cassette', 'Disco, rulemanes', 34200, false],
-    ['Eje pasante 12x142', 'Trasero', 16700, false],
+  cascos: [
+    { name: 'Casco MTB Aero Rojo', spec: 'Talle M/L regulable, visera', price: 39500, real: false },
+    { name: 'Casco Urbano Matte Black', spec: '18 ventilaciones, luz trasera', price: 34900, real: false },
+    { name: 'Casco Ruta Blanco', spec: 'Ultraliviano In-Mold', price: 44800, real: false },
+    { name: 'Casco Infantil Azul', spec: 'Talle S con dial', price: 24500, real: false },
   ],
-  bolilleros: [
-    ['Caja de bolilleros pedalier', 'Juego completo', 7800, false],
-    ['Bolilleros de dirección', 'Juego 1-1/8"', 9200, false],
-    ['Rulemán sellado 6902', 'Unidad', 3100, false],
-    ['Grasa de litio 100g', 'Taller', 2900, false],
+  infladores: [
+    { name: 'Inflador de Pie Profesional', spec: 'Manómetro analógico, doble pico', price: 24900, real: false },
+    { name: 'Inflador de Pie Acero Rojo', spec: 'Alta presión 160 PSI', price: 19800, real: false },
+    { name: 'Mini Inflador de Mano Aluminio', spec: 'Con soporte para cuadro', price: 11200, real: false },
+    { name: 'Manguera + Pico Adaptador', spec: 'Presta / Schrader', price: 4500, real: false },
   ],
-  transmision: [
-    ['Cadena 9v', '116 eslabones', 14500, false],
-    ['Piñón cassette 8v', '11-32', 28900, false],
-    ['Plato y palanca triple', '42/34/24', 39500, false],
-    ['Cambio trasero 9v', 'Caja larga', 31200, false],
+  sillitas: [
+    { name: 'Asiento MTB Antiprostático', spec: 'Canal central, rieles acero', price: 19900, real: false },
+    { name: 'Asiento Urbano Confort Gel', spec: 'Ancho, resortes elastómero', price: 22400, real: false },
+    { name: 'Sillín Ruta Sport Punto Bici', spec: 'Perfil fino, 270g', price: 26800, real: false },
+    { name: 'Funda de Gel para Asiento', spec: 'Talle universal', price: 8900, real: false },
   ],
   frenos: [
-    ['Freno a disco mecánico', 'Delantero o trasero', 27600, false],
-    ['Pastillas de freno disco', 'Par', 6900, false],
-    ['Juego de patines V-brake', 'Par', 4200, false],
-    ['Cable y funda de freno', 'Kit', 3800, false],
+    { name: 'Cable y Funda de Freno', spec: 'Acero inoxidable + 2m funda', price: 4200, real: false },
+    { name: 'Cable y Funda de Cambio', spec: 'Kit completo teflonado', price: 4600, real: false },
+    { name: 'Freno a Disco Mecánico', spec: 'Caliper + rotor 160mm', price: 27600, real: false },
+    { name: 'Pastillas de Freno Disco', spec: 'Par semimetálicas', price: 6900, real: false },
+  ],
+  'camaras-bicis': [
+    { name: 'Cámara Bici 29" Válvula Auto', spec: '29x1.95/2.35 butilo reforzado', price: 5400, real: false },
+    { name: 'Cámara Bici 26" Válvula Auto', spec: '26x1.95/2.125', price: 4800, real: false },
+    { name: 'Cámara Bici 700x28 Presta', spec: 'Válvula francesa 48mm', price: 6200, real: false },
+    { name: 'Cámara Rodado 20" BMX/Infantil', spec: 'Válvula americana', price: 4200, real: false },
+  ],
+  'camaras-motos': [
+    { name: 'Cámara Moto 110cc 2.50-17', spec: 'Reforzada pared gruesa', price: 7900, real: false },
+    { name: 'Cámara Moto 2.75/3.00-18', spec: 'Uso urbano / trabajo', price: 8900, real: false },
+    { name: 'Cámara Moto 90/90-18 Heavy', spec: 'Caucho de alta resistencia', price: 9600, real: false },
+    { name: 'Cámara Moto 110/90-17 Trasera', spec: 'Válvula metálica TR4', price: 11400, real: false },
+  ],
+  pedales: [
+    { name: 'Pedales Plataforma Aluminio', spec: 'Pines antideslizantes, eje 9/16"', price: 18500, real: false },
+    { name: 'Pedales MTB Nylon Reforzado', spec: 'Rulemanes sellados, negros', price: 14900, real: false },
+    { name: 'Pedales Urbanos con Reflector', spec: 'Rosca 9/16" estándar', price: 9800, real: false },
+    { name: 'Pedales Infantil / Playera', spec: 'Rosca 1/2" con grip', price: 7600, real: false },
+  ],
+  ruedas: [
+    { name: 'Rueda Armada MTB 29"', spec: 'Doble pared aluminio, disco', price: 86500, real: false },
+    { name: 'Cubierta 29x2.20 MTB', spec: 'Taco mixto', price: 24800, real: false },
+    { name: 'Cubierta 26x1.95 Urbana', spec: 'Banda rodadura rápida', price: 17900, real: false },
+    { name: 'Llanta Aluminio 29" 32H', spec: 'Doble pared negra', price: 29500, real: false },
+  ],
+  ejes: [
+    { name: 'Eje Pedalier Sellado', spec: 'Cartucho cuadrante 122.5mm', price: 21500, real: false },
+    { name: 'Maza Delantera 32H', spec: 'Disco 6 tornillos, cierre rápido', price: 19800, real: false },
+    { name: 'Maza Trasera 32H Cassette', spec: 'Disco, rulemanes', price: 34200, real: false },
+    { name: 'Eje Pasante 12x142', spec: 'Aluminio CNC trasero', price: 16700, real: false },
+  ],
+  bolilleros: [
+    { name: 'Caja de Bolilleros Pedalier', spec: 'Juego completo con cubetas', price: 7800, real: false },
+    { name: 'Juego de Dirección 1-1/8"', spec: 'Bolilleros semi-integrados', price: 9200, real: false },
+    { name: 'Rulemán Sellado 6902', spec: 'Acero cromo, unidad', price: 3100, real: false },
+    { name: 'Grasa de Litio Taller 100g', spec: 'Resistente al agua', price: 2900, real: false },
+  ],
+  transmision: [
+    { name: 'Cadena 9v 116 Eslabones', spec: 'Con eslabón rápido', price: 14500, real: false },
+    { name: 'Piñón Cassette 8v 11-32', spec: 'Acero niquelado', price: 28900, real: false },
+    { name: 'Plato y Palanca Triple', spec: '42/34/24 aluminio', price: 39500, real: false },
+    { name: 'Cambio Trasero 9v', spec: 'Caja larga MTB', price: 31200, real: false },
   ],
   accesorios: [
-    ['Service Completo', 'Limpieza y ajustes', 39000, true],
-    ['Casco urbano', 'Talle regulable', 34900, false],
-    ['Luz delantera LED', 'Recargable USB', 12500, false],
-    ['Inflador de pie', 'Con manómetro', 18900, false],
-    ['Linga de seguridad', 'Con llave', 11300, false],
+    { name: 'Service Completo', spec: 'Limpieza, lubricación y ajustes', price: 39000, real: true },
+    { name: 'Luz Delantera LED USB', spec: 'Recargable 400 lúmenes', price: 12500, real: false },
+    { name: 'Linga de Seguridad Reforzada', spec: 'Acero trenzado con 2 llaves', price: 11300, real: false },
+    { name: 'Caramañola + Portacaramañola', spec: '650ml libre BPA', price: 9400, real: false },
+  ],
+  bicicletas: [
+    { name: 'MTB Punto Bici R29 Roja', spec: 'Aluminio, 21v, freno a disco', price: 485000, real: false },
+    { name: 'Urbana / Ruta Negra R28', spec: 'Cuadro liviano, 14v', price: 520000, real: false },
+    { name: 'MTB Trail R29 Azul', spec: 'Suspensión con bloqueo, 24v', price: 565000, real: false },
   ],
 };
-const shelfGroups = [];
+
+// ---------- 3D PBR prop builders for all 13 gondolas ----------
+function makeHelmet(mat) {
+  const h = new THREE.Group();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(5.1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), mat);
+  dome.scale.set(1.22, 0.88, 0.96); dome.position.y = 0.2; h.add(dome);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(4.8, 0.48, 8, 24), M.blackMatte);
+  rim.rotation.x = Math.PI / 2; rim.scale.set(1.22, 0.96, 1); rim.position.y = 0.55; h.add(rim);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 5.4), M.blackMatte);
+  visor.position.set(5.4, 1.4, 0); visor.rotation.z = -0.18; h.add(visor);
+  for (const dz of [-1.8, 0, 1.8]) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.55, 0.65), M.black);
+    vent.position.set(0.6, 3.85 - Math.abs(dz) * 0.22, dz); h.add(vent);
+  }
+  return h;
+}
+
+function makeFloorPump(mat) {
+  const p = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.1, 5.2), M.black); base.position.y = 0.55; p.add(base);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.2, 18.5, 14), mat); barrel.position.y = 10.3; p.add(barrel);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 4.2, 10), M.chrome); rod.position.y = 21.2; p.add(rod);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 8.2, 10), M.black);
+  handle.rotation.z = Math.PI / 2; handle.position.y = 23.1; p.add(handle);
+  const gauge = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.8, 16), M.white);
+  gauge.rotation.x = Math.PI / 2; gauge.position.set(1.5, 3.6, 1.3); p.add(gauge);
+  const gaugeRim = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.22, 6, 16), M.black);
+  gaugeRim.position.set(1.5, 3.6, 1.7); p.add(gaugeRim);
+  const hose = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.26, 6, 18, Math.PI * 1.1), M.rubber);
+  hose.position.set(-1.6, 8.2, 0.4); hose.rotation.z = -0.35; p.add(hose);
+  return p;
+}
+
+function makeSaddle(shellMat, accentMat = null) {
+  const s = new THREE.Group();
+  // Rear contoured wings
+  const rear = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 10), shellMat);
+  rear.scale.set(1.15, 0.36, 1.05); rear.position.set(-2.2, 3.1, 0); s.add(rear);
+  // Narrow elongated nose
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.35, 7.6, 12), shellMat);
+  nose.rotation.z = Math.PI / 2; nose.scale.set(1, 1, 0.55); nose.position.set(2.3, 3.0, 0); s.add(nose);
+  // Center ergonomic relief channel / stripe
+  const channel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.35, 1.0), accentMat || M.black);
+  channel.position.set(-0.2, 4.15, 0); s.add(channel);
+  // Twin chrome steel rails underneath
+  for (const dz of [-1.05, 1.05]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 7.2, 8), M.chrome);
+    rail.rotation.z = Math.PI / 2; rail.position.set(-0.2, 1.2, dz); s.add(rail);
+    const postF = tube(V(3.2, 1.2, dz), V(4.2, 2.7, dz * 0.5), 0.22, M.chrome, 6); s.add(postF);
+    const postR = tube(V(-3.6, 1.2, dz), V(-4.2, 2.7, dz), 0.22, M.chrome, 6); s.add(postR);
+  }
+  const standPin = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 1.4, 10), M.black);
+  standPin.position.y = 0.7; s.add(standPin);
+  s.rotation.y = 0.45;
+  return s;
+}
+
+function makePedal(bodyMat) {
+  const p = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.2, 5.0), bodyMat); body.position.y = 2.0; p.add(body);
+  const cut = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.28, 2.2), M.blackMatte); cut.position.y = 2.0; p.add(cut);
+  const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 4.2, 10), M.chrome);
+  spindle.rotation.z = Math.PI / 2; spindle.position.set(-4.6, 2.0, 0); p.add(spindle);
+  for (const dx of [-2.1, 0, 2.1]) {
+    for (const dz of [-1.9, 1.9]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 6), M.chrome);
+      pin.position.set(dx, 2.75, dz); p.add(pin);
+    }
+  }
+  p.rotation.set(0.38, 0.25, 0);
+  return p;
+}
+
 function stockShelf(g, kind, W, D, ys) {
   const put = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o; };
   ys.forEach((y, row) => {
     if (kind === 'wheels') {
-      const n = 3;
-      for (let i = 0; i < n; i++) {
-        const x = -W / 2 + (i + 0.5) * (W / n);
-        if (row === 0) { const t = new THREE.Mesh(new THREE.TorusGeometry(9, 1.6, 10, 36), M.tire); t.rotation.y = 0; t.scale.set(1, 1, 1); put(t, x, y + 10.6, 0); }
-        else { const wh = wheel(10.5, 24); wh.rotation.y = 0; put(wh, x, y + 12, 0); }
+      for (let i = 0; i < 3; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 3);
+        if (row === 0) put(new THREE.Mesh(new THREE.TorusGeometry(8.5, 1.55, 10, 32), M.tire), x, y + 10.1, 0);
+        else put(wheel(9.8, 20), x, y + 11.2, 0);
       }
     } else if (kind === 'hubs') {
       for (let i = 0; i < 4; i++) {
         const x = -W / 2 + (i + 0.5) * (W / 4);
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 7, 16), row % 2 ? M.black : M.silver); hub.rotation.z = Math.PI / 2; put(hub, x, y + 2.4, 0);
-        for (const s of [-1, 1]) { const fl = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.5, 16), M.silver); fl.rotation.z = Math.PI / 2; put(fl, x + s * 2.4, y + 2.4, 0); }
-        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 11, 8), M.chrome); axle.rotation.z = Math.PI / 2; put(axle, x, y + 2.4, 0);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 6.6, 14), row % 2 ? M.black : M.silver);
+        hub.rotation.z = Math.PI / 2; put(hub, x, y + 2.4, 0);
+        for (const s of [-1, 1]) {
+          const fl = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.45, 14), M.silver);
+          fl.rotation.z = Math.PI / 2; put(fl, x + s * 2.3, y + 2.4, 0);
+        }
+        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 10.2, 8), M.chrome);
+        axle.rotation.z = Math.PI / 2; put(axle, x, y + 2.4, 0);
       }
     } else if (kind === 'bearings') {
-      for (let i = 0; i < 5; i++) {
-        const x = -W / 2 + (i + 0.5) * (W / 5);
-        const box = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 7), [M.box2, M.box4, M.box3][(i + row) % 3]); put(box, x, y + 3.5, 0);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.7, 8, 20), M.chrome); put(ring, x, y + 9.4, 1.5);
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        put(new THREE.Mesh(new THREE.BoxGeometry(9.2, 7.2, 7), [M.box2, M.box4, M.box3][(i + row) % 3]), x, y + 3.6, 0);
+        put(new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.68, 8, 18), M.chrome), x, y + 9.4, 1.5);
       }
     } else if (kind === 'drive') {
       for (let i = 0; i < 4; i++) {
         const x = -W / 2 + (i + 0.5) * (W / 4);
-        if (row % 2 === 0) { const cass = new THREE.Group(); for (let k = 0; k < 6; k++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(5 - k * 0.5, 5 - k * 0.5, 0.35, 20), M.silver); c.position.y = k * 0.6; cass.add(c); } put(cass, x, y + 0.3, 0); }
-        else { const coil = new THREE.Mesh(new THREE.TorusGeometry(4.2, 1.1, 8, 28), M.silver); coil.rotation.x = Math.PI / 2; put(coil, x, y + 1.2, 0); }
+        if (row % 2 === 0) {
+          const cass = new THREE.Group();
+          for (let k = 0; k < 6; k++) {
+            const c = new THREE.Mesh(new THREE.CylinderGeometry(4.8 - k * 0.48, 4.8 - k * 0.48, 0.35, 18), M.silver);
+            c.position.y = k * 0.6; cass.add(c);
+          }
+          put(cass, x, y + 0.3, 0);
+        } else {
+          const coil = new THREE.Mesh(new THREE.TorusGeometry(4.1, 1.05, 8, 24), M.silver);
+          coil.rotation.x = Math.PI / 2; put(coil, x, y + 1.2, 0);
+        }
       }
     } else if (kind === 'brakes') {
+      // Cables de Frenos y Cambios + disc rotors & calipers
       for (let i = 0; i < 4; i++) {
         const x = -W / 2 + (i + 0.5) * (W / 4);
-        const rotor = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 0.3, 28), M.chrome); rotor.rotation.x = Math.PI / 2; put(rotor, x, y + 5.6, 0);
-        const cal = new THREE.Mesh(new THREE.BoxGeometry(3, 4.5, 2.5), M.black); put(cal, x, y + 9.5, 0.6);
-        const cable = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.35, 6, 24), M.black); put(cable, x + 6.5 > W / 2 ? x : x, y + 1, 4);
+        if (row === 0) {
+          const rotor = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 0.3, 24), M.chrome);
+          rotor.rotation.x = Math.PI / 2; put(rotor, x, y + 5.5, -1);
+          put(new THREE.Mesh(new THREE.BoxGeometry(3.1, 4.4, 2.4), M.black), x + 3.2, y + 2.2, 2.5);
+        } else if (row === 1) {
+          // Cable housing spools
+          const spool = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 3.8, 18), i % 2 ? M.black : M.silver);
+          spool.rotation.x = Math.PI / 2; put(spool, x, y + 4.8, 0);
+          const core = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 4.1, 12), M.redMatte);
+          core.rotation.x = Math.PI / 2; put(core, x, y + 4.8, 0);
+        } else {
+          // Coiled Bowden brake & shift cable loops
+          for (let c = 0; c < 3; c++) {
+            const loop = new THREE.Mesh(new THREE.TorusGeometry(4.1 + c * 0.45, 0.32, 6, 24), (i + c) % 2 ? M.black : M.silver);
+            put(loop, x, y + 5.4, -1.6 + c * 1.4);
+          }
+        }
+      }
+    } else if (kind === 'tubes_bike') {
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        if (row < 2) {
+          const mat = [M.box2, M.box4, M.box3, M.box2][(i + row) % 4];
+          put(new THREE.Mesh(new THREE.BoxGeometry(10.5, 11.5, 7.2), mat), x, y + 5.75, -1);
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(10.6, 2.2, 7.3), mat === M.box2 ? M.white : M.redMatte);
+          put(stripe, x, y + 7.5, -1);
+        } else {
+          // Rolled rubber bike inner tubes
+          for (let r = 0; r < 2; r++) {
+            const t = new THREE.Mesh(new THREE.TorusGeometry(3.8, 1.15, 10, 24), M.rubber);
+            t.rotation.x = Math.PI / 2; put(t, x, y + 1.2 + r * 2.5, 0);
+          }
+        }
+      }
+    } else if (kind === 'tubes_moto') {
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        if (row === 0) {
+          // Heavy thick rolled moto rubber tubes
+          const t = new THREE.Mesh(new THREE.TorusGeometry(5.1, 2.15, 12, 24), M.tire);
+          t.rotation.x = Math.PI / 2; put(t, x, y + 2.2, 0);
+          const t2 = new THREE.Mesh(new THREE.TorusGeometry(5.1, 2.15, 12, 24), M.tire);
+          t2.rotation.x = Math.PI / 2; put(t2, x, y + 6.4, 0);
+        } else {
+          // Heavier moto inner-tube boxes (charcoal / amber / red)
+          const bm = [M.box3, M.amber, M.box2, M.box3][(i + row) % 4];
+          put(new THREE.Mesh(new THREE.BoxGeometry(12.2, 12.8, 9.2), bm), x, y + 6.4, 0);
+          put(new THREE.Mesh(new THREE.BoxGeometry(12.3, 2.4, 9.3), M.yellow), x, y + 9.2, 0);
+        }
+      }
+    } else if (kind === 'saddles') {
+      // Bicycle saddles/seats (asientos/sillines de bici)
+      const mats = [M.blackGloss, M.blackMatte, M.whiteGloss, M.blackGloss];
+      const accs = [M.redMatte, M.black, M.redMatte, M.silver];
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        const sd = makeSaddle(mats[(i + row) % 4], accs[(i + row) % 4]);
+        put(sd, x, y + 0.2, 0);
+      }
+    } else if (kind === 'pumps') {
+      if (row < 2) {
+        const pMats = [M.red, M.black, M.silver, M.blue];
+        for (let i = 0; i < 4; i++) {
+          const x = -W / 2 + (i + 0.5) * (W / 4);
+          put(makeFloorPump(pMats[(i + row) % 4]), x, y, 0);
+        }
+      } else {
+        // Mini hand pumps arranged neatly
+        for (let i = 0; i < 4; i++) {
+          const x = -W / 2 + (i + 0.5) * (W / 4);
+          const mini = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 13.5, 12), i % 2 ? M.alum : M.black);
+          mini.rotation.z = Math.PI / 2; put(mini, x, y + 1.4, -1.5);
+          const grip = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 4.2, 12), M.redMatte);
+          grip.rotation.z = Math.PI / 2; put(grip, x + 5.2, y + 1.4, -1.5);
+          put(new THREE.Mesh(new THREE.BoxGeometry(10, 4.5, 5), M.box4), x, y + 2.25, 3.8);
+        }
+      }
+    } else if (kind === 'helmets') {
+      const hMats = [M.red, M.blackGloss, M.whiteGloss, M.blue];
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        const hm = makeHelmet(hMats[(i + row) % 4]);
+        hm.rotation.y = (i % 2 ? 0.35 : -0.35);
+        put(hm, x, y + 0.1, 0);
+      }
+    } else if (kind === 'pedals') {
+      const pMats = [M.black, M.silver, M.red, M.blue];
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        put(makePedal(pMats[(i + row) % 4]), x, y + 0.6, 0);
+      }
+    } else if (kind === 'offers') {
+      // Featured promo items on low central island
+      const n = 3;
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / n);
+        if (row === 1) {
+          if (i === 0) put(makeHelmet(M.red), x, y + 0.2, 0);
+          else if (i === 1) put(makeSaddle(M.blackGloss, M.redMatte), x, y + 0.2, 0);
+          else put(makeHelmet(M.whiteGloss), x, y + 0.2, 0);
+        } else {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 10), i === 1 ? M.box2 : M.box3);
+          put(box, x, y + 5, 0);
+          const tag = new THREE.Mesh(new THREE.BoxGeometry(7, 3.2, 0.5), M.yellow);
+          put(tag, x, y + 7.5, 5.3);
+        }
       }
     } else {
-      for (let i = 0; i < 4; i++) {
-        const x = -W / 2 + (i + 0.5) * (W / 4);
-        if (row === 2) { const helmet = new THREE.Mesh(new THREE.SphereGeometry(5.2, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? M.redMatte : M.white); helmet.scale.set(1.25, 0.9, 1); put(helmet, x, y, 0); }
-        else { const box = new THREE.Mesh(new THREE.BoxGeometry(11, 8, 9), [M.box1, M.box2, M.box4, M.box3][(i + row) % 4]); put(box, x, y + 4, 0); }
+      // Accesorios y Taller
+      const n = Math.min(3, Math.floor(W / 22));
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / n);
+        if (row === 1) {
+          // Water bottle + LED light + U-lock
+          const bottle = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 9.5, 14), i % 2 ? M.red : M.white);
+          put(bottle, x - 3.5, y + 4.75, 0);
+          const lock = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.65, 8, 20), M.black);
+          put(lock, x + 3.5, y + 4.1, 0);
+        } else {
+          put(new THREE.Mesh(new THREE.BoxGeometry(13, 8.5, 9), [M.box2, M.box4, M.box3][(i + row) % 3]), x, y + 4.25, 0);
+        }
       }
     }
   });
 }
-function makeShelf(sec, W = 120, H = 92, D = 20) {
+
+const shelfGroups = [];
+const gondolas = {};
+const bikeGroups = [];
+
+function makeShelf(sec, { W = 104, H = 88, D = 20, island = false } = {}) {
   const g = new THREE.Group();
+  g.name = 'gondola_' + sec.id;
   g.userData.section = sec.id;
+  const trimMat = sec.promo ? M.redMatte : M.whiteShelf;
   const side = new THREE.BoxGeometry(1.6, H, D);
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(side, M.whiteShelf); p.position.set(s * (W / 2 - 0.8), H / 2, 0); p.castShadow = true; g.add(p); }
-  const back = new THREE.Mesh(new THREE.BoxGeometry(W, H, 1), M.shelfBack); back.position.set(0, H / 2, -D / 2 + 0.5); g.add(back);
-  const ys = [4, 32, 60];
-  for (const y of [...ys, H - 1.2]) { const sh = new THREE.Mesh(new THREE.BoxGeometry(W, 1.4, D), M.whiteShelf); sh.position.set(0, y, 0); sh.receiveShadow = true; g.add(sh); }
-  const kick = new THREE.Mesh(new THREE.BoxGeometry(W, 4, D - 2), M.redMatte); kick.position.set(0, 2, 0); g.add(kick);
-  stockShelf(g, sec.kind, W - 4, D, ys.map(y => y + 0.7));
-  // header sign
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.92, W * 0.92 * 160 / 1024), new THREE.MeshBasicMaterial({ map: labelTex(sec.label) }));
-  sign.position.set(0, H + 12, D / 2 - 0.5); g.add(sign);
-  const signBack = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, W * 0.92 * 160 / 1024, 1), M.black); signBack.position.set(0, H + 12, D / 2 - 1.1); g.add(signBack);
-  // invisible hit volume
-  const hit = new THREE.Mesh(new THREE.BoxGeometry(W, H + 24, D + 6), new THREE.MeshBasicMaterial({ visible: false }));
-  hit.position.set(0, (H + 24) / 2, 0); hit.userData.section = sec.id; g.add(hit);
-  g.traverse(o => { if (o.isMesh) o.userData.section = sec.id; });
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(side, trimMat);
+    p.position.set(s * (W / 2 - 0.8), H / 2, 0);
+    p.castShadow = true; p.receiveShadow = true; g.add(p);
+  }
+  const back = new THREE.Mesh(new THREE.BoxGeometry(W, H, 1.2), island ? M.whiteShelf : M.shelfBack);
+  back.position.set(0, H / 2, island ? 0 : -D / 2 + 0.6);
+  back.castShadow = true; back.receiveShadow = true; g.add(back);
+
+  const ys = island ? [5, 29] : [4, 31, 58];
+  for (const y of [...ys, H - 1.2]) {
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(W, 1.4, D), M.whiteShelf);
+    sh.position.set(0, y, 0); sh.castShadow = true; sh.receiveShadow = true; g.add(sh);
+  }
+  const kick = new THREE.Mesh(new THREE.BoxGeometry(W, 4, D - 1.5), M.redMatte);
+  kick.position.set(0, 2, 0); kick.castShadow = true; g.add(kick);
+
+  if (island) {
+    // Stock both front and back faces of low central island
+    const frontSlot = new THREE.Group(); frontSlot.position.z = D * 0.22;
+    stockShelf(frontSlot, sec.kind, W - 6, D * 0.45, ys.map(y => y + 0.7));
+    g.add(frontSlot);
+    const backSlot = new THREE.Group(); backSlot.position.z = -D * 0.22; backSlot.rotation.y = Math.PI;
+    stockShelf(backSlot, sec.kind, W - 6, D * 0.45, ys.map(y => y + 0.7));
+    g.add(backSlot);
+  } else {
+    stockShelf(g, sec.kind, W - 5, D, ys.map(y => y + 0.7));
+  }
+
+  // Header sign
+  const sw = W * 0.94, sh = sw * 160 / 1024;
+  const signTex = labelTex(sec.label, !!sec.promo);
+  const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), signMat);
+  sign.position.set(0, H + sh * 0.56, island ? 1.1 : D / 2 - 0.5);
+  g.add(sign);
+  if (island) {
+    const signBackFace = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), signMat);
+    signBackFace.rotation.y = Math.PI;
+    signBackFace.position.set(0, H + sh * 0.56, -1.1);
+    g.add(signBackFace);
+  }
+  const signBox = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, island ? 2 : 1), sec.promo ? M.redMatte : M.black);
+  signBox.position.set(0, H + sh * 0.56, island ? 0 : D / 2 - 1.1);
+  g.add(signBox);
+
+  // Hit volume
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(W, H + sh + 4, D), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.set(0, (H + sh + 4) / 2, 0);
+  hit.userData.section = sec.id;
+  g.add(hit);
+
+  g.traverse(o => {
+    if (o.isMesh) {
+      o.userData.section = sec.id;
+      if (o.material.visible !== false) o.castShadow = true;
+    }
+  });
   g.userData.sign = sign;
+  g.userData.island = island;
   shelfGroups.push(g);
+  gondolas[sec.id] = g;
   return g;
 }
 
+// ---------- ceiling LED panels & track spotlights ----------
+function buildCeilingFixtures() {
+  const ceilGroup = new THREE.Group();
+  ceilGroup.name = 'ceiling_fixtures';
+
+  // 2x3 grid of sleek recessed/surface LED panels on ceiling (y = CEIL = 189)
+  const xs = [565, 765];
+  const zs = [-960, -1180, -1380];
+  for (const x of xs) {
+    for (const z of zs) {
+      const fx = new THREE.Group();
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(62, 2.2, 34), M.alum);
+      frame.position.y = CEIL - 1.1; fx.add(frame);
+      const diff = new THREE.Mesh(new THREE.PlaneGeometry(56, 28), M.ledPanel);
+      diff.rotation.x = Math.PI / 2; diff.position.y = CEIL - 2.3; fx.add(diff);
+      fx.position.set(x, 0, z);
+      ceilGroup.add(fx);
+    }
+  }
+
+  // Twin black track light rails along left & right aisles with angled cylindrical spotlights
+  for (const [rx, aimX] of [[505, -0.45], [825, 0.45]]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 520), M.black);
+    rail.position.set(rx, CEIL - 1.2, -1180);
+    ceilGroup.add(rail);
+    for (const sz of [-965, -1095, -1225, -1355]) {
+      const sp = new THREE.Group();
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 4.5, 8), M.black);
+      stem.position.y = -2.2; sp.add(stem);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 6.2, 12), M.black);
+      head.position.y = -5.8; head.rotation.z = aimX; sp.add(head);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(2.0, 12), M.ledSpot);
+      lens.rotation.x = Math.PI / 2; lens.position.set(Math.sin(aimX) * 3.2, -8.5, 0);
+      lens.rotation.y = aimX; sp.add(lens);
+      sp.position.set(rx, CEIL - 1.8, sz);
+      ceilGroup.add(sp);
+    }
+  }
+
+  // Accent track rail over the white counter (Noe & Juan)
+  const cRail = new THREE.Mesh(new THREE.BoxGeometry(116, 1.8, 2.6), M.black);
+  cRail.position.set(665, CEIL - 1.2, -1295);
+  ceilGroup.add(cRail);
+  for (const cx of [625, 665, 705]) {
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 6.2, 12), M.black);
+    head.position.set(cx, CEIL - 6.2, -1295); head.rotation.x = 0.25; ceilGroup.add(head);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(1.9, 12), M.ledSpot);
+    lens.rotation.x = Math.PI / 2 + 0.25; lens.position.set(cx, CEIL - 9.2, -1295.8); ceilGroup.add(lens);
+  }
+
+  scene.add(ceilGroup);
+  return ceilGroup;
+}
+
+// ---------- stylized 3D staff: Noe & Juan ----------
+const staffGroups = [];
+const staffRefs = {};
+function makeStaffCharacter({ id, name, role, isFemale, poloMat, skinMat, accentMat }) {
+  const g = new THREE.Group();
+  g.name = 'staff_' + id;
+  g.userData.staff = id;
+
+  const hScale = isFemale ? 0.96 : 1.02;
+
+  // Lower body (legs behind counter)
+  for (const dx of [-3.6, 3.6]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.4, 34, 12), M.jeans);
+    leg.position.set(dx, 17, 0); g.add(leg);
+  }
+
+  // Upper body animated rig
+  const upper = new THREE.Group();
+  upper.position.y = 34;
+  g.add(upper);
+
+  // Torso (Punto Bici polo) + smooth rounded shoulder cap
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 6.5 : 7.7, isFemale ? 5.6 : 6.6, 20, 18), poloMat);
+  torso.scale.set(1.18, 1, 0.74); torso.position.y = 10; upper.add(torso);
+  const shCap = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 7.6 : 9.0, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), poloMat);
+  shCap.scale.set(1.04, 0.36, 0.64); shCap.position.y = 19.6; upper.add(shCap);
+  for (const sx of [-(isFemale ? 7.6 : 8.8), (isFemale ? 7.6 : 8.8)]) {
+    const shJoint = new THREE.Mesh(new THREE.SphereGeometry(2.45, 12, 10), poloMat);
+    shJoint.position.set(sx, 17.6, 0); upper.add(shJoint);
+  }
+
+  // Collar
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.85, 8, 18), accentMat);
+  collar.rotation.x = Math.PI / 2; collar.position.y = 19.6; upper.add(collar);
+
+  // Chest name badge
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.1), new THREE.MeshBasicMaterial({ map: chestBadgeTex(name) }));
+  badge.position.set(3.2, 14.5, 5.25); upper.add(badge);
+
+  // Neck
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 4.2, 12), skinMat);
+  neck.position.y = 21.4; upper.add(neck);
+
+  // Head group
+  const head = new THREE.Group();
+  head.position.y = 27.6;
+  upper.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(5.6, 22, 18), skinMat);
+  skull.scale.set(0.95, 1.05, 0.96); head.add(skull);
+
+  // Eyes + specular highlights + eyebrows + smile
+  for (const dx of [-1.95, 1.95]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), M.black);
+    eye.position.set(dx, 0.7, 4.95); head.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), M.white);
+    glint.position.set(dx + 0.22, 0.92, 5.52); head.add(glint);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.32, 0.3), M.hairDark);
+    brow.position.set(dx, 2.05, 5.05); brow.rotation.z = dx < 0 ? 0.1 : -0.1; head.add(brow);
+  }
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.28, 8, 16, Math.PI), M.redMatte);
+  smile.rotation.z = Math.PI; smile.position.set(0, -1.35, 5.05); head.add(smile);
+
+  // Hair
+  if (isFemale) {
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(5.95, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), M.hairDark);
+    hairTop.position.set(0, 0.55, -0.35); head.add(hairTop);
+    for (const dx of [-4.6, 4.6]) {
+      const sideHair = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), M.hairDark);
+      sideHair.scale.set(0.65, 2.2, 1.0); sideHair.position.set(dx, -1.5, 0.4); head.add(sideHair);
+    }
+    const pony = new THREE.Mesh(new THREE.SphereGeometry(2.8, 14, 12), M.hairDark);
+    pony.scale.set(0.9, 1.75, 0.95); pony.position.set(0, -0.8, -6.2); pony.rotation.x = 0.3; head.add(pony);
+  } else {
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(5.85, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), M.hairDark);
+    hairCap.position.set(0, 0.85, -0.2); head.add(hairCap);
+    const quiff = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.1, 3.6), M.hairDark);
+    quiff.position.set(0, 5.1, 2.6); quiff.rotation.x = -0.22; head.add(quiff);
+  }
+
+  // Left arm (resting gently)
+  const leftArm = new THREE.Group();
+  leftArm.position.set(isFemale ? -8.4 : -9.6, 17.5, 0);
+  const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.0, 7, 12), poloMat);
+  lSleeve.position.y = -3.2; leftArm.add(lSleeve);
+  const lFore = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.5, 11, 10), skinMat);
+  lFore.position.set(0.4, -11, 2.2); lFore.rotation.x = -0.4; leftArm.add(lFore);
+  const lHand = new THREE.Mesh(new THREE.SphereGeometry(1.75, 10, 10), skinMat);
+  lHand.position.set(0.6, -15.8, 4.4); leftArm.add(lHand);
+  upper.add(leftArm);
+
+  // Right arm (Noe waves friendly, Juan gestures)
+  const rightArm = new THREE.Group();
+  rightArm.position.set(isFemale ? 8.4 : 9.6, 17.5, 0);
+  const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.0, 7, 12), poloMat);
+  rSleeve.position.y = -3.2; rightArm.add(rSleeve);
+  const rFore = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.5, 11, 10), skinMat);
+  rFore.position.set(0, -10.6, 2.6); rFore.rotation.x = -0.45; rightArm.add(rFore);
+  const rHand = new THREE.Mesh(new THREE.SphereGeometry(1.75, 10, 10), skinMat);
+  rHand.position.set(0, -15.4, 5.2); rightArm.add(rHand);
+  if (isFemale) {
+    rightArm.rotation.z = 2.45;
+    rightArm.rotation.x = -0.25;
+  } else {
+    rightArm.rotation.z = -0.18;
+    rightArm.rotation.x = -0.35;
+  }
+  upper.add(rightArm);
+
+  // Clear floating name plaque above head
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 7.5),
+    new THREE.MeshBasicMaterial({ map: nameBadgeTex(name, role, isFemale ? '#C8102E' : '#1b1b1b') })
+  );
+  plaque.position.set(0, 41.5, 1.5);
+  upper.add(plaque);
+
+  // Clickable hit volume
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(24, 72, 18), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.set(0, 36, 0);
+  hit.userData.staff = id;
+  g.add(hit);
+
+  g.scale.setScalar(hScale);
+  g.traverse(o => {
+    if (o.isMesh) {
+      o.userData.staff = id;
+      if (o.material.visible !== false) { o.castShadow = true; o.receiveShadow = true; }
+    }
+  });
+
+  staffGroups.push(g);
+  staffRefs[id] = { group: g, upper, head, rightArm, leftArm, isFemale };
+  return g;
+}
+
+// ---------- staff dialogue ----------
+const STAFF_DIALOG = {
+  noe: {
+    role: 'Noe · Atención al cliente · Punto Bici',
+    text: '¡Hola! ¿Cómo están? Me llamo Noe y esta es la web de Punto Bici. ¡Podés consultarme cualquier cosa!',
+  },
+  juan: {
+    role: 'Juan · Taller & Repuestos · Punto Bici',
+    text: '¡Buenas! Soy Juan, del taller de Punto Bici. Tocá cualquier góndola para ver repuestos, precios y fotos reales, o escribinos por WhatsApp.',
+  },
+};
+let activeStaff = 'noe';
+const dialogEl = document.getElementById('dialog');
+function showStaffDialog(who = 'noe') {
+  activeStaff = STAFF_DIALOG[who] ? who : 'noe';
+  document.getElementById('dlgRole').textContent = STAFF_DIALOG[activeStaff].role;
+  document.getElementById('dlgText').textContent = STAFF_DIALOG[activeStaff].text;
+  for (const b of document.querySelectorAll('.dlg-tab')) {
+    b.classList.toggle('active', b.dataset.staff === activeStaff);
+  }
+  dialogEl.classList.add('show');
+}
+function hideStaffDialog() { dialogEl.classList.remove('show'); }
+for (const b of document.querySelectorAll('.dlg-tab')) {
+  b.addEventListener('click', () => showStaffDialog(b.dataset.staff));
+}
+document.getElementById('dlgClose').onclick = hideStaffDialog;
+document.getElementById('dlgDismiss').onclick = hideStaffDialog;
+document.getElementById('dlgOffers').onclick = () => { hideStaffDialog(); focusSection('ofertas'); };
+
 // ---------- load showroom ----------
-const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
 const doorMeshes = [];
 loader.load('./showroom-pb.glb', (gltf) => {
   const root = gltf.scene;
@@ -409,7 +1084,10 @@ loader.load('./showroom-pb.glb', (gltf) => {
     else if (n === 'material_0') { m.color.set('#d9dadd'); m.roughness = 0.7; }
     else if (n === 'LightGrey') { m.color.set('#eeeeec'); m.roughness = 0.5; }
     else if (n === 'Charcoal') { m.color.set('#2a2a2a'); m.roughness = 0.6; }
-    else if (n === 'Dark_Brown_5') { m.color.set('#c9d8e6'); m.roughness = 0.08; m.metalness = 0.1; m.transparent = true; m.opacity = 0.28; m.depthWrite = false; m.side = THREE.DoubleSide; }
+    else if (n === 'Dark_Brown_5') {
+      m.color.set('#c9d8e6'); m.roughness = 0.08; m.metalness = 0.1;
+      m.transparent = true; m.opacity = 0.28; m.depthWrite = false; m.side = THREE.DoubleSide;
+    }
     if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
     m.needsUpdate = true;
   });
@@ -418,8 +1096,10 @@ loader.load('./showroom-pb.glb', (gltf) => {
   buildInterior();
   document.getElementById('load').style.display = 'none';
   window.__ready = true;
-}, undefined, (e) => { document.getElementById('load').textContent = 'Error cargando el showroom'; window.__err = String(e); });
-
+}, undefined, (e) => {
+  document.getElementById('load').textContent = 'Error cargando el showroom';
+  window.__err = String(e);
+});
 
 function addBrandOverlays() {
   const mk = (tex, w, h, x, y, z) => {
@@ -428,59 +1108,132 @@ function addBrandOverlays() {
     scene.add(m);
     return m;
   };
-  // fascia material_2 sits at z -778.8, y 147..194.8, x 450.6..929.8; place a clean sign just in front
   mk(fasciaTex(), 470, 46, 690.2, 170.9, -776.6);
-  // window posters: material_3 lower wide, material_4 upper square, z -814.3
   mk(posterQuote(), 94, 28.5, 821.8, 47.8, -813.4);
   mk(posterService(), 47, 44.5, 797.8, 91.4, -813.4);
 }
 
 function buildInterior() {
-  // white counter
+  buildCeilingFixtures();
+
+  // Focal white Punto Bici counter
   const counter = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(120, 40, 28), M.white); body.position.y = 20; body.castShadow = true; body.receiveShadow = true; counter.add(body);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(126, 2.2, 32), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })); top.position.y = 41; counter.add(top);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(120.4, 3, 28.4), M.redMatte); band.position.y = 36; counter.add(band);
-  const emblem = new THREE.Mesh(new THREE.PlaneGeometry(34, 17), new THREE.MeshStandardMaterial({ map: emblemTex(), roughness: 0.5 })); emblem.position.set(0, 19, 14.1); counter.add(emblem);
-  counter.position.set(640, FLOOR, -1230);
+  counter.name = 'counter_punto_bici';
+  const body = new THREE.Mesh(new THREE.BoxGeometry(132, 40, 28), M.white);
+  body.position.y = 20; body.castShadow = true; body.receiveShadow = true; counter.add(body);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(138, 2.4, 32), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.28 }));
+  top.position.y = 41.2; top.castShadow = true; top.receiveShadow = true; counter.add(top);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(132.4, 3.2, 28.4), M.redMatte);
+  band.position.y = 36; counter.add(band);
+  const emblem = new THREE.Mesh(new THREE.PlaneGeometry(38, 19), new THREE.MeshStandardMaterial({ map: emblemTex(), roughness: 0.5 }));
+  emblem.position.set(0, 19, 14.2); counter.add(emblem);
+  counter.position.set(665, FLOOR, -1315);
   scene.add(counter);
 
-  // shelves: left wall (x≈455), back wall (z≈-1495), right wall (x≈925)
-  const place = (idx, pos, rotY) => { const s = makeShelf(SECTIONS[idx]); s.position.copy(pos); s.rotation.y = rotY; scene.add(s); };
-  place(0, V(467, FLOOR, -1110), Math.PI / 2);
-  place(1, V(467, FLOOR, -1260), Math.PI / 2);
-  place(2, V(555, FLOOR, -1483), 0);
-  place(3, V(725, FLOOR, -1483), 0);
-  place(4, V(862, FLOOR, -1260), -Math.PI / 2);
-  place(5, V(862, FLOOR, -1110), -Math.PI / 2);
+  // Noe & Juan behind the white counter
+  const noe = makeStaffCharacter({ id: 'noe', name: 'Noe', role: 'Atención', isFemale: true, poloMat: M.redFabric, skinMat: M.skinNoe, accentMat: M.white });
+  noe.position.set(636, FLOOR, -1346);
+  noe.rotation.y = 0.14;
+  scene.add(noe);
 
-  // ground floor display bikes
+  const juan = makeStaffCharacter({ id: 'juan', name: 'Juan', role: 'Taller', isFemale: false, poloMat: M.blackMatte, skinMat: M.skinJuan, accentMat: M.redMatte });
+  juan.position.set(694, FLOOR, -1346);
+  juan.rotation.y = -0.14;
+  scene.add(juan);
+
+  // 13 Gondolas (zero wall clipping, wide aisles)
+  const byId = (id) => SECTIONS.find(s => s.id === id);
+  const place = (id, pos, rotY, opts = {}) => {
+    const s = makeShelf(byId(id), opts);
+    s.position.copy(pos);
+    s.rotation.y = rotY;
+    scene.add(s);
+  };
+
+  // Left wall (x = 458.7 -> center 469, depth 20 -> back 459, front 479)
+  place('ruedas',        V(469, FLOOR, -965),  Math.PI / 2);
+  place('camaras-bicis', V(469, FLOOR, -1095), Math.PI / 2);
+  place('camaras-motos', V(469, FLOOR, -1225), Math.PI / 2);
+  place('sillitas',      V(469, FLOOR, -1355), Math.PI / 2);
+
+  // Right wall (x = 872.7 -> center 862, depth 20 -> back 872, front 852)
+  place('cascos',     V(862, FLOOR, -965),  -Math.PI / 2);
+  place('infladores', V(862, FLOOR, -1095), -Math.PI / 2);
+  place('frenos',     V(862, FLOOR, -1225), -Math.PI / 2);
+  place('pedales',    V(862, FLOOR, -1355), -Math.PI / 2);
+
+  // Back wall (z = -1501.8 -> center -1491, depth 20 -> back -1501, front -1481)
+  place('ejes',        V(545, FLOOR, -1491), 0);
+  place('bolilleros',  V(665, FLOOR, -1491), 0);
+  place('transmision', V(785, FLOOR, -1491), 0);
+
+  // Central low promotional islands (wide side aisles + clear central sightline to Noe & Juan)
+  place('ofertas',    V(606, FLOOR, -1080), 0, { W: 74, H: 52, D: 26, island: true });
+  place('accesorios', V(724, FLOOR, -1080), 0, { W: 74, H: 52, D: 26, island: true });
+
+  // Ground floor clickable display bikes (section = 'bicicletas')
   const gb = [
-    [530, -1010, M.red, true, 0.9],
-    [790, -980, M.black, false, -0.6],
-    [800, -1360, M.blue, true, -0.4],
+    [535, -885, M.red, true, 0.55],
+    [795, -885, M.black, false, -0.55],
+    [800, -1425, M.blue, true, -0.5],
   ];
-  for (const [x, z, col, mtb, ry] of gb) {
-    const st = stand(); st.position.set(x, FLOOR, z); scene.add(st);
-    const bk = makeBike({ color: col, mtb }); bk.position.set(x, FLOOR + 1.2, z); bk.rotation.y = ry; scene.add(bk);
-  }
-  // upper showroom display platform bikes
+  gb.forEach(([x, z, col, mtb, ry], idx) => {
+    const grp = new THREE.Group();
+    grp.name = 'display_bike_' + idx;
+    grp.userData.section = 'bicicletas';
+    const st = stand(); grp.add(st);
+    const bk = makeBike({ color: col, mtb }); bk.position.y = 1.2; grp.add(bk);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(72, 46, 26), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(0, 23, 0); grp.add(hit);
+    grp.traverse(o => { if (o.isMesh) o.userData.section = 'bicicletas'; });
+    grp.position.set(x, FLOOR, z);
+    grp.rotation.y = ry;
+    scene.add(grp);
+    bikeGroups.push(grp);
+  });
+
+  // Upper showroom display platform bikes
   const ub = [
     [520, M.red, true], [600, M.black, false], [680, M.red, false], [760, M.blue, true], [840, M.black, true],
   ];
   for (const [x, col, mtb] of ub) {
     const st = stand(); st.position.set(x, UPPER, -872); scene.add(st);
-    const bk = makeBike({ color: col, mtb }); bk.position.set(x, UPPER + 1.2, -872); bk.rotation.y = 0.0; scene.add(bk);
+    const bk = makeBike({ color: col, mtb }); bk.position.set(x, UPPER + 1.2, -872); scene.add(bk);
   }
 
-  // door hit target
+  // Door hit target
   const doorHit = new THREE.Mesh(new THREE.BoxGeometry(76, 88, 6), new THREE.MeshBasicMaterial({ visible: false }));
   doorHit.position.copy(DOOR); doorHit.userData.door = true; scene.add(doorHit); doorMeshes.push(doorHit);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(72, 84), new THREE.MeshBasicMaterial({ color: '#C8102E', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
   glow.position.set(DOOR.x, DOOR.y, DOOR.z + 1.2); scene.add(glow); window.__glow = glow;
 
-  camera.position.copy(EXT.pos); camera.lookAt(EXT.tgt);
+  camera.position.copy(EXT.pos);
+  camera.lookAt(EXT.tgt);
   setMode('exterior');
+}
+
+// ---------- category selector bar ----------
+const catbar = document.getElementById('catbar');
+const catBtns = new Map();
+{
+  const staffPill = document.createElement('button');
+  staffPill.className = 'staff-pill';
+  staffPill.textContent = 'Noe y Juan';
+  staffPill.onclick = () => focusStaff(activeStaff);
+  catbar.appendChild(staffPill);
+  catBtns.set('__staff', staffPill);
+
+  for (const s of SECTIONS) {
+    const b = document.createElement('button');
+    b.textContent = s.short || s.label;
+    if (s.promo) b.classList.add('promo');
+    b.onclick = () => focusSection(s.id);
+    catbar.appendChild(b);
+    catBtns.set(s.id, b);
+  }
+}
+function setActivePill(id) {
+  for (const [k, b] of catBtns) b.classList.toggle('active', k === id);
 }
 
 // ---------- camera choreography ----------
@@ -491,59 +1244,101 @@ function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) 
 function flyTo(pos, tgt, ms, via, done) {
   tween = { p0: camera.position.clone(), t0: camTarget.clone(), p1: pos.clone(), t1: tgt.clone(), via: via ? via.clone() : null, start: performance.now(), ms, done };
 }
+function applyLighting(m) {
+  const inside = m !== 'exterior';
+  const mult = +(Q.get('il') || 1);
+  ceilKey.intensity = inside ? 2900 * mult : 700 * mult;
+  counterSpot.intensity = inside ? 2200 * mult : 400 * mult;
+  fillFront.intensity = inside ? 1450 * mult : 300 * mult;
+  fillLeft.intensity = inside ? 1300 * mult : 0;
+  fillRight.intensity = inside ? 1300 * mult : 0;
+  fillBack.intensity = inside ? 1400 * mult : 0;
+}
 function setMode(m) {
   mode = m;
-  const nav = document.getElementById('nav');
-  nav.style.display = (m === 'interior' || m === 'section') ? 'flex' : 'none';
+  const inStore = (m === 'interior' || m === 'section' || m === 'staff');
+  document.getElementById('nav').style.display = inStore ? 'flex' : 'none';
+  catbar.style.display = inStore ? 'flex' : 'none';
   document.getElementById('pill').classList.toggle('show', m === 'exterior');
-  for (const el of labelEls.values()) el.style.display = 'none';
-  interiorLight.intensity = m === 'exterior' ? 0 : +(Q.get('il') || 6000);
+  applyLighting(m);
   window.__mode = m;
 }
 function enterStore() {
   if (mode !== 'exterior') return;
   setMode('moving');
-  flyTo(INT.pos, INT.tgt, 2600, V(DOOR.x, 90, -790), () => setMode('interior'));
+  flyTo(INT.pos, INT.tgt, 2200, V(DOOR.x, 94, -790), () => {
+    setMode('interior');
+    setActivePill(null);
+    showStaffDialog('noe');
+  });
 }
-function goInterior() { closeDrawer(); setMode('moving'); flyTo(INT.pos, INT.tgt, 1400, null, () => setMode('interior')); }
-function goExterior() { closeDrawer(); setMode('moving'); flyTo(EXT.pos, EXT.tgt, 2400, V(DOOR.x, 100, -760), () => setMode('exterior')); }
-function focusSection(id) {
-  const g = shelfGroups.find(s => s.userData.section === id); if (!g) return;
+function goInterior() {
+  closeDrawer();
+  setActivePill(null);
+  setMode('moving');
+  flyTo(INT.pos, INT.tgt, 1200, null, () => setMode('interior'));
+}
+function goExterior() {
+  closeDrawer();
+  hideStaffDialog();
+  setActivePill(null);
+  setMode('moving');
+  flyTo(EXT.pos, EXT.tgt, 2000, V(DOOR.x, 100, -760), () => setMode('exterior'));
+}
+function focusStaff(who = 'noe') {
+  closeDrawer();
+  setActivePill('__staff');
+  setMode('moving');
+  flyTo(STAFF_CAM.pos, STAFF_CAM.tgt, 1200, null, () => {
+    setMode('staff');
+    showStaffDialog(who);
+  });
+}
+function focusSection(id, bikeObj = null) {
+  hideStaffDialog();
+  if (id === 'bicicletas') {
+    const bk = bikeObj || bikeGroups[0];
+    if (!bk) return;
+    const c = new THREE.Vector3(); bk.getWorldPosition(c);
+    const dir = new THREE.Vector3(665 - c.x, 0, -1100 - c.z).normalize();
+    const pos = c.clone().add(dir.multiplyScalar(92)); pos.y = FLOOR + 48;
+    const tgt = c.clone(); tgt.y = FLOOR + 24;
+    setActivePill('bicicletas');
+    setMode('moving');
+    flyTo(pos, tgt, 1200, null, () => { setMode('section'); openCatalog('bicicletas'); });
+    return;
+  }
+  const g = gondolas[id]; if (!g) return;
   const c = new THREE.Vector3(); g.getWorldPosition(c);
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
-  const pos = c.clone().add(fwd.multiplyScalar(125)); pos.y = FLOOR + 58;
-  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion); pos.add(side.multiplyScalar(-18));
-  const tgt = c.clone(); tgt.y = FLOOR + 52;
+  const dist = g.userData.island ? 108 : 122;
+  const pos = c.clone().add(fwd.multiplyScalar(dist));
+  pos.y = FLOOR + (g.userData.island ? 52 : 62);
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion);
+  pos.add(side.clone().multiplyScalar(22));
+  const tgt = c.clone().add(side.clone().multiplyScalar(22));
+  tgt.y = FLOOR + (g.userData.island ? 34 : 54);
+  setActivePill(id);
   setMode('moving');
-  flyTo(pos, tgt, 1500, null, () => { setMode('section'); openCatalog(id); });
+  flyTo(pos, tgt, 1200, null, () => { setMode('section'); openCatalog(id); });
 }
 
-// ---------- labels ----------
-const labelEls = new Map();
-for (const s of SECTIONS) {
-  const el = document.createElement('div'); el.className = 'lbl'; el.textContent = s.label;
-  el.addEventListener('click', () => { if (mode === 'interior') focusSection(s.id); });
-  document.body.appendChild(el); labelEls.set(s.id, el);
-}
+// ---------- overlays & picking ----------
 const pill = document.getElementById('pill');
-function project(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, z: p.z }; }
+function project(v) {
+  const p = v.clone().project(camera);
+  return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, z: p.z };
+}
 function updateOverlays(t) {
   if (mode === 'exterior') {
     const p = project(V(DOOR.x, DOOR.y + 18, DOOR.z));
     pill.style.left = p.x + 'px'; pill.style.top = p.y + 'px';
     if (window.__glow) window.__glow.material.opacity = 0.10 + 0.08 * Math.sin(t / 350);
-  } else if (window.__glow) window.__glow.material.opacity = 0;
-  for (const g of shelfGroups) {
-    const el = labelEls.get(g.userData.section);
-    el.style.display = 'none'; continue;
-    const wp = new THREE.Vector3(); g.userData.sign.getWorldPosition(wp);
-    const p = project(wp);
-    el.style.display = p.z < 1 ? 'block' : 'none';
-    el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  } else if (window.__glow) {
+    window.__glow.material.opacity = 0;
   }
 }
 
-// ---------- picking ----------
 const ray = new THREE.Raycaster();
 let downAt = null;
 canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
@@ -553,45 +1348,119 @@ canvas.addEventListener('pointerup', (e) => {
   ray.setFromCamera(ndc, camera);
   if (mode === 'exterior') {
     if (ray.intersectObjects(doorMeshes, false).length) enterStore();
-  } else if (mode === 'interior' || mode === 'section') {
+  } else if (mode === 'interior' || mode === 'section' || mode === 'staff') {
+    const staffHit = ray.intersectObjects(staffGroups, true);
+    if (staffHit.length) {
+      const who = staffHit[0].object.userData.staff;
+      if (who) { focusStaff(who); return; }
+    }
+    const bikeHit = ray.intersectObjects(bikeGroups, true);
+    if (bikeHit.length) {
+      let grp = bikeHit[0].object;
+      while (grp.parent && !bikeGroups.includes(grp)) grp = grp.parent;
+      focusSection('bicicletas', grp);
+      return;
+    }
     const hits = ray.intersectObjects(shelfGroups, true);
-    if (hits.length) { const id = hits[0].object.userData.section; if (id) focusSection(id); }
+    if (hits.length) {
+      const id = hits[0].object.userData.section;
+      if (id) focusSection(id);
+    }
   }
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (mode !== 'exterior' && mode !== 'interior') { canvas.style.cursor = 'default'; return; }
+  if (mode !== 'exterior' && mode !== 'interior' && mode !== 'section' && mode !== 'staff') {
+    canvas.style.cursor = 'default'; return;
+  }
   const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = mode === 'exterior' ? ray.intersectObjects(doorMeshes, false).length : ray.intersectObjects(shelfGroups, true).length;
+  const hit = mode === 'exterior'
+    ? ray.intersectObjects(doorMeshes, false).length
+    : (ray.intersectObjects(staffGroups, true).length || ray.intersectObjects(bikeGroups, true).length || ray.intersectObjects(shelfGroups, true).length);
   canvas.style.cursor = hit ? 'pointer' : 'default';
 });
 pill.addEventListener('click', enterStore);
 
-// ---------- cart & drawer ----------
+// ---------- catalog drawer with real photo thumbnails ----------
+function normalizeItem(raw) {
+  if (Array.isArray(raw)) {
+    return { name: raw[0], spec: raw[1] || '', price: Number(raw[2]) || 0, real: !!raw[3], imageUrl: raw[4] || '' };
+  }
+  return {
+    name: raw.name || raw.title || 'Producto',
+    spec: raw.spec || raw.description || '',
+    price: Number(raw.price) || 0,
+    real: raw.real !== undefined ? !!raw.real : (raw.isReal !== undefined ? !!raw.isReal : true),
+    imageUrl: raw.imageUrl || raw.image || raw.photoUrl || '',
+  };
+}
+
+function placeholderSvg() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="#C8102E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="3.5"/><circle cx="17.5" cy="17.5" r="3.5"/><path d="M6.5 17.5 10 9h5l2.5 8.5M10 9l-1.5-3H6m9 3 1.5-3h2"/></svg>';
+}
+
 const cart = new Map();
 const drawer = document.getElementById('drawer');
-const fmt = (n) => '$' + n.toLocaleString('es-AR');
+const fmt = (n) => '$' + Number(n || 0).toLocaleString('es-AR');
 let drawerView = 'cart';
+
 function renderCart() {
   let n = 0; for (const it of cart.values()) n += it.qty;
   document.getElementById('cartn').textContent = n;
 }
+
 function openCatalog(id) {
   drawerView = id;
-  const sec = SECTIONS.find(s => s.id === id);
+  const sec = SECTIONS.find(s => s.id === id) || { label: id };
   document.getElementById('dtitle').textContent = sec.label;
   document.getElementById('dsub').textContent = 'Elegí tus productos y agregalos al carrito';
   const list = document.getElementById('list'); list.innerHTML = '';
-  for (const [name, spec, price, real] of CATALOG[id]) {
-    const row = document.createElement('div'); row.className = 'item';
-    row.innerHTML = '<div class="n"><b></b><span></span></div><div><div class="p"></div>' + (real ? '' : '<span class="ex">precio ejemplo</span>') + '</div>';
-    row.querySelector('b').textContent = name; row.querySelector('.n span').textContent = spec; row.querySelector('.p').textContent = fmt(price);
-    const btn = document.createElement('button'); btn.textContent = 'Agregar al carrito';
-    btn.onclick = () => { const k = id + '|' + name; const it = cart.get(k) || { name, price, qty: 0 }; it.qty++; cart.set(k, it); renderCart(); btn.textContent = 'Agregado ✓'; setTimeout(() => btn.textContent = 'Agregar al carrito', 900); updateTotal(); };
-    row.appendChild(btn); list.appendChild(row);
+  const rawItems = CATALOG[id] || [];
+  if (!rawItems.length) {
+    list.innerHTML = '<div style="padding:18px 0;color:#666;font-size:13px">Sin productos cargados en esta góndola por ahora.</div>';
   }
-  updateTotal(); drawer.classList.add('open');
+  for (const raw of rawItems) {
+    const itData = normalizeItem(raw);
+    const row = document.createElement('div'); row.className = 'item';
+    const thumb = document.createElement('div'); thumb.className = 'thumb';
+    if (itData.imageUrl) {
+      const img = document.createElement('img');
+      img.src = itData.imageUrl; img.alt = itData.name; img.loading = 'lazy';
+      img.onerror = () => { thumb.innerHTML = placeholderSvg(); };
+      thumb.appendChild(img);
+    } else {
+      thumb.innerHTML = placeholderSvg();
+    }
+    const info = document.createElement('div'); info.className = 'n';
+    const b = document.createElement('b'); b.textContent = itData.name;
+    const sp = document.createElement('span'); sp.textContent = itData.spec;
+    info.append(b, sp);
+
+    const colR = document.createElement('div'); colR.className = 'col-r';
+    const p = document.createElement('div'); p.className = 'p'; p.textContent = fmt(itData.price);
+    colR.appendChild(p);
+    if (!itData.real) {
+      const ex = document.createElement('span'); ex.className = 'ex'; ex.textContent = 'precio ejemplo';
+      colR.appendChild(ex);
+    }
+    const btn = document.createElement('button'); btn.textContent = 'Agregar';
+    btn.onclick = () => {
+      const k = id + '|' + itData.name;
+      const cur = cart.get(k) || { name: itData.name, price: itData.price, qty: 0, imageUrl: itData.imageUrl };
+      cur.qty++; cart.set(k, cur); renderCart();
+      btn.textContent = 'Agregado ✓';
+      setTimeout(() => { btn.textContent = 'Agregar'; }, 900);
+      updateTotal();
+    };
+    colR.appendChild(btn);
+
+    row.append(thumb, info, colR);
+    list.appendChild(row);
+  }
+  updateTotal();
+  drawer.classList.add('open');
 }
+
 function openCart() {
   drawerView = 'cart';
   document.getElementById('dtitle').textContent = 'Carrito';
@@ -600,14 +1469,28 @@ function openCart() {
   document.getElementById('dsub').textContent = n ? n + (n === 1 ? ' producto' : ' productos') : 'Todavía no agregaste productos';
   for (const [k, it] of cart) {
     const row = document.createElement('div'); row.className = 'item';
-    row.innerHTML = '<div class="n"><b></b><span></span></div><div class="p"></div>';
-    row.querySelector('b').textContent = it.name; row.querySelector('.n span').textContent = 'Cantidad: ' + it.qty; row.querySelector('.p').textContent = fmt(it.price * it.qty);
+    const thumb = document.createElement('div'); thumb.className = 'thumb';
+    if (it.imageUrl) {
+      const img = document.createElement('img'); img.src = it.imageUrl; img.alt = it.name;
+      img.onerror = () => { thumb.innerHTML = placeholderSvg(); };
+      thumb.appendChild(img);
+    } else thumb.innerHTML = placeholderSvg();
+    const info = document.createElement('div'); info.className = 'n';
+    const b = document.createElement('b'); b.textContent = it.name;
+    const sp = document.createElement('span'); sp.textContent = 'Cantidad: ' + it.qty;
+    info.append(b, sp);
+    const colR = document.createElement('div'); colR.className = 'col-r';
+    const p = document.createElement('div'); p.className = 'p'; p.textContent = fmt(it.price * it.qty);
     const btn = document.createElement('button'); btn.textContent = 'Quitar'; btn.style.background = '#555';
     btn.onclick = () => { it.qty--; if (it.qty <= 0) cart.delete(k); renderCart(); openCart(); };
-    row.appendChild(btn); list.appendChild(row);
+    colR.append(p, btn);
+    row.append(thumb, info, colR);
+    list.appendChild(row);
   }
-  updateTotal(); drawer.classList.add('open');
+  updateTotal();
+  drawer.classList.add('open');
 }
+
 function updateTotal() {
   let t = 0; for (const it of cart.values()) t += it.qty * it.price;
   document.getElementById('total').textContent = fmt(t);
@@ -619,28 +1502,85 @@ function closeDrawer() { drawer.classList.remove('open'); }
 document.getElementById('dclose').onclick = closeDrawer;
 document.getElementById('cartbtn').onclick = () => drawer.classList.contains('open') && drawerView === 'cart' ? closeDrawer() : openCart();
 document.getElementById('back').onclick = goInterior;
+document.getElementById('talkStaff').onclick = () => focusStaff(activeStaff);
 document.getElementById('exit').onclick = goExterior;
 updateTotal();
 
-// debug hooks for verification
-window.__enter = enterStore; window.__focus = focusSection; window.__exit = goExterior; window.__interior = goInterior;
-window.__shelves = () => shelfGroups.map(g => { const b = new THREE.Box3().setFromObject(g); return { id: g.userData.section, pos: g.position.toArray().map(v=>+v.toFixed(1)), min: b.min.toArray().map(v=>+v.toFixed(1)), max: b.max.toArray().map(v=>+v.toFixed(1)), vis: g.visible }; });
+function setCatalog(itemsByCategoryKey) {
+  if (!itemsByCategoryKey || typeof itemsByCategoryKey !== 'object') return;
+  for (const [k, list] of Object.entries(itemsByCategoryKey)) {
+    if (Array.isArray(list)) CATALOG[k] = list;
+  }
+  if (drawer.classList.contains('open') && drawerView !== 'cart' && CATALOG[drawerView]) {
+    openCatalog(drawerView);
+  }
+}
+
+// ---------- public API for multi-bot passes & Admin integration ----------
+window.PUNTO_BICI_SHOWROOM = {
+  scene,
+  camera,
+  renderer,
+  lights,
+  gondolas,
+  bikes: bikeGroups,
+  staff: staffRefs,
+  sections: SECTIONS,
+  catalog: CATALOG,
+  setCatalog,
+  focusSection,
+  focusStaff,
+  enterStore,
+  goInterior,
+  goExterior,
+  showStaffDialog,
+};
+
+// debug hooks
+window.__enter = enterStore;
+window.__focus = focusSection;
+window.__staff = focusStaff;
+window.__exit = goExterior;
+window.__interior = goInterior;
+window.__shelves = () => shelfGroups.map(g => {
+  const b = new THREE.Box3().setFromObject(g);
+  return { id: g.userData.section, name: g.name, pos: g.position.toArray().map(v => +v.toFixed(1)), min: b.min.toArray().map(v => +v.toFixed(1)), max: b.max.toArray().map(v => +v.toFixed(1)) };
+});
 window.__state = () => ({ mode, cam: camera.position.toArray(), tgt: camTarget.toArray() });
 
-// ---------- loop ----------
+// ---------- render loop ----------
 function animate(t) {
   requestAnimationFrame(animate);
   const wantFov = (mode === 'exterior') ? 42 : 58;
-  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * 0.06; camera.updateProjectionMatrix(); }
+  if (Math.abs(camera.fov - wantFov) > 0.05) {
+    camera.fov += (wantFov - camera.fov) * 0.06;
+    camera.updateProjectionMatrix();
+  }
   if (tween) {
-    const k = Math.min(1, (t - tween.start) / tween.ms); const e = ease(k);
+    const k = Math.min(1, (t - tween.start) / tween.ms);
+    const e = ease(k);
     if (tween.via) {
       const a = tween.p0.clone().lerp(tween.via, e), b = tween.via.clone().lerp(tween.p1, e);
       camera.position.copy(a.lerp(b, e));
-    } else camera.position.lerpVectors(tween.p0, tween.p1, e);
+    } else {
+      camera.position.lerpVectors(tween.p0, tween.p1, e);
+    }
     camTarget.lerpVectors(tween.t0, tween.t1, e);
     if (k >= 1) { const d = tween.done; tween = null; d && d(); }
   }
+  // Gentle idle animation for Noe & Juan
+  const sec = t * 0.001;
+  if (staffRefs.noe) {
+    staffRefs.noe.upper.position.y = 34 + Math.sin(sec * 2.1) * 0.35;
+    staffRefs.noe.head.rotation.y = Math.sin(sec * 0.9) * 0.1;
+    staffRefs.noe.rightArm.rotation.z = 2.42 + Math.sin(sec * 3.8) * 0.18;
+  }
+  if (staffRefs.juan) {
+    staffRefs.juan.upper.position.y = 34 + Math.sin(sec * 1.9 + 1.2) * 0.35;
+    staffRefs.juan.head.rotation.y = Math.sin(sec * 0.8 + 0.8) * 0.09;
+    staffRefs.juan.rightArm.rotation.x = -0.35 + Math.sin(sec * 1.8) * 0.08;
+  }
+
   camera.lookAt(camTarget);
   updateOverlays(t);
   renderer.render(scene, camera);
