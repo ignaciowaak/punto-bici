@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Punto Bici · Showroom 3D</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,8 +23,8 @@
     --pb-sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;overflow:hidden;background:#d9e1e8;font-family:var(--pb-sans);color:var(--pb-ink);-webkit-font-smoothing:antialiased}
-  #c{display:block;width:100vw;height:100vh;touch-action:none}
+  html,body{margin:0;height:100%;overflow:hidden;background:#d9e1e8;font-family:var(--pb-sans);color:var(--pb-ink);-webkit-font-smoothing:antialiased;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #c{display:block;width:100vw;height:100vh;touch-action:none;-webkit-user-select:none;user-select:none}
   #grade-vignette{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse 82% 78% at 50% 48%,rgba(13,13,13,0) 60%,rgba(13,13,13,.07) 85%,rgba(13,13,13,.16) 100%);transition:opacity .45s ease}
   body[data-grade="interior"] #grade-vignette{background:radial-gradient(ellipse 80% 76% at 50% 48%,rgba(255,224,185,.03) 0%,rgba(13,11,10,0) 56%,rgba(13,11,10,.11) 83%,rgba(13,11,10,.24) 100%)}
   body[data-grade="ofertas"] #grade-vignette,body[data-grade="staff"] #grade-vignette{background:radial-gradient(ellipse 78% 74% at 50% 48%,rgba(255,220,185,.03) 0%,rgba(208,10,10,.03) 56%,rgba(18,8,8,.14) 84%,rgba(16,7,7,.28) 100%)}
@@ -83,7 +83,7 @@
   #drawer .close{position:absolute;right:14px;top:16px;border:1px solid rgba(247,244,238,.18);background:rgba(247,244,238,.08);color:#fff;border-radius:10px;width:38px;height:38px;font-size:20px;cursor:pointer;display:grid;place-items:center;transition:background .15s}
   #drawer .close:hover{background:rgba(247,244,238,.18)}
 
-  #list{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+  #list{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;touch-action:pan-y;-webkit-user-select:text;user-select:text}
   .empty-state{padding:32px 14px;text-align:center;color:var(--pb-muted);display:flex;flex-direction:column;align-items:center;gap:10px}
   .empty-state p{margin:0;font-size:14px;line-height:1.45;max-width:28ch}
   .empty-state button{margin-top:4px;border:0;background:var(--pb-red);color:#fff;border-radius:10px;padding:10px 16px;font-weight:700;font-size:13px;cursor:pointer}
@@ -130,8 +130,9 @@
     #nav{left:12px;top:58px;gap:6px}
     #nav button{min-height:38px;padding:0 11px;font-size:12px}
     #pill{font-size:12.5px;padding:9px 15px}
-    .speech{max-width:min(190px,46vw);padding:5px 9px 6px}
-    .speech .msg{font-size:11.5px}
+    .speech{max-width:148px;padding:6px 9px;border-radius:10px;background:rgba(18,16,15,.72);line-height:1.22}
+    .speech .who{font-size:10px;margin-bottom:0}
+    .speech .msg{font-size:11px;font-weight:600}
     #drawer{width:min(420px,100vw)}
     .thumb{width:62px;height:62px;flex:0 0 62px}
     .item .p{font-size:18px}
@@ -1138,8 +1139,9 @@ function cycleStaffSpeech(who = 'noe') {
   speechIdx[who] = (speechIdx[who] + 1) % STAFF_LINES[who].length;
   const el = speech[who];
   el.querySelector('.msg').textContent = STAFF_LINES[who][speechIdx[who]];
+  const wasShown = el.classList.contains('show');
   el.classList.remove('show'); void el.offsetWidth;
-  if (speechVisible) el.classList.add('show');
+  if (speechVisible && wasShown) el.classList.add('show');
 }
 // Compatibilidad con la API pública: ya no abre ningún panel, solo cambia el texto flotante.
 function showStaffDialog(who = 'noe') { cycleStaffSpeech(who); }
@@ -1147,38 +1149,58 @@ function hideStaffDialog() { /* sin popup: nada que cerrar */ }
 let speechVisible = false;
 const _speechV = new THREE.Vector3();
 const _speechDir = new THREE.Vector3();
+function hideSpeechEl(el) {
+  el.classList.remove('show');
+  el.style.display = 'none';
+  el.style.opacity = '0';
+  el.style.pointerEvents = 'none';
+}
+function showSpeechEl(el) {
+  el.style.display = '';
+  el.style.opacity = '';
+  el.style.pointerEvents = '';
+  if (!el.classList.contains('show')) el.classList.add('show');
+}
 function updateSpeech() {
-  const inside = mode === 'interior' || mode === 'section' || mode === 'staff';
+  const drawerOpen = drawer.classList.contains('open');
+  // Solo en el salón libre: nunca sobre la inspección de una góndola ni con el panel abierto.
+  const inside = (mode === 'interior' || mode === 'staff') && !drawerOpen;
   speechVisible = inside;
   const placed = [];
   camera.getWorldDirection(_speechDir);
   for (const who of ['noe', 'juan']) {
     const el = speech[who];
     const ref = staffRefs[who];
-    if (!inside || !ref) { el.classList.remove('show'); continue; }
+    if (!inside || !ref) { hideSpeechEl(el); continue; }
     ref.head.getWorldPosition(_speechV);
     _speechV.y += 27; // por encima de la cabeza y de la placa con el nombre
     const facing = _speechV.clone().sub(camera.position).dot(_speechDir) > 0;
     const p = _speechV.clone().project(camera);
-    if (!facing || p.z > 1 || p.z < -1) { el.classList.remove('show'); continue; }
+    // Frustum estricto: si la cabeza está detrás de la cámara o fuera del encuadre, se oculta.
+    // Nunca se reubica un globo de un personaje fuera de pantalla dentro del viewport.
+    const offscreen = !facing || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.88 || p.y < -0.85 || p.y > 0.88;
+    if (offscreen) { hideSpeechEl(el); continue; }
+    showSpeechEl(el);
     let x = (p.x + 1) / 2 * innerWidth;
     let y = (1 - p.y) / 2 * innerHeight - 6;
-    const w = el.offsetWidth || 160, h = el.offsetHeight || 48;
+    const w = el.offsetWidth || 140, h = el.offsetHeight || 44;
     // Separar horizontalmente los globos de Noe y Juan para que no se pisen
-    const spread = Math.min(w * 0.42, 70);
+    const spread = isCompact() ? Math.min(w * 0.16, 22) : Math.min(w * 0.42, 70);
     x += who === 'noe' ? -spread : spread;
-    x = THREE.MathUtils.clamp(x, w / 2 + 6, innerWidth - w / 2 - 6);
     for (const q of placed) {
       if (Math.abs(x - q.x) < (w + q.w) / 2 + 4 && Math.abs(y - q.y) < Math.max(h, q.h) + 4) {
         x = q.x + (who === 'noe' ? -1 : 1) * ((w + q.w) / 2 + 6);
-        x = THREE.MathUtils.clamp(x, w / 2 + 6, innerWidth - w / 2 - 6);
       }
     }
+    // Mantener el globo dentro de los bordes solo si su personaje sí está en pantalla.
+    x = THREE.MathUtils.clamp(x, w / 2 + 6, innerWidth - w / 2 - 6);
     y = Math.max(y, h + 8);
+    // El globo se dibuja hacia arriba desde su ancla: mantenerlo debajo de la barra superior y de Carrito.
+    const headerBottom = isCompact() ? 104 : 68;
+    if (y < headerBottom + h + 6) y = headerBottom + h + 6;
     placed.push({ x, y, w, h });
     el.style.left = x.toFixed(1) + 'px';
     el.style.top = y.toFixed(1) + 'px';
-    if (!el.classList.contains('show')) el.classList.add('show');
   }
 }
 
@@ -1677,6 +1699,7 @@ function buildInterior() {
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(72, 84), new THREE.MeshBasicMaterial({ color: '#C8102E', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
   glow.position.set(DOOR.x, DOOR.y, DOOR.z + 1.2); scene.add(glow); window.__glow = glow;
 
+  buildWaypoints();
   camera.position.copy(EXT.pos);
   camera.lookAt(EXT.tgt);
   setMode('exterior');
@@ -1851,6 +1874,7 @@ function enterStore() {
 function goInterior() {
   closeDrawer();
   focusedKey = null;
+  currentSpot = 'entrada';
   setActivePill(null);
   setMode('moving');
   applyLighting('interior');
@@ -1944,8 +1968,8 @@ addEventListener('pointermove', (e) => {
 
 // ---------- navegación interior: caminar + mirar, acotada al salón ----------
 const EYE_Y = INT.pos.y; // altura de ojos (~1,65 m sobre el piso)
-const PITCH_MIN = THREE.MathUtils.degToRad(-22);
-const PITCH_MAX = THREE.MathUtils.degToRad(22);
+const PITCH_MIN = THREE.MathUtils.degToRad(-20);
+const PITCH_MAX = THREE.MathUtils.degToRad(20);
 const LOOK_DIST = 260;
 const PAD = 11;
 // Límites exteriores del piso caminable (separado de paredes y góndolas laterales)
@@ -1983,6 +2007,86 @@ function walkAnglesFrom(pos, tgt) {
   const dx = tgt.x - pos.x, dy = tgt.y - pos.y, dz = tgt.z - pos.z;
   return { yaw: Math.atan2(dx, -dz), pitch: THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)), PITCH_MIN, PITCH_MAX) };
 }
+// ---------- recorrido guiado por puntos (Matterport / Street View) ----------
+const VIEWPOINTS = [
+  { id: 'entrada', label: 'Entrada', pos: V(665, 114, -848), tgt: V(665, 68, -1350), mark: V(665, FLOOR, -900) },
+  { id: 'izquierda', label: 'Pasillo izquierdo', pos: V(552, 112, -1010), tgt: V(468, 68, -1220), mark: V(628, FLOOR, -1065) },
+  { id: 'derecha', label: 'Pasillo derecho', pos: V(778, 112, -1010), tgt: V(862, 68, -1220), mark: V(702, FLOOR, -1065) },
+  { id: 'fondo', label: 'Fondo y mostrador', pos: V(665, 112, -1192), tgt: V(665, 82, -1348), mark: V(665, FLOOR, -1192) },
+  { id: 'islas', label: 'Islas centrales', pos: V(665, 108, -960), tgt: V(665, 52, -1080), mark: V(665, FLOOR, -1048) },
+];
+let currentSpot = 'entrada';
+const waypointMeshes = [];
+const waypointHits = [];
+function buildWaypoints() {
+  if (waypointMeshes.length) return;
+  for (const vp of VIEWPOINTS) {
+    const g = new THREE.Group();
+    g.name = 'waypoint_' + vp.id;
+    g.userData.waypoint = vp.id;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(8.5, 14.5, 48),
+      new THREE.MeshBasicMaterial({ color: '#C8102E', transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.7;
+    const glow = new THREE.Mesh(
+      new THREE.RingGeometry(14.5, 19.5, 48),
+      new THREE.MeshBasicMaterial({ color: '#FFF4DC', transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+    );
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = 0.55;
+    const core = new THREE.Mesh(
+      new THREE.CircleGeometry(4.6, 28),
+      new THREE.MeshBasicMaterial({ color: '#FFF8EC', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+    );
+    core.rotation.x = -Math.PI / 2;
+    core.position.y = 0.8;
+    const hit = new THREE.Mesh(
+      new THREE.CircleGeometry(22, 24),
+      new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
+    );
+    hit.rotation.x = -Math.PI / 2;
+    hit.position.y = 1.1;
+    hit.userData.waypoint = vp.id;
+    g.add(ring, glow, core, hit);
+    const mk = vp.mark || vp.pos;
+    g.position.set(mk.x, FLOOR + 0.6, mk.z);
+    g.traverse(o => { if (o.isMesh) o.userData.waypoint = vp.id; });
+    scene.add(g);
+    waypointMeshes.push(g);
+    waypointHits.push(hit);
+  }
+  updateWaypointVisibility();
+}
+function updateWaypointVisibility(t = 0) {
+  const show = mode === 'interior' && !drawer.classList.contains('open');
+  const pulse = 0.78 + Math.sin(t * 0.0022) * 0.14;
+  for (const g of waypointMeshes) {
+    const here = g.userData.waypoint === currentSpot;
+    g.visible = show && !here;
+    if (g.visible) {
+      g.children[0].material.opacity = pulse;
+    }
+  }
+}
+function spotById(id) { return VIEWPOINTS.find(v => v.id === id) || VIEWPOINTS[0]; }
+function goToSpot(id) {
+  const vp = spotById(id);
+  closeDrawer();
+  focusedKey = null;
+  currentSpot = vp.id;
+  setMode('moving');
+  applyLighting('interior');
+  flyTo(vp.pos, vp.tgt, 1250, interiorVia(camera.position, vp.pos), () => {
+    camBasePos.copy(vp.pos); camBaseTgt.copy(vp.tgt);
+    setMode('interior');
+    resetWalk(vp.pos, vp.tgt);
+    currentSpot = vp.id;
+    updateWaypointVisibility();
+  });
+}
+
 function resetWalk(pos, tgt) {
   const [x, z] = clampWalk(pos.x, pos.z);
   const a = walkAnglesFrom(pos, tgt);
@@ -2016,6 +2120,7 @@ function lookBy(dx, dy) {
   walk.pitchT = THREE.MathUtils.clamp(walk.pitchT + dy * k * 0.8, PITCH_MIN, PITCH_MAX);
 }
 function moveWalk(forward, strafe) {
+  return; // recorrido guiado: no hay caminata libre
   if (!canNavigate()) return;
   ensureWalk();
   const fx = Math.sin(walk.yawT), fz = -Math.cos(walk.yawT);
@@ -2025,6 +2130,7 @@ function moveWalk(forward, strafe) {
   walk.goal = clampWalk(bx + fx * forward + rx * strafe, bz + fz * forward + rz * strafe);
 }
 function walkToPoint(x, z) {
+  return; // recorrido guiado: el piso no desplaza la cámara
   if (!canNavigate()) return;
   ensureWalk();
   walk.goal = clampWalk(x, z);
@@ -2032,17 +2138,11 @@ function walkToPoint(x, z) {
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR);
 const floorHit = new THREE.Vector3();
 function tapFloorOrStep(ndc) {
-  ray.setFromCamera(ndc, camera);
-  const hit = ray.ray.intersectPlane(floorPlane, floorHit);
-  if (hit && floorHit.z < -815 && floorHit.z > -1502 && floorHit.x > 458 && floorHit.x < 873) {
-    walkToPoint(floorHit.x, floorHit.z);
-  } else {
-    moveWalk(70, 0); // toque fuera del piso visible: un paso adelante
-  }
+  // El piso vacío no camina: solo los anillos de punto de vista mueven la cámara.
 }
 function updateWalk(dt) {
-  // teclado
-  if (walkKeys.size && canNavigate()) {
+  // teclado de caminata desactivado: el recorrido es por puntos de vista
+  if (false && walkKeys.size && canNavigate()) {
     const sp = 150 * dt;
     let f = 0, st = 0;
     if (walkKeys.has('w') || walkKeys.has('arrowup')) f += sp;
@@ -2051,7 +2151,7 @@ function updateWalk(dt) {
     if (walkKeys.has('a') || walkKeys.has('arrowleft')) st -= sp;
     if (f || st) moveWalk(f, st);
   }
-  const kl = 1 - Math.pow(0.0005, dt); // suavizado independiente del framerate
+  const kl = 1 - Math.pow(0.004, dt); // mirada amortiguada, suave
   walk.yaw += (walk.yawT - walk.yaw) * kl;
   walk.pitch += (walk.pitchT - walk.pitch) * kl;
   if (walk.goal) {
@@ -2069,7 +2169,7 @@ function updateWalk(dt) {
     }
   }
   const cp = Math.cos(walk.pitch);
-  camera.position.set(walk.x, EYE_Y + Math.sin(performance.now() * 0.0011) * 0.25, walk.z);
+  camera.position.set(walk.x, EYE_Y, walk.z);
   camTarget.set(
     walk.x + Math.sin(walk.yaw) * cp * LOOK_DIST,
     camera.position.y + Math.sin(walk.pitch) * LOOK_DIST,
@@ -2101,7 +2201,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (navPtrs.size >= 2) {
     const [a, b] = [...navPtrs.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinchDist > 0) moveWalk((d - pinchDist) * 0.9, 0);
+    /* pellizco no desplaza: recorrido guiado */
     pinchDist = d;
     return;
   }
@@ -2120,9 +2220,7 @@ canvas.addEventListener('pointerup', endNavPtr);
 canvas.addEventListener('pointercancel', endNavPtr);
 canvas.addEventListener('wheel', (e) => {
   if (!canNavigate()) return;
-  e.preventDefault();
-  const dy = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY;
-  moveWalk(THREE.MathUtils.clamp(-dy * 0.35, -60, 60), 0);
+  e.preventDefault(); // la rueda no camina ni hace zoom
 }, { passive: false });
 window.addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
@@ -2180,6 +2278,13 @@ canvas.addEventListener('pointerup', (e) => {
     if (hits.length) {
       const id = hits[0].object.userData.section;
       if (id) { focusSection(id); return; }
+    }
+    if (mode === 'interior') {
+      const wp = ray.intersectObjects(waypointHits, false);
+      if (wp.length) {
+        const id = wp[0].object.userData.waypoint;
+        if (id && id !== currentSpot) { goToSpot(id); return; }
+      }
     }
     tapFloorOrStep(ndc);
   }
@@ -2406,6 +2511,7 @@ window.__focus = focusSection;
 window.__staff = focusStaff;
 window.__exit = goExterior;
 window.__interior = goInterior;
+window.__spot = goToSpot;
 window.__shelves = () => shelfGroups.map(g => {
   const b = new THREE.Box3().setFromObject(g);
   return { id: g.userData.section, name: g.name, pos: g.position.toArray().map(v => +v.toFixed(1)), min: b.min.toArray().map(v => +v.toFixed(1)), max: b.max.toArray().map(v => +v.toFixed(1)) };
@@ -2488,10 +2594,26 @@ function animate(t) {
 
   camera.lookAt(camTarget);
   updateOverlays(t);
+  updateWaypointVisibility(t);
   updateSpeech();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
+
+// ---------- sin zoom por doble toque ----------
+(function disableDoubleTapZoom() {
+  const block = (e) => { e.preventDefault(); };
+  document.addEventListener('dblclick', block, { passive: false });
+  document.addEventListener('gesturestart', block, { passive: false });
+  document.addEventListener('gesturechange', block, { passive: false });
+  document.addEventListener('gestureend', block, { passive: false });
+  let lastTouchEnd = 0;
+  canvas.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTouchEnd < 300) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+})();
 </script>
 </body>
 </html>
