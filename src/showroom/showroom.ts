@@ -438,7 +438,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   scene.environment = envRT.texture
   scene.environmentIntensity = +(Q.get('env') || 0.34)
 
-  const hemi = new THREE.HemisphereLight(0xfff7ec, 0x8e867d, 0.62)
+  const hemi = new THREE.HemisphereLight(0xffe2c0, 0xa86a42, 0.62)
   scene.add(hemi)
 
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.35)
@@ -503,7 +503,61 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   fillBack.position.set(665, 174, -1415)
   scene.add(fillBack)
 
-  const lights = { hemi, sun, ceilKey, counterSpot, focusSpot, counterRim, fillFront, fillLeft, fillRight, fillBack }
+  // DC-2: luz natural calida de tarde entrando por la vidriera (sol bajo desde la calle).
+  // Proyecta sombras de parantes/marcos sobre el piso: franjas de luz, profundidad.
+  const windowSun = new THREE.DirectionalLight(0xffc48a, 0)
+  windowSun.position.set(880, 215, -470)
+  windowSun.target.position.set(640, 30, -1060)
+  windowSun.castShadow = true
+  windowSun.shadow.mapSize.set(sombraMovil ? 1024 : 2048, sombraMovil ? 1024 : 2048)
+  Object.assign(windowSun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 20, far: 1500 })
+  windowSun.shadow.bias = -0.00035
+  windowSun.shadow.normalBias = 0.5
+  windowSun.shadow.radius = 3
+  scene.add(windowSun, windowSun.target)
+  // El spot del mostrador deja de proyectar sombra para mantener 3 mapas (sol, techo, vidriera).
+  counterSpot.castShadow = false
+
+  // DC-2: acentos calidos (~2900K) sin sombra: bicis de exhibicion, Nacho, taller y Resenas de Google.
+  const bikeAccentL = new THREE.SpotLight(0xffb46a, 0, 300, Math.PI * 0.2, 0.62, 1.3)
+  bikeAccentL.position.set(540, 184, -872)
+  bikeAccentL.target.position.set(535, 40, -888)
+  scene.add(bikeAccentL, bikeAccentL.target)
+
+  const bikeAccentR = new THREE.SpotLight(0xffb46a, 0, 300, Math.PI * 0.2, 0.62, 1.3)
+  bikeAccentR.position.set(792, 184, -872)
+  bikeAccentR.target.position.set(795, 40, -888)
+  scene.add(bikeAccentR, bikeAccentR.target)
+
+  const bikeAccentBack = new THREE.SpotLight(0xffb46a, 0, 300, Math.PI * 0.2, 0.62, 1.3)
+  bikeAccentBack.position.set(798, 184, -1408)
+  bikeAccentBack.target.position.set(800, 40, -1426)
+  scene.add(bikeAccentBack, bikeAccentBack.target)
+
+  const nachoSpot = new THREE.SpotLight(0xffbe7c, 0, 320, Math.PI * 0.22, 0.6, 1.25)
+  nachoSpot.position.set(665, 184, -975)
+  nachoSpot.target.position.set(665, 60, -1012)
+  scene.add(nachoSpot, nachoSpot.target)
+
+  const tallerSpot = new THREE.SpotLight(0xffb066, 0, 340, Math.PI * 0.26, 0.66, 1.25)
+  tallerSpot.position.set(520, 184, -1392)
+  tallerSpot.target.position.set(500, 45, -1445)
+  scene.add(tallerSpot, tallerSpot.target)
+
+  const reviewsSpot = new THREE.SpotLight(0xffc488, 0, 260, Math.PI * 0.3, 0.7, 1.2)
+  reviewsSpot.position.set(665, 186, -1418)
+  reviewsSpot.target.position.set(665, 160, -1499)
+  scene.add(reviewsSpot, reviewsSpot.target)
+
+  // Rebote calido bajo desde el piso de madera, suave, para que las sombras no queden negras.
+  const floorBounce = new THREE.PointLight(0xffb27a, 0, 520, 1.6)
+  floorBounce.position.set(665, 46, -1120)
+  scene.add(floorBounce)
+
+  const lights = {
+    hemi, sun, ceilKey, counterSpot, focusSpot, counterRim, fillFront, fillLeft, fillRight, fillBack,
+    windowSun, bikeAccentL, bikeAccentR, bikeAccentBack, nachoSpot, tallerSpot, reviewsSpot, floorBounce,
+  }
 
   const escena = crearEscenaShowroom(scene)
   const { FLOOR, CEIL, DOOR, EXT, INT, shelfGroups, gondolas, bikeGroups, sectionAnchors, staffGroups, staffRefs, doorMeshes } = escena
@@ -562,6 +616,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     fillLeft: 0,
     fillRight: 0,
     fillBack: 0,
+    windowSun: 0,
+    bikeAccent: 0,
+    nachoSpot: 0,
+    tallerSpot: 0,
+    reviewsSpot: 0,
+    floorBounce: 0,
     rimColor: RIM_WARM.clone(),
     focusPos: V(665, CEIL - 4, -1140),
     focusTgt: V(665, 68, -1200),
@@ -594,6 +654,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         fillLeft: 0,
         fillRight: 0,
         fillBack: 0,
+        windowSun: 0,
+        bikeAccent: 0,
+        nachoSpot: 0,
+        tallerSpot: 0,
+        reviewsSpot: 0,
+        floorBounce: 0,
       })
       lightGoal.rimColor.copy(RIM_WARM)
       gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.98
@@ -603,17 +669,23 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       gradeGoal.preset = 'exterior'
     } else if (m === 'staff') {
       Object.assign(lightGoal, {
-        sun: 1.25,
-        hemi: 0.56,
-        env: envCustom ? envOverride : 0.44,
-        ceilKey: 1950 * mult,
-        counterSpot: 2700 * mult,
-        focusSpot: 1950 * mult,
+        sun: 0.45,
+        hemi: 0.3,
+        env: envCustom ? envOverride : 0.24,
+        ceilKey: 1500 * mult,
+        counterSpot: 2800 * mult,
+        focusSpot: 3000 * mult,
         counterRim: 960 * mult,
-        fillFront: 940 * mult,
-        fillLeft: 920 * mult,
-        fillRight: 920 * mult,
-        fillBack: 1080 * mult,
+        fillFront: 520 * mult,
+        fillLeft: 480 * mult,
+        fillRight: 480 * mult,
+        fillBack: 560 * mult,
+        windowSun: 4.2 * mult,
+        bikeAccent: 1500 * mult,
+        nachoSpot: 1700 * mult,
+        tallerSpot: 1700 * mult,
+        reviewsSpot: 1500 * mult,
+        floorBounce: 260 * mult,
       })
       lightGoal.rimColor.copy(RIM_RED)
       gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.97
@@ -624,17 +696,23 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     } else if (m === 'section') {
       const promo = focusedKey === 'ofertas'
       Object.assign(lightGoal, {
-        sun: 1.3,
-        hemi: 0.56,
-        env: envCustom ? envOverride : 0.45,
-        ceilKey: 2200 * mult,
-        counterSpot: 1650 * mult,
-        focusSpot: 2450 * mult,
+        sun: 0.7,
+        hemi: 0.5,
+        env: envCustom ? envOverride : 0.4,
+        ceilKey: 1900 * mult,
+        counterSpot: 1800 * mult,
+        focusSpot: 4200 * mult,
         counterRim: (promo ? 940 : 620) * mult,
-        fillFront: 1050 * mult,
-        fillLeft: 980 * mult,
-        fillRight: 980 * mult,
-        fillBack: 1100 * mult,
+        fillFront: 900 * mult,
+        fillLeft: 860 * mult,
+        fillRight: 860 * mult,
+        fillBack: 940 * mult,
+        windowSun: 3.6 * mult,
+        bikeAccent: 2600 * mult,
+        nachoSpot: 1500 * mult,
+        tallerSpot: 1800 * mult,
+        reviewsSpot: 1600 * mult,
+        floorBounce: 280 * mult,
       })
       lightGoal.rimColor.copy(promo ? RIM_RED : RIM_WARM)
       gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : promo ? 0.98 : 1.0
@@ -644,17 +722,23 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       gradeGoal.preset = promo ? 'ofertas' : 'interior'
     } else {
       Object.assign(lightGoal, {
-        sun: 1.35,
-        hemi: 0.58,
-        env: envCustom ? envOverride : 0.42,
-        ceilKey: 2750 * mult,
+        sun: 0.35,
+        hemi: 0.18,
+        env: envCustom ? envOverride : 0.12,
+        ceilKey: 1150 * mult,
         counterSpot: 2250 * mult,
         focusSpot: 0,
         counterRim: 680 * mult,
-        fillFront: 1280 * mult,
-        fillLeft: 1180 * mult,
-        fillRight: 1180 * mult,
-        fillBack: 1300 * mult,
+        fillFront: 250 * mult,
+        fillLeft: 220 * mult,
+        fillRight: 220 * mult,
+        fillBack: 260 * mult,
+        windowSun: 5.2 * mult,
+        bikeAccent: 1700 * mult,
+        nachoSpot: 1800 * mult,
+        tallerSpot: 1900 * mult,
+        reviewsSpot: 1700 * mult,
+        floorBounce: 300 * mult,
       })
       lightGoal.rimColor.copy(RIM_WARM)
       gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 1.02
@@ -683,6 +767,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       fillLeft.intensity = lightGoal.fillLeft
       fillRight.intensity = lightGoal.fillRight
       fillBack.intensity = lightGoal.fillBack
+      windowSun.intensity = lightGoal.windowSun
+      bikeAccentL.intensity = bikeAccentR.intensity = bikeAccentBack.intensity = lightGoal.bikeAccent
+      nachoSpot.intensity = lightGoal.nachoSpot
+      tallerSpot.intensity = lightGoal.tallerSpot
+      reviewsSpot.intensity = lightGoal.reviewsSpot
+      floorBounce.intensity = lightGoal.floorBounce
       focusSpot.position.copy(lightGoal.focusPos)
       focusSpot.target.position.copy(lightGoal.focusTgt)
     }
@@ -1049,6 +1139,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     (gltf) => {
       if (disposed) return
       escena.aplicarMaterialesGLB(gltf.scene)
+      // DC-2: el vidrio de la vidriera no proyecta sombra, asi la luz de tarde entra al salon.
+      gltf.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return
+        const mats = Array.isArray(o.material) ? o.material : [o.material]
+        if (mats.some((m) => m && m.name === 'Dark_Brown_5')) o.castShadow = false
+      })
       scene.add(gltf.scene)
       escena.buildExteriorEnv()
       escena.addBrandOverlays()
@@ -1676,6 +1772,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     fillLeft.intensity += (lightGoal.fillLeft - fillLeft.intensity) * lk
     fillRight.intensity += (lightGoal.fillRight - fillRight.intensity) * lk
     fillBack.intensity += (lightGoal.fillBack - fillBack.intensity) * lk
+    windowSun.intensity += (lightGoal.windowSun - windowSun.intensity) * lk
+    bikeAccentL.intensity += (lightGoal.bikeAccent - bikeAccentL.intensity) * lk
+    bikeAccentR.intensity += (lightGoal.bikeAccent - bikeAccentR.intensity) * lk
+    bikeAccentBack.intensity += (lightGoal.bikeAccent - bikeAccentBack.intensity) * lk
+    nachoSpot.intensity += (lightGoal.nachoSpot - nachoSpot.intensity) * lk
+    tallerSpot.intensity += (lightGoal.tallerSpot - tallerSpot.intensity) * lk
+    reviewsSpot.intensity += (lightGoal.reviewsSpot - reviewsSpot.intensity) * lk
+    floorBounce.intensity += (lightGoal.floorBounce - floorBounce.intensity) * lk
     focusSpot.position.lerp(lightGoal.focusPos, 0.12)
     focusSpot.target.position.lerp(lightGoal.focusTgt, 0.12)
 
