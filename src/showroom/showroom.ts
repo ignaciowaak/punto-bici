@@ -32,6 +32,10 @@ type TweenCamara = {
   p1: THREE.Vector3
   t1: THREE.Vector3
   curve: THREE.CatmullRomCurve3 | null
+  yaw0: number
+  pitch0: number
+  dYaw: number
+  dPitch: number
   start: number
   ms: number
   done?: () => void
@@ -608,12 +612,9 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   const isCompact = () => stage.clientWidth < 680 || camera.aspect < 0.85
 
-  function wantFovFor(m: PresetLuz): number {
-    const c = isCompact()
-    if (m === 'exterior') return c ? 46 : 42
-    if (m === 'staff') return c ? 44 : 38
-    if (m === 'section') return c ? 54 : 48
-    return c ? 52 : 44
+  // FOV fijo por formato: sin zoom por modo (nada de 38 ni 54).
+  function wantFovFor(_m: PresetLuz): number {
+    return isCompact() ? 50 : 42
   }
 
   // Smooth warm lighting targets (~3150K-3400K)
@@ -1053,7 +1054,49 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   function ease(t: number) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+    return t * t * t * (t * (t * 6 - 15) + 10)
+  }
+
+  // Altura única de cámara interior: sin salto vertical al llegar a un punto.
+  const CAM_Y = 120
+  const MAX_ANG_SPEED = THREE.MathUtils.degToRad(45) // pico de giro máximo
+  const SMOOTHERSTEP_PEAK = 1.875
+  const INTERIOR_VIEW = { pos: V(665, CAM_Y, -840), tgt: V(665, 84, -1340) }
+
+  function lookAngles(from: THREE.Vector3, to: THREE.Vector3) {
+    const dx = to.x - from.x
+    const dy = to.y - from.y
+    const dz = to.z - from.z
+    return {
+      yaw: Math.atan2(dx, -dz),
+      pitch: Math.atan2(dy, Math.max(1e-6, Math.hypot(dx, dz))),
+    }
+  }
+  function wrapAngle(a: number) {
+    return Math.atan2(Math.sin(a), Math.cos(a))
+  }
+
+
+  function segmentHitsNachoSpawn(a: THREE.Vector3, b: THREE.Vector3) {
+    const minX = 638, maxX = 692, minZ = -1038, maxZ = -980
+    const inside = (x: number, z: number) => x >= minX && x <= maxX && z >= minZ && z <= maxZ
+    if (inside(a.x, a.z) || inside(b.x, b.z)) return true
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    let t0 = 0, t1 = 1
+    const clip = (p: number, q: number) => {
+      if (Math.abs(p) < 1e-9) return q >= 0
+      const r = q / p
+      if (p < 0) {
+        if (r > t1) return false
+        if (r > t0) t0 = r
+      } else {
+        if (r < t0) return false
+        if (r < t1) t1 = r
+      }
+      return true
+    }
+    return clip(-dx, a.x - minX) && clip(dx, maxX - a.x) && clip(-dz, a.z - minZ) && clip(dz, maxZ - a.z) && t0 <= t1
   }
 
   function flyTo(
@@ -1070,15 +1113,49 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       pts.push(via.clone())
     }
     pts.push(pos.clone())
-    const curve = pts.length >= 3 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5) : null
+    // Puntos intermedios casi pegados al inicio o al final deforman el parámetro de la curva.
+    const clean: THREE.Vector3[] = [pts[0]]
+    for (let i = 1; i < pts.length - 1; i++) {
+      const v = pts[i]
+      if (v.distanceTo(pts[0]) < 25 || v.distanceTo(pts[pts.length - 1]) < 25) continue
+      if (v.distanceTo(clean[clean.length - 1]) < 25) continue
+      clean.push(v)
+    }
+    clean.push(pts[pts.length - 1])
+    // Nacho espera en (665,-1012), en el eje central entre fondo y la entrada.
+    // Si el tramo cruza su huella, desviar por el pasillo derecho para no atravesarlo.
+    const routed: THREE.Vector3[] = [clean[0]]
+    for (let i = 1; i < clean.length; i++) {
+      const a = routed[routed.length - 1]
+      const b = clean[i]
+      if (segmentHitsNachoSpawn(a, b)) {
+        const side = V(716, CAM_Y, -1000)
+        if (side.distanceTo(a) >= 25 && side.distanceTo(b) >= 25) routed.push(side)
+      }
+      routed.push(b)
+    }
+    const curve = routed.length >= 3 ? new THREE.CatmullRomCurve3(routed, false, 'centripetal', 0.5) : null
+    if (curve) curve.arcLengthDivisions = 400
+    // Mirada propia en ángulos (yaw/pitch), desacoplada de la posición.
+    const a0 = lookAngles(camera.position, camTarget)
+    const a1 = lookAngles(pos, tgt)
+    const dYaw = wrapAngle(a1.yaw - a0.yaw)
+    const dPitch = a1.pitch - a0.pitch
+    const swing = Math.hypot(dYaw, dPitch)
+    // smootherstep tiene pico de velocidad 1.875x el promedio: alargar para no pasar 45°/s.
+    const msForTurn = (SMOOTHERSTEP_PEAK * swing * 1000) / MAX_ANG_SPEED
     tween = {
       p0: camera.position.clone(),
       t0: camTarget.clone(),
       p1: pos.clone(),
       t1: tgt.clone(),
       curve,
+      yaw0: a0.yaw,
+      pitch0: a0.pitch,
+      dYaw,
+      dPitch,
       start: performance.now(),
-      ms,
+      ms: Math.max(ms, msForTurn),
       done,
     }
   }
@@ -1088,8 +1165,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const crossIsland = (from.z > -1040 && to.z < -1140) || (from.z < -1140 && to.z > -1040)
     if (!crossSides && !crossIsland) return null
     const midX = THREE.MathUtils.clamp((from.x + to.x) * 0.5, 560, 770)
-    const midZ = crossSides ? -970 : -1185
-    return V(midX, Math.max(from.y, to.y, 94), midZ)
+    const midZ = crossSides ? -960 : -1185
+    return V(midX, CAM_Y, midZ)
   }
 
   function setMode(m: ModoCamara) {
@@ -1107,12 +1184,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     focusedKey = null
     setMode('moving')
     applyLighting('interior')
-    flyTo(INT.pos, INT.tgt, 2200, [V(DOOR.x, 96, -775), V(DOOR.x, 92, -830)], () => {
-      camBasePos.copy(INT.pos)
-      camBaseTgt.copy(INT.tgt)
+    flyTo(INTERIOR_VIEW.pos, INTERIOR_VIEW.tgt, 3200, [V(DOOR.x, 96, -775), V(DOOR.x, 92, -830)], () => {
+      camBasePos.copy(INTERIOR_VIEW.pos)
+      camBaseTgt.copy(INTERIOR_VIEW.tgt)
       setMode('interior')
       setActivePill(null)
-      resetWalk(INT.pos, INT.tgt)
+      resetWalk(INTERIOR_VIEW.pos, INTERIOR_VIEW.tgt)
       speakLine('nacho', STAFF_LINES.nacho[0])
     })
   }
@@ -1124,11 +1201,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     setActivePill(null)
     setMode('moving')
     applyLighting('interior')
-    flyTo(INT.pos, INT.tgt, 1150, interiorVia(camera.position, INT.pos), () => {
-      camBasePos.copy(INT.pos)
-      camBaseTgt.copy(INT.tgt)
+    flyTo(INTERIOR_VIEW.pos, INTERIOR_VIEW.tgt, 2400, interiorVia(camera.position, INTERIOR_VIEW.pos), () => {
+      camBasePos.copy(INTERIOR_VIEW.pos)
+      camBaseTgt.copy(INTERIOR_VIEW.tgt)
       setMode('interior')
-      resetWalk(INT.pos, INT.tgt)
+      resetWalk(INTERIOR_VIEW.pos, INTERIOR_VIEW.tgt)
     })
   }
 
@@ -1139,7 +1216,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     setActivePill(null)
     setMode('moving')
     applyLighting('exterior')
-    flyTo(EXT.pos, EXT.tgt, 2000, [V(DOOR.x, 96, -825), V(DOOR.x, 102, -745)], () => {
+    flyTo(EXT.pos, EXT.tgt, 3200, [V(DOOR.x, 96, -825), V(DOOR.x, 102, -745)], () => {
       camBasePos.copy(EXT.pos)
       camBaseTgt.copy(EXT.tgt)
       setMode('exterior')
@@ -1153,13 +1230,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const compact = isCompact()
     const pos =
       who === 'juan'
-        ? V(compact ? 678 : 684, compact ? 92 : 88, compact ? -1188 : -1198)
-        : V(compact ? 652 : 646, compact ? 92 : 88, compact ? -1188 : -1198)
-    const tgt = who === 'juan' ? V(686, 78, -1344) : V(644, 78, -1344)
+        ? V(compact ? 676 : 680, CAM_Y, compact ? -1130 : -1125)
+        : V(compact ? 654 : 650, CAM_Y, compact ? -1130 : -1125)
+    const tgt = who === 'juan' ? V(686, 84, -1344) : V(644, 84, -1344)
     aimFocusSpot(tgt, 665)
     setMode('moving')
     applyLighting('staff')
-    flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
+    flyTo(pos, tgt, 2800, interiorVia(camera.position, pos), () => {
       camBasePos.copy(pos)
       camBaseTgt.copy(tgt)
       setMode('staff')
@@ -1179,15 +1256,16 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       const c = new THREE.Vector3()
       bk.getWorldPosition(c)
       const dir = new THREE.Vector3(665 - c.x, 0, -1100 - c.z).normalize()
-      const pos = c.clone().add(dir.multiplyScalar(compact ? 98 : 88))
-      pos.y = FLOOR + 44
+      const bikeDist = THREE.MathUtils.clamp(compact ? 200 : 180, compact ? 190 : 170, 520)
+      const pos = c.clone().add(dir.multiplyScalar(bikeDist))
+      pos.y = CAM_Y
       const tgt = c.clone()
       tgt.y = FLOOR + 24
       aimFocusSpot(tgt)
       setActivePill('bicicletas')
       setMode('moving')
       applyLighting('section')
-      flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
+      flyTo(pos, tgt, 2400, interiorVia(camera.position, pos), () => {
         camBasePos.copy(pos)
         camBaseTgt.copy(tgt)
         setMode('section')
@@ -1205,23 +1283,28 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     g.getWorldPosition(c)
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion)
     const isBackWall = !g.userData.island && Math.abs(fwd.z) > 0.7
-    const dist = g.userData.island
-      ? compact ? 116 : 108
-      : isBackWall
-        ? compact ? 120 : 114
-        : compact ? 110 : 104
+    // Distancia mínima 170 desktop / 190 mobile, máxima 520. Sin drawerShift hacia la isla.
+    const minDist = compact ? 190 : 170
+    const dist = THREE.MathUtils.clamp(
+      g.userData.island ? (compact ? 220 : 200) : isBackWall ? (compact ? 210 : 190) : (compact ? 200 : 180),
+      minDist,
+      520,
+    )
     const pos = c.clone().add(fwd.multiplyScalar(dist))
-    pos.y = FLOOR + (g.userData.island ? 52 : 60)
-    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion)
-    const drawerShift = compact ? 0 : 18
-    pos.add(side.clone().multiplyScalar(drawerShift))
-    const tgt = c.clone().add(side.clone().multiplyScalar(drawerShift))
-    tgt.y = FLOOR + (g.userData.island ? 36 : 56)
+    pos.y = CAM_Y
+    const tgt = c.clone()
+    tgt.y = FLOOR + (g.userData.island ? 40 : 62)
+    // Góndolas laterales frente a las islas: mirarlas en diagonal desde el pasillo, sin entrar en la isla.
+    if (id === 'infladores') {
+      pos.set(compact ? 700 : 712, CAM_Y, -985)
+    } else if (id === 'camaras-bicis') {
+      pos.set(compact ? 630 : 618, CAM_Y, -985)
+    }
     aimFocusSpot(V(c.x, tgt.y + 8, c.z))
     setActivePill(id)
     setMode('moving')
     applyLighting('section')
-    flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
+    flyTo(pos, tgt, 2400, interiorVia(camera.position, pos), () => {
       camBasePos.copy(pos)
       camBaseTgt.copy(tgt)
       setMode('section')
@@ -1262,10 +1345,10 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       camBaseTgt.copy(EXT.tgt)
       setMode('exterior')
       if (opciones.gondolaInicial) {
-        camera.position.copy(INT.pos)
-        camTarget.copy(INT.tgt)
-        camBasePos.copy(INT.pos)
-        camBaseTgt.copy(INT.tgt)
+        camera.position.copy(INTERIOR_VIEW.pos)
+        camTarget.copy(INTERIOR_VIEW.tgt)
+        camBasePos.copy(INTERIOR_VIEW.pos)
+        camBaseTgt.copy(INTERIOR_VIEW.tgt)
         setMode('interior')
         focusSection(opciones.gondolaInicial)
       }
@@ -1291,7 +1374,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
 
   // ---------- navegación interior: caminar + mirar, acotada al salón (edde6c7) ----------
-  const EYE_Y = INT.pos.y
+  const EYE_Y = CAM_Y
   const PITCH_MIN = THREE.MathUtils.degToRad(-20)
   const PITCH_MAX = THREE.MathUtils.degToRad(20)
   const LOOK_DIST = 260
@@ -1307,7 +1390,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   ].map((b) => ({ minX: b.minX - PAD, maxX: b.maxX + PAD, minZ: b.minZ - PAD, maxZ: b.maxZ + PAD }))
 
   let walkOn = false
-  const walk = { x: INT.pos.x, z: INT.pos.z, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, goal: null as [number, number] | null }
+  const walk = { x: INT.pos.x, y: CAM_Y, z: INT.pos.z, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, goal: null as [number, number] | null }
   const walkKeys = new Set<string>()
 
   function clampWalk(x: number, z: number): [number, number] {
@@ -1342,13 +1425,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   // ---------- recorrido guiado por puntos (d92ebb3) ----------
-  type SpotId = 'entrada' | 'izquierda' | 'derecha' | 'fondo' | 'islas'
+  type SpotId = 'entrada' | 'izquierda' | 'derecha' | 'fondo' | 'islas' | 'resenas'
   const VIEWPOINTS: { id: SpotId; label: string; pos: THREE.Vector3; tgt: THREE.Vector3; mark: THREE.Vector3 }[] = [
-    { id: 'entrada', label: 'Entrada', pos: V(665, 114, -848), tgt: V(665, 68, -1350), mark: V(665, FLOOR, -900) },
-    { id: 'izquierda', label: 'Pasillo izquierdo', pos: V(552, 112, -1010), tgt: V(468, 68, -1220), mark: V(628, FLOOR, -1065) },
-    { id: 'derecha', label: 'Pasillo derecho', pos: V(778, 112, -1010), tgt: V(862, 68, -1220), mark: V(702, FLOOR, -1065) },
-    { id: 'fondo', label: 'Fondo y mostrador', pos: V(665, 112, -1192), tgt: V(665, 82, -1348), mark: V(665, FLOOR, -1192) },
-    { id: 'islas', label: 'Islas centrales', pos: V(665, 108, -960), tgt: V(665, 52, -1080), mark: V(665, FLOOR, -1048) },
+    { id: 'entrada', label: 'Entrada', pos: V(665, CAM_Y, -840), tgt: V(665, 84, -1340), mark: V(665, FLOOR, -900) },
+    { id: 'izquierda', label: 'Pasillo izquierdo', pos: V(600, CAM_Y, -980), tgt: V(470, 86, -1160), mark: V(628, FLOOR, -1065) },
+    { id: 'derecha', label: 'Pasillo derecho', pos: V(730, CAM_Y, -980), tgt: V(860, 86, -1160), mark: V(702, FLOOR, -1065) },
+    { id: 'fondo', label: 'Fondo y mostrador', pos: V(665, CAM_Y, -1105), tgt: V(665, 86, -1360), mark: V(665, FLOOR, -1192) },
+    { id: 'islas', label: 'Islas centrales', pos: V(665, CAM_Y, -900), tgt: V(665, 72, -1120), mark: V(665, FLOOR, -1048) },
+    { id: 'resenas', label: 'Reseñas de Google', pos: V(665, CAM_Y, -960), tgt: V(665, 161, -1497), mark: V(665, FLOOR, -1240) },
   ]
   let currentSpot: SpotId = 'entrada'
   const waypointMeshes: THREE.Group[] = []
@@ -1473,7 +1557,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     currentSpot = vp.id
     setMode('moving')
     applyLighting('interior')
-    flyTo(vp.pos, vp.tgt, 1250, interiorVia(camera.position, vp.pos), () => {
+    const span = camera.position.distanceTo(vp.pos)
+    flyTo(vp.pos, vp.tgt, span > 220 ? 2800 : 2200, interiorVia(camera.position, vp.pos), () => {
       camBasePos.copy(vp.pos)
       camBaseTgt.copy(vp.tgt)
       setMode('interior')
@@ -1486,13 +1571,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   function resetWalk(pos: THREE.Vector3, tgt: THREE.Vector3) {
     const [x, z] = clampWalk(pos.x, pos.z)
     const a = walkAnglesFrom(pos, tgt)
-    Object.assign(walk, { x, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null })
+    Object.assign(walk, { x, y: pos.y, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null })
     walkOn = true
   }
   function syncWalkFromCamera() {
     const [x, z] = clampWalk(camera.position.x, camera.position.z)
     const a = walkAnglesFrom(camera.position, camTarget)
-    Object.assign(walk, { x, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null })
+    Object.assign(walk, { x, y: camera.position.y, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null })
     walkOn = true
   }
   function canNavigate() {
@@ -1510,7 +1595,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   function lookBy(dx: number, dy: number) {
     if (!canNavigate()) return
     ensureWalk()
-    const k = isCompact() ? 0.0052 : 0.0042
+    const k = isCompact() ? 0.0032 : 0.0028
     walk.yawT -= dx * k
     walk.pitchT = THREE.MathUtils.clamp(walk.pitchT + dy * k * 0.8, PITCH_MIN, PITCH_MAX)
   }
@@ -1559,7 +1644,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       }
     }
     const cp = Math.cos(walk.pitch)
-    camera.position.set(walk.x, EYE_Y, walk.z)
+    camera.position.set(walk.x, walk.y, walk.z)
     camTarget.set(
       walk.x + Math.sin(walk.yaw) * cp * LOOK_DIST,
       camera.position.y + Math.sin(walk.pitch) * LOOK_DIST,
@@ -1636,6 +1721,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   // ---------- Events, Parallax & Raycasting ----------
   const ray = new THREE.Raycaster()
   let downAt: [number, number, number] | null = null
+  let lastNavTap = -Infinity
 
   function ndcFromEvent(e: PointerEvent): THREE.Vector2 {
     const rect = canvas.getBoundingClientRect()
@@ -1652,6 +1738,9 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8
     downAt = null
     if (moved || navPtrs.size > 0) return
+    const tapNow = performance.now()
+    if (tapNow - lastNavTap < 350) return // doble clic/toque: ignorar el segundo toque
+    lastNavTap = tapNow
     const ndc = ndcFromEvent(e)
     ray.setFromCamera(ndc, camera)
     if (mode === 'exterior') {
@@ -1880,10 +1969,6 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
     rafId = requestAnimationFrame(animate)
     const wantFov = wantFovFor(lightPreset)
-    if (Math.abs(camera.fov - wantFov) > 0.04) {
-      camera.fov += (wantFov - camera.fov) * 0.075
-      camera.updateProjectionMatrix()
-    }
 
     // Smooth warm lighting transitions (9d2d903)
     const lk = 0.085
@@ -1919,15 +2004,27 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const dtFrame = Math.min(0.05, Math.max(0.001, (t - (animPrev || t)) / 1000))
     animPrev = t
 
+    if (Math.abs(camera.fov - wantFov) > 0.01) {
+      camera.fov = THREE.MathUtils.damp(camera.fov, wantFov, 2.5, dtFrame)
+      camera.updateProjectionMatrix()
+    }
+
     if (tween) {
       const k = Math.max(0, Math.min(1, (t - tween.start) / tween.ms))
       const e = ease(k)
       if (tween.curve) {
-        tween.curve.getPoint(e, camera.position)
+        tween.curve.getPointAt(e, camera.position)
       } else {
         camera.position.lerpVectors(tween.p0, tween.p1, e)
       }
-      camTarget.lerpVectors(tween.t0, tween.t1, e)
+      const yaw = tween.yaw0 + tween.dYaw * e
+      const pitch = tween.pitch0 + tween.dPitch * e
+      const cp = Math.cos(pitch)
+      camTarget.set(
+        camera.position.x + Math.sin(yaw) * cp * LOOK_DIST,
+        camera.position.y + Math.sin(pitch) * LOOK_DIST,
+        camera.position.z - Math.cos(yaw) * cp * LOOK_DIST,
+      )
       if (k >= 1) {
         const d = tween.done
         tween = null
@@ -1940,16 +2037,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       camera.position.copy(camBasePos)
       camTarget.copy(camBaseTgt)
     } else if (mode === 'section' || mode === 'staff') {
-      const s = t * 0.001
-      ptrNdc.sx += (ptrNdc.x - ptrNdc.sx) * 0.05
-      ptrNdc.sy += (ptrNdc.y - ptrNdc.sy) * 0.05
-      const amp = isCompact() ? 0 : 2.6
-      const breathY = Math.sin(s * 1.1) * 0.45
-      camera.position.set(
-        camBasePos.x + ptrNdc.sx * amp,
-        camBasePos.y + breathY - ptrNdc.sy * (amp * 0.45),
-        camBasePos.z,
-      )
+      // Sin respiración ni parallax: encuadre quieto en sección y staff.
+      camera.position.copy(camBasePos)
       camTarget.copy(camBaseTgt)
     }
 
