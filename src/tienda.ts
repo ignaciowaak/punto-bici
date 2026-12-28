@@ -7,6 +7,8 @@ import { galeriaDesdeCatalogo, normalizarAnimaciones } from '../shared/animacion
 import type { AnimacionesConfig } from '../shared/tipos.ts'
 import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
 import { cintaHorario } from './horario-header.ts'
+import { armarCatalogoShowroom, suscribirCatalogoShowroom } from './showroom/datos-gondolas.ts'
+import { esGondolaId, type GondolaId } from './showroom/gondolas.ts'
 
 const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
 import { icono } from './iconos.ts'
@@ -447,10 +449,12 @@ function pintar() {
   const main = el('main', { id: 'contenido' })
   app.append(main)
   renderPagina(main)
-  if (ruta() === '/') marcarAparicion(main)
-  iniciarAnimaciones(main, ruta())
-  iniciarAnimacionScroll(main)
-  iniciarCadenaOfertas(main)
+  document.body.classList.toggle('en-showroom', ruta() === '/')
+  if (ruta() !== '/') {
+    iniciarAnimaciones(main, ruta())
+    iniciarAnimacionScroll(main)
+    iniciarCadenaOfertas(main)
+  }
   if (!minimo) {
     app.append(footer())
     app.append(bottom())
@@ -931,7 +935,11 @@ function categoriaActual(): Categoria | null {
 }
 
 function redireccion(): string | null {
-  const m = ruta().match(/^\/categoria\/(.+)$/)
+  const r = ruta()
+  if (r === '/showroom-3d' || r === '/showroom-3d/') {
+    return '/' + location.search + location.hash
+  }
+  const m = r.match(/^\/categoria\/(.+)$/)
   if (!m || !getDatos()) return null
   const rutaCat = decodeURIComponent(m[1])
   if (Object.values(getDatos()!.categorias).some((c) => c.ruta === rutaCat)) return null
@@ -1048,26 +1056,55 @@ function renderPagina(main: HTMLElement) {
   pagina404(main)
 }
 
+function gondolaDesdeUrl(): GondolaId | null {
+  const desdeQuery = new URLSearchParams(location.search).get('gondola')
+  if (esGondolaId(desdeQuery)) return desdeQuery
+  const hash = location.hash.replace(/^#/, '')
+  const desdeHash = new URLSearchParams(hash).get('gondola')
+  if (esGondolaId(desdeHash)) return desdeHash
+  return null
+}
+
 function paginaInicio(main: HTMLElement) {
   const d = getDatos()!
-  const anim = animaciones()
-  if (anim.heroVideo.activo) {
-    main.append(seccionHeroCine(anim))
-    if (window.scrollY === 0) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' })))
-  } else paginaInicioCarrusel(main)
-  const cont0 = el('div', { class: 'contenedor' })
-  const atajos = el('div', { class: 'atajos atajos-movil' })
-  for (const at of d.config.atajos ?? []) {
-    const a = el('a', { class: 'atajo', href: hrefAtajo(at.href, at.accion) })
-    a.append(icono(at.icono || 'wrench', 22), at.titulo)
-    atajos.append(a)
+  const host = el('div', { class: 'sr-host' })
+  main.append(host)
+
+  let cancelado = false
+  let detenerSuscripcion: (() => void) | null = null
+  let showroomHandle: { dispose: () => void; actualizarCatalogo: (cat: ReturnType<typeof armarCatalogoShowroom>) => void } | null = null
+
+  desmontar = () => {
+    cancelado = true
+    detenerSuscripcion?.()
+    detenerSuscripcion = null
+    showroomHandle?.dispose()
+    showroomHandle = null
   }
-  cont0.append(atajos)
-  main.append(cont0)
-  cont0.append(seccionDepartamentos())
-  main.append(seccionRuedaScroll())
-  const cont = el('div', { class: 'contenedor' })
-  restoInicio(main, cont, anim)
+
+  const catalogoInicial = armarCatalogoShowroom(d)
+  const gondolaInicial = gondolaDesdeUrl()
+
+  void import('./showroom/showroom.ts').then(({ montarShowroom }) => {
+    if (cancelado) return
+    showroomHandle = montarShowroom(host, {
+      catalogoInicial,
+      gondolaInicial,
+      onAgregar(prod) {
+        agregarCarrito(prod.id, undefined, 1)
+        pulso()
+        toast(tx('agregarAviso', { nombre: prod.nombre }), t('verCarrito'), () => abrirCarrito(true))
+      },
+      onAbrirCarrito() {
+        abrirCarrito(true)
+      },
+    })
+    detenerSuscripcion = suscribirCatalogoShowroom((cat) => {
+      showroomHandle?.actualizarCatalogo(cat)
+    })
+  })
+
+  if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
 function paginaInicioCarrusel(main: HTMLElement) {
