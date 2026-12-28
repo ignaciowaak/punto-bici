@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { formatPrecio } from '../../shared/formato.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
+import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
 import { crearEscenaShowroom, V } from './escena-showroom.ts'
 import { detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
 import './showroom.css'
@@ -370,6 +371,20 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   speechJuan.className = 'sr-speech juan'
   speechJuan.setAttribute('aria-label', 'Juan')
   speechJuan.innerHTML = '<span class="who">Juan</span><span class="msg"></span>'
+  const speechNacho = document.createElement('button')
+  speechNacho.type = 'button'
+  speechNacho.className = 'sr-speech nacho'
+  speechNacho.setAttribute('aria-label', 'Nacho')
+  speechNacho.innerHTML = '<span class="who">Nacho</span><span class="msg"></span>'
+
+  const proxTagEl = document.createElement('button')
+  proxTagEl.type = 'button'
+  proxTagEl.className = 'sr-prox-tag'
+  proxTagEl.setAttribute('aria-label', 'Producto destacado cercano')
+  proxTagEl.innerHTML =
+    '<span class="sr-prox-top"><span class="sr-prox-sec" data-prox-sec></span><span class="sr-prox-badge" data-prox-badge style="display:none"></span></span>' +
+    '<span class="sr-prox-name" data-prox-name></span>' +
+    '<span class="sr-prox-price" data-prox-price></span>'
 
   const backdropEl = document.createElement('div')
   backdropEl.className = 'sr-drawer-backdrop'
@@ -396,7 +411,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   attribEl.className = 'sr-attrib'
   attribEl.textContent = 'Showroom base: @ShreyanshChaurasia_13, CC-BY-4.0'
 
-  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, speechNoe, speechJuan, backdropEl, drawerEl, attribEl)
+  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, proxTagEl, speechNoe, speechJuan, speechNacho, backdropEl, drawerEl, attribEl)
   container.innerHTML = ''
   container.appendChild(stage)
 
@@ -778,8 +793,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
   }
 
-  // ---------- Texto flotante estilo juego sobre Noe y Juan (edde6c7, sin popup) ----------
-  const STAFF_LINES: Record<'noe' | 'juan', string[]> = {
+  // ---------- Texto flotante estilo juego sobre Noe, Juan y Nacho (mudo, sin audio) ----------
+  const STAFF_LINES: Record<CharacterId, string[]> = {
     noe: [
       '¡Hola! Soy Noe, bienvenido a Punto Bici 👋',
       'Recorré el salón: arrastrá para mirar y tocá el piso para acercarte.',
@@ -790,15 +805,70 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       '¿Buscás repuestos o service? Tocá una góndola y mirá todo.',
       'Las ofertas están en las islas del centro del salón.',
     ],
+    nacho: [
+      '¡Hola! Soy Nacho, te muestro el local y el taller 🔧',
+      'Acercate a cualquier góndola para ver precios reales al instante.',
+      'Te espero al fondo en el banco de taller si necesitás service.',
+    ],
   }
-  let activeStaff: 'noe' | 'juan' = 'noe'
-  const speech: Record<'noe' | 'juan', HTMLButtonElement> = { noe: speechNoe, juan: speechJuan }
-  const speechIdx: Record<'noe' | 'juan', number> = { noe: 0, juan: 0 }
+  const ALL_CHARS: readonly CharacterId[] = ['noe', 'juan', 'nacho']
+  let activeStaff: CharacterId = 'noe'
+  const speech: Record<CharacterId, HTMLButtonElement> = { noe: speechNoe, juan: speechJuan, nacho: speechNacho }
+  const speechIdx: Record<CharacterId, number> = { noe: 0, juan: 0, nacho: 0 }
+  const speechTypeTimer: Record<CharacterId, number> = { noe: 0, juan: 0, nacho: 0 }
   let speechVisible = false
   const speechV = new THREE.Vector3()
   const speechDir = new THREE.Vector3()
+  let animCtrl: ReturnType<typeof crearAnimadorShowroom> | null = null
 
-  for (const who of ['noe', 'juan'] as const) {
+  function clearSpeechTypewriter(who?: CharacterId) {
+    const list: readonly CharacterId[] = who ? [who] : ALL_CHARS
+    for (const c of list) {
+      if (speechTypeTimer[c]) {
+        window.clearInterval(speechTypeTimer[c])
+        speechTypeTimer[c] = 0
+      }
+    }
+  }
+
+  function speakLine(who: CharacterId, text: string) {
+    clearSpeechTypewriter(who)
+    const el = speech[who]
+    const msg = el.querySelector('.msg')
+    const durationMs = Math.max(1100, Math.min(3400, text.length * 42))
+    animCtrl?.startTalking(who, durationMs)
+
+    if (!msg) return
+    if (animCtrl?.isReducedMotion()) {
+      msg.textContent = text
+      speechSizeDirty = true
+      return
+    }
+    // Clean game-style silent typewriter synced with mouth animation
+    const chars = Array.from(text)
+    let pos = 0
+    const stepMs = Math.max(24, Math.floor(durationMs / Math.max(1, chars.length)))
+    msg.textContent = ''
+    speechTypeTimer[who] = window.setInterval(() => {
+      if (disposed || (mode !== 'interior' && mode !== 'staff') || isDrawerOrCartOpen()) {
+        clearSpeechTypewriter(who)
+        msg.textContent = text
+        animCtrl?.stopTalking(who)
+        return
+      }
+      pos += 2
+      if (pos >= chars.length) {
+        msg.textContent = text
+        speechSizeDirty = true
+        clearSpeechTypewriter(who)
+        animCtrl?.stopTalking(who)
+      } else {
+        msg.textContent = chars.slice(0, pos).join('')
+      }
+    }, stepMs)
+  }
+
+  for (const who of ALL_CHARS) {
     const el = speech[who]
     const msg = el.querySelector('.msg')
     if (msg) msg.textContent = STAFF_LINES[who][0]
@@ -810,48 +880,65 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     })
   }
 
-  function cycleStaffSpeech(who: 'noe' | 'juan' = 'noe') {
-    const key = STAFF_LINES[who] ? who : 'noe'
+  function cycleStaffSpeech(who: CharacterId = 'noe') {
+    const key: CharacterId = STAFF_LINES[who] ? who : 'noe'
     activeStaff = key
     speechIdx[key] = (speechIdx[key] + 1) % STAFF_LINES[key].length
     const el = speech[key]
-    const msg = el.querySelector('.msg')
-    if (msg) msg.textContent = STAFF_LINES[key][speechIdx[key]]
+    const text = STAFF_LINES[key][speechIdx[key]]
     speechSizeDirty = true
     const wasShown = el.classList.contains('show')
     el.classList.remove('show')
     void el.offsetWidth
     if (speechVisible && wasShown) el.classList.add('show')
+    speakLine(key, text)
   }
 
-  // Compatibilidad con la API pública: ya no abre ningún panel, solo cambia el texto flotante.
-  function showStaffDialog(who: 'noe' | 'juan' = 'noe') {
+  // Compatibilidad con la API pública: cambia el texto flotante y sincroniza boca muda.
+  function showStaffDialog(who: CharacterId = 'noe') {
     cycleStaffSpeech(who)
   }
   function hideStaffDialog() {
-    /* sin popup: nada que cerrar */
+    clearSpeechTypewriter()
+    animCtrl?.stopTalking()
   }
 
-  const speechHidden: Record<'noe' | 'juan', boolean> = { noe: false, juan: false }
-  const speechSize: Record<'noe' | 'juan', { w: number; h: number }> = { noe: { w: 0, h: 0 }, juan: { w: 0, h: 0 } }
-  const speechPos: Record<'noe' | 'juan', { x: number; y: number }> = { noe: { x: NaN, y: NaN }, juan: { x: NaN, y: NaN } }
+  const speechHidden: Record<CharacterId, boolean> = { noe: false, juan: false, nacho: false }
+  const speechSize: Record<CharacterId, { w: number; h: number }> = {
+    noe: { w: 0, h: 0 },
+    juan: { w: 0, h: 0 },
+    nacho: { w: 0, h: 0 },
+  }
+  const speechPos: Record<CharacterId, { x: number; y: number }> = {
+    noe: { x: NaN, y: NaN },
+    juan: { x: NaN, y: NaN },
+    nacho: { x: NaN, y: NaN },
+  }
   const speechProj = new THREE.Vector3()
   const placedSpeech: { x: number; y: number; w: number; h: number }[] = [
     { x: 0, y: 0, w: 0, h: 0 },
     { x: 0, y: 0, w: 0, h: 0 },
+    { x: 0, y: 0, w: 0, h: 0 },
   ]
 
+  function whoFromSpeechEl(el: HTMLElement): CharacterId {
+    if (el === speechNoe) return 'noe'
+    if (el === speechJuan) return 'juan'
+    return 'nacho'
+  }
+
   function hideSpeechEl(el: HTMLElement) {
-    const who = el === speechNoe ? 'noe' : 'juan'
+    const who = whoFromSpeechEl(el)
     if (speechHidden[who]) return
     speechHidden[who] = true
     el.classList.remove('show')
     el.style.display = 'none'
     el.style.opacity = '0'
     el.style.pointerEvents = 'none'
+    animCtrl?.stopTalking(who)
   }
   function showSpeechEl(el: HTMLElement) {
-    const who = el === speechNoe ? 'noe' : 'juan'
+    const who = whoFromSpeechEl(el)
     if (!speechHidden[who] && el.classList.contains('show')) return
     speechHidden[who] = false
     el.style.display = ''
@@ -860,8 +947,15 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     if (!el.classList.contains('show')) el.classList.add('show')
   }
 
+  function isDrawerOrCartOpen(): boolean {
+    if (drawerSection) return true
+    if (document.getElementById('drawer-carrito')) return true
+    const cartModal = document.querySelector<HTMLElement>('[data-carrito-abierto="true"], .drawer-carrito.abierto')
+    return Boolean(cartModal)
+  }
+
   function updateSpeech() {
-    const drawerOpen = Boolean(drawerSection) || Boolean(document.getElementById('drawer-carrito'))
+    const drawerOpen = isDrawerOrCartOpen()
     // Solo en el salón libre: nunca sobre la inspección de una góndola ni con el panel o el carrito real abiertos.
     const inside = (mode === 'interior' || mode === 'staff') && !drawerOpen
     speechVisible = inside
@@ -869,14 +963,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const viewW = stage.clientWidth
     const viewH = stage.clientHeight
     camera.getWorldDirection(speechDir)
-    for (const who of ['noe', 'juan'] as const) {
+    for (const who of ALL_CHARS) {
       const el = speech[who]
-      const ref = staffRefs[who]
-      if (!inside || !ref) {
+      const headObj = who === 'nacho' ? escena.getNacho()?.head : staffRefs[who]?.head
+      if (!inside || !headObj) {
         hideSpeechEl(el)
         continue
       }
-      ref.head.getWorldPosition(speechV)
+      headObj.getWorldPosition(speechV)
       speechV.y += 27
       const facing = speechProj.copy(speechV).sub(camera.position).dot(speechDir) > 0
       const p = speechProj.copy(speechV).project(camera)
@@ -895,8 +989,10 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       }
       const w = speechSize[who].w
       const h = speechSize[who].h
-      const spread = isCompact() ? Math.min(w * 0.16, 22) : Math.min(w * 0.42, 70)
-      x += who === 'noe' ? -spread : spread
+      if (who === 'noe' || who === 'juan') {
+        const spread = isCompact() ? Math.min(w * 0.16, 22) : Math.min(w * 0.42, 70)
+        x += who === 'noe' ? -spread : spread
+      }
       for (let i = 0; i < placedCount; i++) {
         const q = placedSpeech[i]
         if (Math.abs(x - q.x) < (w + q.w) / 2 + 4 && Math.abs(y - q.y) < Math.max(h, q.h) + 4) {
@@ -935,6 +1031,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   function openCatalog(id: GondolaId) {
     drawerSection = id
+    animCtrl?.hideProximity()
     const sec = gondolaPorId(id)
     const items = catalogo[id] ?? []
     dEyebrow.textContent = sec?.promo ? 'Promociones vigentes' : sec?.isBikes ? 'Exhibición del salón' : 'Góndola del salón'
@@ -998,6 +1095,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   function setMode(m: ModoCamara) {
     const first = mode === 'loading'
     mode = m
+    if (m !== 'interior') animCtrl?.hideProximity()
     const inStore = m === 'interior' || m === 'section' || m === 'staff'
     navEl.style.display = inStore ? 'flex' : 'none'
     pillEl.classList.toggle('show', m === 'exterior')
@@ -1015,6 +1113,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       setMode('interior')
       setActivePill(null)
       resetWalk(INT.pos, INT.tgt)
+      speakLine('nacho', STAFF_LINES.nacho[0])
     })
   }
 
@@ -1264,6 +1363,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       dinamicos.add(ref.upper)
       dinamicos.add(ref.head)
       dinamicos.add(ref.mouth)
+      ref.eyes.forEach((eye) => dinamicos.add(eye))
       dinamicos.add(ref.rightArm)
       dinamicos.add(ref.leftArm)
     }
@@ -1274,6 +1374,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       dinamicos.add(nacho.torso)
       dinamicos.add(nacho.head)
       dinamicos.add(nacho.mouth)
+      nacho.eyes.forEach((eye) => dinamicos.add(eye))
       dinamicos.add(nacho.armL)
       dinamicos.add(nacho.armR)
       dinamicos.add(nacho.legL)
@@ -1565,6 +1666,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
           return
         }
       }
+      const nachoRef = escena.getNacho()
+      if (nachoRef && ray.intersectObject(nachoRef.root, true).length) {
+        cycleStaffSpeech('nacho')
+        return
+      }
       const staffHit = ray.intersectObjects(staffGroups, true)
       if (staffHit.length) {
         const who = staffHit[0].object.userData.staff
@@ -1615,10 +1721,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
     ray.setFromCamera(ndcFromEvent(e), camera)
     const reviewsRef = escena.getGoogleReviews()
+    const nachoRef = escena.getNacho()
     const hit =
       mode === 'exterior'
         ? ray.intersectObjects(doorMeshes, false).length
         : (reviewsRef ? ray.intersectObjects(reviewsRef.hitMeshes, false).length : 0) ||
+          (nachoRef ? ray.intersectObject(nachoRef.root, true).length : 0) ||
           ray.intersectObjects(staffGroups, true).length ||
           ray.intersectObjects(bikeGroups, true).length ||
           ray.intersectObjects(shelfGroups, true).length
@@ -1682,6 +1790,9 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       cancelAnimationFrame(rafId)
       rafId = 0
     }
+    clearSpeechTypewriter()
+    animCtrl?.dispose()
+    animCtrl = null
     ctxMsg.classList.add('show')
   }
 
@@ -1743,6 +1854,22 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       glow.material.opacity = 0
     }
   }
+
+  animCtrl = crearAnimadorShowroom({
+    camera,
+    stage,
+    floorY: FLOOR,
+    getNacho: escena.getNacho,
+    getEnvAnim: escena.getEnvAnim,
+    getMouths: escena.getMouths,
+    getAbiertoMat: escena.getAbiertoMat,
+    staffRefs,
+    sectionAnchors,
+    getCatalog: () => catalogo,
+    isCompact,
+    proxTagEl,
+    onSelectSection: (id) => focusSection(id),
+  })
 
   let animPrev = 0
   function animate(t: number) {
@@ -1827,18 +1954,10 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
 
     const sec = t * 0.001
-    if (staffRefs.noe) {
-      staffRefs.noe.upper.position.y = 34 + Math.sin(sec * 2.1) * 0.35
-      staffRefs.noe.head.rotation.y = Math.sin(sec * 0.9) * 0.1
-      staffRefs.noe.rightArm.rotation.z = 2.42 + Math.sin(sec * 3.8) * 0.18
-    }
-    if (staffRefs.juan) {
-      staffRefs.juan.upper.position.y = 34 + Math.sin(sec * 1.9 + 1.2) * 0.35
-      staffRefs.juan.head.rotation.y = Math.sin(sec * 0.8 + 0.8) * 0.09
-      staffRefs.juan.rightArm.rotation.x = -0.35 + Math.sin(sec * 1.8) * 0.08
-    }
+    const drawerOpen = isDrawerOrCartOpen()
 
     camera.lookAt(camTarget)
+    animCtrl?.update(dtFrame, sec, mode, drawerOpen)
     updateOverlays(t)
     updateWaypointVisibility(t)
     updateSpeech()
@@ -1854,6 +1973,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return
     }
     catalogo = nuevo
+    animCtrl?.invalidateCatalog()
     if (drawerSection) openCatalog(drawerSection)
   }
 
@@ -1917,7 +2037,33 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     goInterior,
     goExterior,
     showStaffDialog,
+    hideStaffDialog,
     goToSpot,
+    animations: {
+      get nachoState(): NachoState {
+        return animCtrl?.getNachoState() ?? 'welcome'
+      },
+      setNachoState(state: NachoState) {
+        animCtrl?.setNachoState(state)
+      },
+      get talking() {
+        return animCtrl?.getTalkingState() ?? { nacho: false, noe: false, juan: false }
+      },
+      startTalking(who: CharacterId, durationMs = 2000) {
+        animCtrl?.startTalking(who, durationMs)
+      },
+      stopTalking(who?: CharacterId) {
+        clearSpeechTypewriter(who)
+        animCtrl?.stopTalking(who)
+      },
+      get reducedMotion() {
+        return animCtrl?.isReducedMotion() ?? false
+      },
+      get proximity() {
+        return animCtrl?.getProximity() ?? { id: null, key: null, distance: Infinity, productName: '', priceText: '', visible: false }
+      },
+      proxTagEl,
+    },
   }
   window.PUNTO_BICI_SHOWROOM = apiPublica
 

@@ -33,6 +33,7 @@ export type StaffRef = {
   upper: THREE.Group
   head: THREE.Group
   mouth: THREE.Mesh
+  eyes: THREE.Group[]
   rightArm: THREE.Group
   leftArm: THREE.Group
   isFemale: boolean
@@ -56,6 +57,7 @@ export function V(x: number, y: number, z: number) {
 export function crearEscenaShowroom(scene: THREE.Scene) {
   const doorMeshes: THREE.Mesh[] = []
   let glowMesh: THREE.Mesh | null = null
+  let abiertoMat: THREE.MeshStandardMaterial | null = null
 
 const FLOOR = 30, CEIL = 189, UPPER = 195;
 const DOOR = new THREE.Vector3(737.7, 72, -814.5);
@@ -606,6 +608,7 @@ function makeShelf(sec: GondolaMeta, { W = 104, H = 88, D = 20, island = false }
   g.userData.highlightAnchor = anchor;
   g.userData.labelAnchor = anchor;
   g.userData.sign = sign;
+  g.userData.signBox = signBox;
   g.userData.island = island;
   shelfGroups.push(g);
   gondolas[sec.id] = g;
@@ -718,12 +721,18 @@ function makeStaffCharacter({ id, name, role, isFemale, poloMat, skinMat, accent
   const skull = new THREE.Mesh(new THREE.SphereGeometry(5.6, 22, 18), skinMat);
   skull.scale.set(0.95, 1.05, 0.96); head.add(skull);
 
-  // Eyes + specular highlights + eyebrows + smile
+  // Eyes + specular highlights (grouped for clean blinking) + eyebrows + smile
+  const eyes: THREE.Group[] = [];
   for (const dx of [-1.95, 1.95]) {
+    const eyeGrp = new THREE.Group();
+    eyeGrp.name = id + (dx < 0 ? '_eye_L' : '_eye_R');
+    eyeGrp.position.set(dx, 0.7, 4.95);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), M.black);
-    eye.position.set(dx, 0.7, 4.95); head.add(eye);
+    eyeGrp.add(eye);
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), M.white);
-    glint.position.set(dx + 0.22, 0.92, 5.52); head.add(glint);
+    glint.position.set(0.22, 0.22, 0.57); eyeGrp.add(glint);
+    head.add(eyeGrp);
+    eyes.push(eyeGrp);
     const brow = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.32, 0.3), M.hairDark);
     brow.position.set(dx, 2.05, 5.05); brow.rotation.z = dx < 0 ? 0.1 : -0.1; head.add(brow);
   }
@@ -803,7 +812,7 @@ function makeStaffCharacter({ id, name, role, isFemale, poloMat, skinMat, accent
   });
 
   staffGroups.push(g);
-  staffRefs[id] = { group: g, upper, head, mouth, rightArm, leftArm, isFemale };
+  staffRefs[id] = { group: g, upper, head, mouth, eyes, rightArm, leftArm, isFemale };
   return g;
 }
 
@@ -1107,8 +1116,15 @@ function buildFacade() {
   // door handles
   for (const x of [733.5, 742.5]) box(1.1, 16, 1.4, M.silver, x, 70, GZ + 1.6, false);
 
-  // ABIERTO on left door leaf
-  const ab = new THREE.Mesh(new THREE.PlaneGeometry(17, 10), new THREE.MeshStandardMaterial({ map: abiertoTex(), roughness: 0.5 }));
+  // ABIERTO on left door leaf (warm subtle pulsing glow driven by animation controller)
+  abiertoMat = new THREE.MeshStandardMaterial({
+    map: abiertoTex(),
+    roughness: 0.45,
+    emissive: new THREE.Color('#ffbe66'),
+    emissiveIntensity: 0.32,
+  });
+  const ab = new THREE.Mesh(new THREE.PlaneGeometry(17, 10), abiertoMat);
+  ab.name = 'cartel_abierto';
   ab.position.set(720, 74, -812.6);
   F.add(ab);
 
@@ -1383,6 +1399,7 @@ function buildInterior() {
     staffRefs,
     doorMeshes,
     getGlow: () => glowMesh,
+    getAbiertoMat: () => abiertoMat,
     getNacho: () => nachoRef,
     getGoogleReviews: () => googleReviewsRef,
     getEnvAnim,

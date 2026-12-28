@@ -6,6 +6,7 @@ export type NachoRig = {
   torso: THREE.Group
   head: THREE.Group
   mouth: THREE.Mesh
+  eyes: THREE.Group[]
   armL: THREE.Group
   armR: THREE.Group
   legL: THREE.Group
@@ -519,14 +520,19 @@ export function buildNachoAndChair(
     head.add(ear)
   }
 
-  // Eyes + glints + eyebrows
+  // Eyes + glints (grouped per eye for clean blinking) + eyebrows
+  const eyes: THREE.Group[] = []
   for (const dx of [-1.95, 1.95]) {
+    const eyeGrp = new THREE.Group()
+    eyeGrp.name = dx < 0 ? 'nacho_eye_L' : 'nacho_eye_R'
+    eyeGrp.position.set(dx, 0.75, 4.95)
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), M.black)
-    eye.position.set(dx, 0.75, 4.95)
-    head.add(eye)
+    eyeGrp.add(eye)
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), M.white)
-    glint.position.set(dx + 0.22, 0.97, 5.52)
-    head.add(glint)
+    glint.position.set(0.22, 0.22, 0.57)
+    eyeGrp.add(glint)
+    head.add(eyeGrp)
+    eyes.push(eyeGrp)
     const brow = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.34, 0.3), hairNacho)
     brow.position.set(dx, 2.1, 5.05)
     brow.rotation.z = dx < 0 ? 0.08 : -0.08
@@ -725,6 +731,7 @@ export function buildNachoAndChair(
     torso,
     head,
     mouth,
+    eyes,
     armL,
     armR,
     legL,
