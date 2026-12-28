@@ -316,12 +316,17 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const Q = new URLSearchParams(location.search)
   const EXP_CUSTOM = Q.has('exp')
   const EXP_OVERRIDE = +(Q.get('exp') || 0.98)
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  // DPR: móvil (<= 768px) tope 1.5, escritorio tope 2. Se reevalúa en resize.
+  const esMovil = () => window.innerWidth <= 768
+  const dprObjetivo = () => Math.min(window.devicePixelRatio || 1, esMovil() ? 1.5 : 2)
+  let speechSizeDirty = true
+  renderer.setPixelRatio(dprObjetivo())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = EXP_CUSTOM ? EXP_OVERRIDE : 0.98
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  // three@0.188 eliminó PCFSoftShadowMap (caía a PCFShadowMap con warning): mismo resultado visual sin warning.
+  renderer.shadowMap.type = THREE.PCFShadowMap
 
   // DOM overlays dentro de .sr-stage (UX/UI Valentino 69683d5 + Viñeta Colorista 7f46b4e)
   const vignetteEl = document.createElement('div')
@@ -440,7 +445,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   sun.position.set(1250, 700, -250)
   sun.target.position.set(690, 100, -1000)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  const sombraMovil = esMovil()
+  sun.shadow.mapSize.set(sombraMovil ? 1024 : 2048, sombraMovil ? 1024 : 2048)
   Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 3000 })
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.6
@@ -451,7 +457,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   ceilKey.position.set(665, 185, -1040)
   ceilKey.target.position.set(665, 30, -1180)
   ceilKey.castShadow = true
-  ceilKey.shadow.mapSize.set(2048, 2048)
+  ceilKey.shadow.mapSize.set(sombraMovil ? 1024 : 2048, sombraMovil ? 1024 : 2048)
   ceilKey.shadow.camera.near = 20
   ceilKey.shadow.camera.far = 660
   ceilKey.shadow.bias = -0.0005
@@ -463,7 +469,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   counterSpot.position.set(665, 185, -1240)
   counterSpot.target.position.set(665, 52, -1334)
   counterSpot.castShadow = true
-  counterSpot.shadow.mapSize.set(1024, 1024)
+  counterSpot.shadow.mapSize.set(sombraMovil ? 512 : 1024, sombraMovil ? 512 : 1024)
   counterSpot.shadow.camera.near = 15
   counterSpot.shadow.camera.far = 480
   counterSpot.shadow.bias = -0.0005
@@ -509,7 +515,10 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const resize = () => {
     const w = Math.max(1, stage.clientWidth)
     const h = Math.max(1, stage.clientHeight)
+    const dpr = dprObjetivo()
+    if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr)
     renderer.setSize(w, h, false)
+    speechSizeDirty = true
     camera.aspect = w / h
     camera.updateProjectionMatrix()
   }
@@ -718,6 +727,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const el = speech[key]
     const msg = el.querySelector('.msg')
     if (msg) msg.textContent = STAFF_LINES[key][speechIdx[key]]
+    speechSizeDirty = true
     const wasShown = el.classList.contains('show')
     el.classList.remove('show')
     void el.offsetWidth
@@ -732,13 +742,28 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     /* sin popup: nada que cerrar */
   }
 
+  const speechHidden: Record<'noe' | 'juan', boolean> = { noe: false, juan: false }
+  const speechSize: Record<'noe' | 'juan', { w: number; h: number }> = { noe: { w: 0, h: 0 }, juan: { w: 0, h: 0 } }
+  const speechPos: Record<'noe' | 'juan', { x: number; y: number }> = { noe: { x: NaN, y: NaN }, juan: { x: NaN, y: NaN } }
+  const speechProj = new THREE.Vector3()
+  const placedSpeech: { x: number; y: number; w: number; h: number }[] = [
+    { x: 0, y: 0, w: 0, h: 0 },
+    { x: 0, y: 0, w: 0, h: 0 },
+  ]
+
   function hideSpeechEl(el: HTMLElement) {
+    const who = el === speechNoe ? 'noe' : 'juan'
+    if (speechHidden[who]) return
+    speechHidden[who] = true
     el.classList.remove('show')
     el.style.display = 'none'
     el.style.opacity = '0'
     el.style.pointerEvents = 'none'
   }
   function showSpeechEl(el: HTMLElement) {
+    const who = el === speechNoe ? 'noe' : 'juan'
+    if (!speechHidden[who] && el.classList.contains('show')) return
+    speechHidden[who] = false
     el.style.display = ''
     el.style.opacity = ''
     el.style.pointerEvents = ''
@@ -750,7 +775,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     // Solo en el salón libre: nunca sobre la inspección de una góndola ni con el panel o el carrito real abiertos.
     const inside = (mode === 'interior' || mode === 'staff') && !drawerOpen
     speechVisible = inside
-    const placed: { x: number; y: number; w: number; h: number }[] = []
+    let placedCount = 0
     const viewW = stage.clientWidth
     const viewH = stage.clientHeight
     camera.getWorldDirection(speechDir)
@@ -763,21 +788,27 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       }
       ref.head.getWorldPosition(speechV)
       speechV.y += 27
-      const facing = speechV.clone().sub(camera.position).dot(speechDir) > 0
-      const p = speechV.clone().project(camera)
+      const facing = speechProj.copy(speechV).sub(camera.position).dot(speechDir) > 0
+      const p = speechProj.copy(speechV).project(camera)
       const offscreen = !facing || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.88 || p.y < -0.85 || p.y > 0.88
       if (offscreen) {
         hideSpeechEl(el)
         continue
       }
+      const wasHidden = speechHidden[who]
       showSpeechEl(el)
       let x = ((p.x + 1) / 2) * viewW
       let y = ((1 - p.y) / 2) * viewH - 6
-      const w = el.offsetWidth || 140
-      const h = el.offsetHeight || 44
+      if (speechSizeDirty || wasHidden || !speechSize[who].w) {
+        speechSize[who].w = el.offsetWidth || 140
+        speechSize[who].h = el.offsetHeight || 44
+      }
+      const w = speechSize[who].w
+      const h = speechSize[who].h
       const spread = isCompact() ? Math.min(w * 0.16, 22) : Math.min(w * 0.42, 70)
       x += who === 'noe' ? -spread : spread
-      for (const q of placed) {
+      for (let i = 0; i < placedCount; i++) {
+        const q = placedSpeech[i]
         if (Math.abs(x - q.x) < (w + q.w) / 2 + 4 && Math.abs(y - q.y) < Math.max(h, q.h) + 4) {
           x = q.x + (who === 'noe' ? -1 : 1) * ((w + q.w) / 2 + 6)
         }
@@ -786,10 +817,20 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       y = Math.max(y, h + 8)
       const headerBottom = isCompact() ? 104 : 68
       if (y < headerBottom + h + 6) y = headerBottom + h + 6
-      placed.push({ x, y, w, h })
-      el.style.left = x.toFixed(1) + 'px'
-      el.style.top = y.toFixed(1) + 'px'
+      const slot = placedSpeech[placedCount++]
+      slot.x = x
+      slot.y = y
+      slot.w = w
+      slot.h = h
+      const prev = speechPos[who]
+      if (!(Math.abs(prev.x - x) <= 0.5) || !(Math.abs(prev.y - y) <= 0.5)) {
+        prev.x = x
+        prev.y = y
+        el.style.left = x.toFixed(1) + 'px'
+        el.style.top = y.toFixed(1) + 'px'
+      }
     }
+    if (speechSizeDirty) speechSizeDirty = false
   }
 
   function setActivePill(_id: string | null) {
@@ -1014,6 +1055,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       escena.buildFacade()
       escena.buildBikeRack()
       buildWaypoints()
+      congelarMatricesEstaticas()
       loadEl.hidden = true
       camera.position.copy(EXT.pos)
       camera.lookAt(EXT.tgt)
@@ -1112,6 +1154,26 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   let currentSpot: SpotId = 'entrada'
   const waypointMeshes: THREE.Group[] = []
   const waypointHits: THREE.Mesh[] = []
+
+  // Objetos 100% estáticos: no recomputar matriz local cada frame. Noe/Juan (upper/head/brazos) y luces siguen dinámicos.
+  function congelarMatricesEstaticas() {
+    const dinamicos = new Set<THREE.Object3D>()
+    for (const who of ['noe', 'juan'] as const) {
+      const ref = staffRefs[who]
+      if (!ref) continue
+      dinamicos.add(ref.upper)
+      dinamicos.add(ref.head)
+      dinamicos.add(ref.rightArm)
+      dinamicos.add(ref.leftArm)
+    }
+    scene.updateMatrixWorld(true)
+    scene.traverse((o) => {
+      if (o === scene || dinamicos.has(o)) return
+      if ((o as THREE.Light).isLight || (o as THREE.Camera).isCamera) return
+      o.updateMatrix()
+      o.matrixAutoUpdate = false
+    })
+  }
 
   function buildWaypoints() {
     if (waypointMeshes.length) return
@@ -1402,6 +1464,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
   }
   const onPointerMove = (e: PointerEvent) => {
+    // En touch no hay cursor: evitar raycast + getBoundingClientRect en cada pointermove del arrastre.
+    if (e.pointerType !== 'mouse') return
     if (e.pointerType === 'mouse') {
       const rect = canvas.getBoundingClientRect()
       ptrNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
@@ -1515,20 +1579,23 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   document.addEventListener('visibilitychange', onVisibility)
 
   // ---------- Overlays & Render loop (9d2d903 + 7f46b4e) ----------
-  function project(v: THREE.Vector3) {
-    const p = v.clone().project(camera)
-    return {
-      x: ((p.x + 1) / 2) * stage.clientWidth,
-      y: ((1 - p.y) / 2) * stage.clientHeight,
-    }
-  }
+  const overlayProj = new THREE.Vector3()
+  const doorPill = new THREE.Vector3(DOOR.x, DOOR.y + 18, DOOR.z)
+  let pillX = NaN
+  let pillY = NaN
 
   function updateOverlays(t: number) {
     const glow = escena.getGlow()
     if (mode === 'exterior') {
-      const p = project(V(DOOR.x, DOOR.y + 18, DOOR.z))
-      pillEl.style.left = `${p.x}px`
-      pillEl.style.top = `${p.y}px`
+      const p = overlayProj.copy(doorPill).project(camera)
+      const px = ((p.x + 1) / 2) * stage.clientWidth
+      const py = ((1 - p.y) / 2) * stage.clientHeight
+      if (!(Math.abs(pillX - px) <= 0.5) || !(Math.abs(pillY - py) <= 0.5)) {
+        pillX = px
+        pillY = py
+        pillEl.style.left = `${px}px`
+        pillEl.style.top = `${py}px`
+      }
       if (glow && glow.material instanceof THREE.MeshBasicMaterial) {
         glow.material.opacity = 0.1 + 0.08 * Math.sin(t / 350)
       }
