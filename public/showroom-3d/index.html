@@ -61,47 +61,15 @@
   #nav button.dark{background:rgba(247,244,238,.94);color:var(--pb-ink);border-color:rgba(20,18,17,.14)}
   #nav button.dark:hover{background:#fff}
 
-  /* Barra flotante de góndolas */
-  #catbar{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));display:none;gap:6px;overflow-x:auto;padding:7px 10px;background:var(--pb-obsidian);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border:1px solid var(--pb-line);border-radius:16px;box-shadow:0 14px 34px rgba(0,0,0,.38);z-index:7;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  #catbar::-webkit-scrollbar{display:none}
-  #catbar button{flex:0 0 auto;border:1px solid transparent;border-radius:999px;padding:0 14px;min-height:36px;font-family:var(--pb-sans);font-size:12.5px;font-weight:700;letter-spacing:.01em;cursor:pointer;background:rgba(247,244,238,.09);color:var(--pb-ivory);transition:background .16s ease,border-color .16s ease,color .16s ease,transform .14s ease;white-space:nowrap}
-  #catbar button:hover{background:rgba(247,244,238,.18);border-color:rgba(247,244,238,.2)}
-  #catbar button:active{transform:scale(.96)}
-  #catbar button.active{background:var(--pb-red);color:#fff;border-color:rgba(255,255,255,.22);box-shadow:0 4px 14px rgba(200,16,46,.42)}
-  #catbar button.promo{background:rgba(200,16,46,.22);color:#FFE28A;border-color:rgba(230,184,76,.55)}
-  #catbar button.promo.active,#catbar button.promo:hover{background:var(--pb-red);color:#fff;border-color:var(--pb-gold)}
-  #catbar button.staff-pill{background:var(--pb-ivory);color:var(--pb-ink);border-color:rgba(20,18,17,.12)}
-  #catbar button.staff-pill.active{background:var(--pb-red);color:#fff;border-color:rgba(255,255,255,.22)}
-
-  /* Globo de diálogo editorial de Noe y Juan */
-  #dialog{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(540px,calc(100vw - 28px));background:#171413;color:var(--pb-ivory);border-radius:18px;box-shadow:0 20px 48px rgba(0,0,0,.52);border:1px solid rgba(247,244,238,.18);border-top:2px solid var(--pb-red);padding:15px 18px 16px;z-index:9;display:none}
-  #dialog::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%) rotate(45deg);width:14px;height:14px;background:#171413;border-right:1px solid rgba(247,244,238,.18);border-bottom:1px solid rgba(247,244,238,.18)}
-  #dialog.show{display:block}
-  .dlg-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-  .dlg-tabs{display:inline-flex;gap:6px;padding:3px;border-radius:999px;background:rgba(247,244,238,.08);border:1px solid rgba(247,244,238,.10)}
-  .dlg-tab{border:0;border-radius:999px;padding:5px 13px 5px 7px;min-height:34px;font-family:var(--pb-sans);font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:#D6D0C8;display:inline-flex;align-items:center;gap:7px;transition:background .16s ease,color .16s ease}
-  .dlg-tab:hover{color:#fff}
-  .dlg-tab .dot{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-family:var(--pb-display);font-style:italic;font-weight:900;font-size:12px;color:#fff;flex:0 0 auto}
-  .dlg-tab.noe .dot{background:var(--pb-red)}
-  .dlg-tab.juan .dot{background:#3B3430;border:1px solid rgba(230,184,76,.6)}
-  .dlg-tab.active{background:var(--pb-red);color:#fff}
-  .dlg-tab.juan.active{background:#2B2623;color:#fff;box-shadow:0 0 0 1px rgba(230,184,76,.5) inset}
-  .dlg-tab.active .dot{background:rgba(255,255,255,.22);color:#fff}
-  .dlg-close{border:1px solid rgba(247,244,238,.14);background:rgba(247,244,238,.08);border-radius:9px;width:36px;height:36px;font-size:18px;font-weight:700;cursor:pointer;color:#E5DFD7;display:grid;place-items:center;transition:background .15s}
-  .dlg-close:hover{background:rgba(247,244,238,.18);color:#fff}
-  .dlg-role{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.14em;color:#FF7A85;margin-bottom:6px}
-  .dlg-role::before{content:"";width:18px;height:2px;border-radius:99px;background:var(--pb-red)}
-  .dlg-text{font-size:14.5px;line-height:1.48;color:var(--pb-ivory);margin:0 0 14px;font-weight:500}
-  .dlg-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .dlg-actions a,.dlg-actions button{border-radius:10px;padding:0 14px;min-height:38px;font-family:var(--pb-sans);font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px;transition:background .16s ease,border-color .16s ease,transform .14s ease}
-  .dlg-actions a:active,.dlg-actions button:active{transform:scale(.97)}
-  .dlg-btn-offers{border:1px solid var(--pb-red);background:var(--pb-red);color:#fff}
-  .dlg-btn-offers:hover{background:var(--pb-red-hover);border-color:var(--pb-red-hover)}
-  .dlg-btn-wa{border:1px solid rgba(247,244,238,.28);background:rgba(247,244,238,.08);color:var(--pb-ivory)}
-  .dlg-btn-wa:hover{background:rgba(247,244,238,.16);border-color:rgba(247,244,238,.48)}
-  .dlg-btn-wa svg{width:15px;height:15px;color:currentColor;flex:0 0 auto}
-  .dlg-btn-dim{border:1px solid transparent;background:transparent;color:#C8C1B8;margin-left:auto}
-  .dlg-btn-dim:hover{color:#fff;background:rgba(247,244,238,.08)}
+  /* Texto flotante estilo juego sobre Noe y Juan (sin popup) */
+  .speech{position:fixed;left:0;top:0;z-index:6;width:max-content;display:none;pointer-events:auto;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;max-width:min(230px,46vw);padding:6px 11px 7px;border-radius:12px;background:rgba(18,16,15,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--pb-ivory);border:1px solid rgba(247,244,238,.20);box-shadow:0 10px 24px rgba(0,0,0,.40);font-family:var(--pb-sans);text-align:center;line-height:1.28;transform:translate(-50%,-100%);transition:opacity .18s ease;will-change:left,top}
+  .speech.show{display:block;animation:speechIn .28s ease-out}
+  .speech .who{display:block;font-family:var(--pb-display);font-style:italic;font-weight:900;font-size:11.5px;letter-spacing:.10em;text-transform:uppercase;color:#FF5A6A;margin-bottom:1px}
+  .speech.juan .who{color:var(--pb-gold)}
+  .speech .msg{display:block;font-size:12.5px;font-weight:600}
+  .speech::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:rgba(18,16,15,.86);border-bottom:0}
+  .speech:active{transform:translate(-50%,-100%) scale(.97)}
+  @keyframes speechIn{from{opacity:0;margin-top:6px}to{opacity:1;margin-top:0}}
 
   /* Backdrop + Drawer de catálogo con fotos reales y carrito */
   #drawer-backdrop{position:fixed;inset:0;background:rgba(12,10,9,.44);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:11;opacity:0;pointer-events:none;transition:opacity .26s ease}
@@ -162,12 +130,8 @@
     #nav{left:12px;top:58px;gap:6px}
     #nav button{min-height:38px;padding:0 11px;font-size:12px}
     #pill{font-size:12.5px;padding:9px 15px}
-    #catbar{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px 8px;border-radius:14px}
-    #catbar button{min-height:38px;padding:0 13px;font-size:12px}
-    #dialog{bottom:calc(70px + env(safe-area-inset-bottom));width:calc(100vw - 20px);padding:13px 14px 14px;border-radius:16px}
-    .dlg-text{font-size:13.5px;margin-bottom:12px}
-    .dlg-actions a,.dlg-actions button{min-height:38px;font-size:12px;padding:0 12px}
-    .dlg-btn-dim{margin-left:0}
+    .speech{max-width:min(190px,46vw);padding:5px 9px 6px}
+    .speech .msg{font-size:11.5px}
     #drawer{width:min(420px,100vw)}
     .thumb{width:62px;height:62px;flex:0 0 62px}
     .item .p{font-size:18px}
@@ -183,27 +147,11 @@
 <div id="pill">Tocar puerta para entrar</div>
 <button id="cartbtn" aria-label="Abrir carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span>Carrito</span><b id="cartn">0</b></button>
 <div id="nav" role="toolbar" aria-label="Controles del salón">
-  <button id="back">← Salón</button>
-  <button id="talkStaff" class="dark">Noe y Juan</button>
+  <button id="back">← Volver al salón</button>
   <button id="exit" class="red">Salir afuera</button>
 </div>
-<div id="dialog" role="dialog" aria-label="Bienvenida Punto Bici">
-  <div class="dlg-top">
-    <div class="dlg-tabs" role="tablist" aria-label="Equipo Punto Bici">
-      <button class="dlg-tab noe active" data-staff="noe" role="tab" aria-selected="true"><span class="dot" aria-hidden="true">N</span>Noe</button>
-      <button class="dlg-tab juan" data-staff="juan" role="tab" aria-selected="false"><span class="dot" aria-hidden="true">J</span>Juan</button>
-    </div>
-    <button class="dlg-close" id="dlgClose" aria-label="Cerrar diálogo">×</button>
-  </div>
-  <div class="dlg-role" id="dlgRole">Atención al cliente · Punto Bici</div>
-  <p class="dlg-text" id="dlgText"></p>
-  <div class="dlg-actions">
-    <button class="dlg-btn-offers" id="dlgOffers">Ver Ofertas</button>
-    <a class="dlg-btn-wa" id="dlgWa" href="https://wa.me/5492233469795?text=Hola%20Punto%20Bici!%20Quiero%20hacer%20una%20consulta." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>Consultar por WhatsApp</a>
-    <button class="dlg-btn-dim" id="dlgDismiss">Cerrar</button>
-  </div>
-</div>
-<nav id="catbar" aria-label="Góndolas del salón"></nav>
+<button type="button" class="speech noe" id="speech-noe" aria-label="Noe"><span class="who">Noe</span><span class="msg"></span></button>
+<button type="button" class="speech juan" id="speech-juan" aria-label="Juan"><span class="who">Juan</span><span class="msg"></span></button>
 <div id="drawer-backdrop" aria-hidden="true"></div>
 <aside id="drawer" aria-label="Catálogo y carrito">
   <header><span class="eyebrow" id="deyebrow">Tu pedido</span><h2 id="dtitle">Carrito</h2><div class="sub" id="dsub"></div><button class="close" id="dclose" aria-label="Cerrar panel">×</button></header>
@@ -1160,37 +1108,79 @@ function makeStaffCharacter({ id, name, role, isFemale, poloMat, skinMat, accent
   return g;
 }
 
-// ---------- staff dialogue ----------
-const STAFF_DIALOG = {
-  noe: {
-    role: 'Noe · Atención al cliente · Punto Bici',
-    text: '¡Hola! ¿Cómo están? Me llamo Noe y esta es la web de Punto Bici. ¡Podés consultarme cualquier cosa!',
-  },
-  juan: {
-    role: 'Juan · Taller & Repuestos · Punto Bici',
-    text: '¡Buenas! Soy Juan, del taller de Punto Bici. Tocá cualquier góndola para ver repuestos, precios y fotos reales, o escribinos por WhatsApp.',
-  },
+// ---------- staff floating speech (game-style overhead text, never a popup) ----------
+const STAFF_LINES = {
+  noe: [
+    '¡Hola! Soy Noe, bienvenido a Punto Bici 👋',
+    'Recorré el salón: arrastrá para mirar y tocá el piso para acercarte.',
+    'Tocá cualquier góndola para ver productos, fotos y precios.',
+  ],
+  juan: [
+    '¡Buenas! Soy Juan, consultame lo que necesites 🚲',
+    '¿Buscás repuestos o service? Tocá una góndola y mirá todo.',
+    'Las ofertas están en las islas del centro del salón.',
+  ],
 };
 let activeStaff = 'noe';
-const dialogEl = document.getElementById('dialog');
-function showStaffDialog(who = 'noe') {
-  activeStaff = STAFF_DIALOG[who] ? who : 'noe';
-  document.getElementById('dlgRole').textContent = STAFF_DIALOG[activeStaff].role;
-  document.getElementById('dlgText').textContent = STAFF_DIALOG[activeStaff].text;
-  for (const b of document.querySelectorAll('.dlg-tab')) {
-    const isAct = b.dataset.staff === activeStaff;
-    b.classList.toggle('active', isAct);
-    b.setAttribute('aria-selected', String(isAct));
+const speech = {};
+const speechIdx = { noe: 0, juan: 0 };
+for (const who of ['noe', 'juan']) {
+  const el = document.getElementById('speech-' + who);
+  el.querySelector('.msg').textContent = STAFF_LINES[who][0];
+  el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  el.addEventListener('pointerup', (e) => e.stopPropagation());
+  el.addEventListener('click', (e) => { e.stopPropagation(); cycleStaffSpeech(who); });
+  speech[who] = el;
+}
+function cycleStaffSpeech(who = 'noe') {
+  who = STAFF_LINES[who] ? who : 'noe';
+  activeStaff = who;
+  speechIdx[who] = (speechIdx[who] + 1) % STAFF_LINES[who].length;
+  const el = speech[who];
+  el.querySelector('.msg').textContent = STAFF_LINES[who][speechIdx[who]];
+  el.classList.remove('show'); void el.offsetWidth;
+  if (speechVisible) el.classList.add('show');
+}
+// Compatibilidad con la API pública: ya no abre ningún panel, solo cambia el texto flotante.
+function showStaffDialog(who = 'noe') { cycleStaffSpeech(who); }
+function hideStaffDialog() { /* sin popup: nada que cerrar */ }
+let speechVisible = false;
+const _speechV = new THREE.Vector3();
+const _speechDir = new THREE.Vector3();
+function updateSpeech() {
+  const inside = mode === 'interior' || mode === 'section' || mode === 'staff';
+  speechVisible = inside;
+  const placed = [];
+  camera.getWorldDirection(_speechDir);
+  for (const who of ['noe', 'juan']) {
+    const el = speech[who];
+    const ref = staffRefs[who];
+    if (!inside || !ref) { el.classList.remove('show'); continue; }
+    ref.head.getWorldPosition(_speechV);
+    _speechV.y += 27; // por encima de la cabeza y de la placa con el nombre
+    const facing = _speechV.clone().sub(camera.position).dot(_speechDir) > 0;
+    const p = _speechV.clone().project(camera);
+    if (!facing || p.z > 1 || p.z < -1) { el.classList.remove('show'); continue; }
+    let x = (p.x + 1) / 2 * innerWidth;
+    let y = (1 - p.y) / 2 * innerHeight - 6;
+    const w = el.offsetWidth || 160, h = el.offsetHeight || 48;
+    // Separar horizontalmente los globos de Noe y Juan para que no se pisen
+    const spread = Math.min(w * 0.42, 70);
+    x += who === 'noe' ? -spread : spread;
+    x = THREE.MathUtils.clamp(x, w / 2 + 6, innerWidth - w / 2 - 6);
+    for (const q of placed) {
+      if (Math.abs(x - q.x) < (w + q.w) / 2 + 4 && Math.abs(y - q.y) < Math.max(h, q.h) + 4) {
+        x = q.x + (who === 'noe' ? -1 : 1) * ((w + q.w) / 2 + 6);
+        x = THREE.MathUtils.clamp(x, w / 2 + 6, innerWidth - w / 2 - 6);
+      }
+    }
+    y = Math.max(y, h + 8);
+    placed.push({ x, y, w, h });
+    el.style.left = x.toFixed(1) + 'px';
+    el.style.top = y.toFixed(1) + 'px';
+    if (!el.classList.contains('show')) el.classList.add('show');
   }
-  dialogEl.classList.add('show');
 }
-function hideStaffDialog() { dialogEl.classList.remove('show'); }
-for (const b of document.querySelectorAll('.dlg-tab')) {
-  b.addEventListener('click', () => showStaffDialog(b.dataset.staff));
-}
-document.getElementById('dlgClose').onclick = hideStaffDialog;
-document.getElementById('dlgDismiss').onclick = hideStaffDialog;
-document.getElementById('dlgOffers').onclick = () => { hideStaffDialog(); focusSection('ofertas'); };
 
 // ---------- load showroom ----------
 const loader = new GLTFLoader();
@@ -1692,36 +1682,8 @@ function buildInterior() {
   setMode('exterior');
 }
 
-// ---------- category selector bar ----------
-const catbar = document.getElementById('catbar');
-const catBtns = new Map();
-{
-  const staffPill = document.createElement('button');
-  staffPill.className = 'staff-pill';
-  staffPill.textContent = 'Noe y Juan';
-  staffPill.onclick = () => focusStaff(activeStaff);
-  catbar.appendChild(staffPill);
-  catBtns.set('__staff', staffPill);
-
-  for (const s of SECTIONS) {
-    const b = document.createElement('button');
-    b.textContent = s.short || s.label;
-    if (s.promo) b.classList.add('promo');
-    b.onclick = () => focusSection(s.id);
-    catbar.appendChild(b);
-    catBtns.set(s.id, b);
-  }
-}
-function setActivePill(id) {
-  for (const [k, b] of catBtns) {
-    const isAct = k === id;
-    b.classList.toggle('active', isAct);
-    b.setAttribute('aria-pressed', String(isAct));
-    if (isAct && b.scrollIntoView) {
-      b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }
-}
+// ---------- category bar removed: navegación solo por góndolas 3D ----------
+function setActivePill(_id) { /* barra inferior eliminada a pedido */ }
 
 // ---------- camera choreography ----------
 let mode = 'loading';
@@ -1870,7 +1832,6 @@ function setMode(m) {
   mode = m;
   const inStore = (m === 'interior' || m === 'section' || m === 'staff');
   document.getElementById('nav').style.display = inStore ? 'flex' : 'none';
-  catbar.style.display = inStore ? 'flex' : 'none';
   document.getElementById('pill').classList.toggle('show', m === 'exterior');
   applyLighting(m, first);
   window.__mode = m;
@@ -1884,7 +1845,7 @@ function enterStore() {
     camBasePos.copy(INT.pos); camBaseTgt.copy(INT.tgt);
     setMode('interior');
     setActivePill(null);
-    showStaffDialog('noe');
+    resetWalk(INT.pos, INT.tgt);
   });
 }
 function goInterior() {
@@ -1896,11 +1857,12 @@ function goInterior() {
   flyTo(INT.pos, INT.tgt, 1150, interiorVia(camera.position, INT.pos), () => {
     camBasePos.copy(INT.pos); camBaseTgt.copy(INT.tgt);
     setMode('interior');
+    resetWalk(INT.pos, INT.tgt);
   });
 }
 function goExterior() {
   closeDrawer();
-  hideStaffDialog();
+  walkOn = false;
   focusedKey = null;
   setActivePill(null);
   setMode('moving');
@@ -1925,11 +1887,10 @@ function focusStaff(who = 'noe') {
   flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
     camBasePos.copy(pos); camBaseTgt.copy(tgt);
     setMode('staff');
-    showStaffDialog(who);
   });
 }
 function focusSection(id, bikeObj = null) {
-  hideStaffDialog();
+  walkOn = false;
   const compact = isCompact();
   if (id === 'bicicletas') {
     const bk = bikeObj || bikeGroups[0];
@@ -1981,6 +1942,199 @@ addEventListener('pointermove', (e) => {
   ptrNdc.y = (e.clientY / innerHeight) * 2 - 1;
 }, { passive: true });
 
+// ---------- navegación interior: caminar + mirar, acotada al salón ----------
+const EYE_Y = INT.pos.y; // altura de ojos (~1,65 m sobre el piso)
+const PITCH_MIN = THREE.MathUtils.degToRad(-22);
+const PITCH_MAX = THREE.MathUtils.degToRad(22);
+const LOOK_DIST = 260;
+const PAD = 11;
+// Límites exteriores del piso caminable (separado de paredes y góndolas laterales)
+const WALK_BOUNDS = { minX: 479 + PAD, maxX: 852 - PAD, maxZ: -826 - PAD, minZ: -1481 + PAD };
+// Obstáculos: islas centrales, bicis de exhibición y mostrador + zona de Noe y Juan
+const WALK_OBSTACLES = [
+  { minX: 569, maxX: 643, minZ: -1093, maxZ: -1067 },
+  { minX: 687, maxX: 761, minZ: -1093, maxZ: -1067 },
+  { minX: 497, maxX: 573, minZ: -915, maxZ: -855 },
+  { minX: 757, maxX: 833, minZ: -915, maxZ: -855 },
+  { minX: 762, maxX: 838, minZ: -1454, maxZ: -1396 },
+  { minX: 596, maxX: 734, minZ: -1481, maxZ: -1299 },
+].map(b => ({ minX: b.minX - PAD, maxX: b.maxX + PAD, minZ: b.minZ - PAD, maxZ: b.maxZ + PAD }));
+
+let walkOn = false;
+const walk = { x: INT.pos.x, z: INT.pos.z, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, goal: null };
+const walkKeys = new Set();
+
+function clampWalk(x, z) {
+  x = THREE.MathUtils.clamp(x, WALK_BOUNDS.minX, WALK_BOUNDS.maxX);
+  z = THREE.MathUtils.clamp(z, WALK_BOUNDS.minZ, WALK_BOUNDS.maxZ);
+  for (let it = 0; it < 3; it++) {
+    for (const b of WALK_OBSTACLES) {
+      if (x <= b.minX || x >= b.maxX || z <= b.minZ || z >= b.maxZ) continue;
+      const dl = x - b.minX, dr = b.maxX - x, dn = z - b.minZ, df = b.maxZ - z;
+      const m = Math.min(dl, dr, dn, df);
+      if (m === dl) x = b.minX; else if (m === dr) x = b.maxX; else if (m === dn) z = b.minZ; else z = b.maxZ;
+    }
+    x = THREE.MathUtils.clamp(x, WALK_BOUNDS.minX, WALK_BOUNDS.maxX);
+    z = THREE.MathUtils.clamp(z, WALK_BOUNDS.minZ, WALK_BOUNDS.maxZ);
+  }
+  return [x, z];
+}
+function walkAnglesFrom(pos, tgt) {
+  const dx = tgt.x - pos.x, dy = tgt.y - pos.y, dz = tgt.z - pos.z;
+  return { yaw: Math.atan2(dx, -dz), pitch: THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)), PITCH_MIN, PITCH_MAX) };
+}
+function resetWalk(pos, tgt) {
+  const [x, z] = clampWalk(pos.x, pos.z);
+  const a = walkAnglesFrom(pos, tgt);
+  Object.assign(walk, { x, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null });
+  walkOn = true;
+}
+function syncWalkFromCamera() {
+  const [x, z] = clampWalk(camera.position.x, camera.position.z);
+  const a = walkAnglesFrom(camera.position, camTarget);
+  Object.assign(walk, { x, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null });
+  walkOn = true;
+}
+function canNavigate() {
+  return !tween && (mode === 'interior' || mode === 'section' || mode === 'staff');
+}
+// Si estamos enfocando una góndola y el usuario empieza a moverse, pasa a modo salón libre.
+function ensureWalk() {
+  if (walkOn && mode === 'interior') return;
+  if (mode === 'section' || mode === 'staff') {
+    focusedKey = null;
+    closeDrawer();
+    setMode('interior');
+  }
+  syncWalkFromCamera();
+}
+function lookBy(dx, dy) {
+  if (!canNavigate()) return;
+  ensureWalk();
+  const k = (isCompact() ? 0.0052 : 0.0042);
+  walk.yawT -= dx * k;
+  walk.pitchT = THREE.MathUtils.clamp(walk.pitchT + dy * k * 0.8, PITCH_MIN, PITCH_MAX);
+}
+function moveWalk(forward, strafe) {
+  if (!canNavigate()) return;
+  ensureWalk();
+  const fx = Math.sin(walk.yawT), fz = -Math.cos(walk.yawT);
+  const rx = Math.cos(walk.yawT), rz = Math.sin(walk.yawT);
+  const bx = walk.goal ? walk.goal[0] : walk.x;
+  const bz = walk.goal ? walk.goal[1] : walk.z;
+  walk.goal = clampWalk(bx + fx * forward + rx * strafe, bz + fz * forward + rz * strafe);
+}
+function walkToPoint(x, z) {
+  if (!canNavigate()) return;
+  ensureWalk();
+  walk.goal = clampWalk(x, z);
+}
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR);
+const floorHit = new THREE.Vector3();
+function tapFloorOrStep(ndc) {
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.ray.intersectPlane(floorPlane, floorHit);
+  if (hit && floorHit.z < -815 && floorHit.z > -1502 && floorHit.x > 458 && floorHit.x < 873) {
+    walkToPoint(floorHit.x, floorHit.z);
+  } else {
+    moveWalk(70, 0); // toque fuera del piso visible: un paso adelante
+  }
+}
+function updateWalk(dt) {
+  // teclado
+  if (walkKeys.size && canNavigate()) {
+    const sp = 150 * dt;
+    let f = 0, st = 0;
+    if (walkKeys.has('w') || walkKeys.has('arrowup')) f += sp;
+    if (walkKeys.has('s') || walkKeys.has('arrowdown')) f -= sp;
+    if (walkKeys.has('d') || walkKeys.has('arrowright')) st += sp;
+    if (walkKeys.has('a') || walkKeys.has('arrowleft')) st -= sp;
+    if (f || st) moveWalk(f, st);
+  }
+  const kl = 1 - Math.pow(0.0005, dt); // suavizado independiente del framerate
+  walk.yaw += (walk.yawT - walk.yaw) * kl;
+  walk.pitch += (walk.pitchT - walk.pitch) * kl;
+  if (walk.goal) {
+    const dx = walk.goal[0] - walk.x, dz = walk.goal[1] - walk.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.4) { walk.x = walk.goal[0]; walk.z = walk.goal[1]; walk.goal = null; }
+    else {
+      const step = Math.min(d, Math.max(d * kl, 0) , 260 * dt + d * kl * 0.5);
+      const nx = walk.x + dx / d * Math.min(step, d);
+      const nz = walk.z + dz / d * Math.min(step, d);
+      const [cx, cz] = clampWalk(nx, nz);
+      // si un obstáculo bloquea el paso, cortar el objetivo
+      if (Math.hypot(cx - nx, cz - nz) > 0.01 && Math.hypot(cx - walk.x, cz - walk.z) < 0.3) walk.goal = null;
+      walk.x = cx; walk.z = cz;
+    }
+  }
+  const cp = Math.cos(walk.pitch);
+  camera.position.set(walk.x, EYE_Y + Math.sin(performance.now() * 0.0011) * 0.25, walk.z);
+  camTarget.set(
+    walk.x + Math.sin(walk.yaw) * cp * LOOK_DIST,
+    camera.position.y + Math.sin(walk.pitch) * LOOK_DIST,
+    walk.z - Math.cos(walk.yaw) * cp * LOOK_DIST
+  );
+  camBasePos.copy(camera.position);
+  camBaseTgt.copy(camTarget);
+}
+
+// punteros: arrastre = mirar, pellizco = avanzar/retroceder
+const navPtrs = new Map();
+let navDrag = null;
+let pinchDist = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  navPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (navPtrs.size === 1) navDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, button: e.button };
+  if (navPtrs.size === 2) {
+    const [a, b] = [...navPtrs.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    if (navDrag) navDrag.moved = true;
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = navPtrs.get(e.pointerId);
+  if (!p) return;
+  const px = p.x, py = p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (!canNavigate()) return;
+  if (navPtrs.size >= 2) {
+    const [a, b] = [...navPtrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0) moveWalk((d - pinchDist) * 0.9, 0);
+    pinchDist = d;
+    return;
+  }
+  if (!navDrag || navDrag.id !== e.pointerId || navDrag.button === 2) return;
+  if (!navDrag.moved && Math.hypot(e.clientX - navDrag.x, e.clientY - navDrag.y) <= 8) return;
+  navDrag.moved = true;
+  lookBy(e.clientX - px, e.clientY - py);
+  canvas.style.cursor = 'grabbing';
+});
+function endNavPtr(e) {
+  navPtrs.delete(e.pointerId);
+  if (navPtrs.size < 2) pinchDist = 0;
+  if (navDrag && navDrag.id === e.pointerId) navDrag = null;
+}
+canvas.addEventListener('pointerup', endNavPtr);
+canvas.addEventListener('pointercancel', endNavPtr);
+canvas.addEventListener('wheel', (e) => {
+  if (!canNavigate()) return;
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY;
+  moveWalk(THREE.MathUtils.clamp(-dy * 0.35, -60, 60), 0);
+}, { passive: false });
+window.addEventListener('keydown', (ev) => {
+  const k = ev.key.toLowerCase();
+  if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return;
+  if (!canNavigate()) return;
+  if (ev.target && /input|textarea/i.test(ev.target.tagName)) return;
+  ev.preventDefault();
+  walkKeys.add(k);
+});
+window.addEventListener('keyup', (ev) => walkKeys.delete(ev.key.toLowerCase()));
+window.addEventListener('blur', () => walkKeys.clear());
+
 // ---------- overlays & picking ----------
 const pill = document.getElementById('pill');
 function project(v) {
@@ -1999,9 +2153,12 @@ function updateOverlays(t) {
 
 const ray = new THREE.Raycaster();
 let downAt = null;
-canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY, e.pointerId]; });
 canvas.addEventListener('pointerup', (e) => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) return;
+  if (!downAt || downAt[2] !== e.pointerId) return;
+  const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8;
+  downAt = null;
+  if (moved || navPtrs.size > 0) return; // arrastre o pellizco: nunca dispara click
   const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   if (mode === 'exterior') {
@@ -2010,7 +2167,7 @@ canvas.addEventListener('pointerup', (e) => {
     const staffHit = ray.intersectObjects(staffGroups, true);
     if (staffHit.length) {
       const who = staffHit[0].object.userData.staff;
-      if (who) { focusStaff(who); return; }
+      if (who) { cycleStaffSpeech(who); return; }
     }
     const bikeHit = ray.intersectObjects(bikeGroups, true);
     if (bikeHit.length) {
@@ -2022,8 +2179,9 @@ canvas.addEventListener('pointerup', (e) => {
     const hits = ray.intersectObjects(shelfGroups, true);
     if (hits.length) {
       const id = hits[0].object.userData.section;
-      if (id) focusSection(id);
+      if (id) { focusSection(id); return; }
     }
+    tapFloorOrStep(ndc);
   }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -2204,12 +2362,10 @@ drawerBackdrop.onclick = closeDrawer;
 window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
     if (drawer.classList.contains('open')) closeDrawer();
-    else if (dialogEl.classList.contains('show')) hideStaffDialog();
   }
 });
 document.getElementById('cartbtn').onclick = () => drawer.classList.contains('open') && drawerView === 'cart' ? closeDrawer() : openCart();
 document.getElementById('back').onclick = goInterior;
-document.getElementById('talkStaff').onclick = () => focusStaff(activeStaff);
 document.getElementById('exit').onclick = goExterior;
 updateTotal();
 
@@ -2254,7 +2410,7 @@ window.__shelves = () => shelfGroups.map(g => {
   const b = new THREE.Box3().setFromObject(g);
   return { id: g.userData.section, name: g.name, pos: g.position.toArray().map(v => +v.toFixed(1)), min: b.min.toArray().map(v => +v.toFixed(1)), max: b.max.toArray().map(v => +v.toFixed(1)) };
 });
-window.__state = () => ({ mode, cam: camera.position.toArray(), tgt: camTarget.toArray() });
+window.__state = () => ({ mode, cam: camera.position.toArray(), tgt: camTarget.toArray(), walkOn, walk: { x: walk.x, z: walk.z, yaw: walk.yaw, pitch: walk.pitch, goal: walk.goal } });
 
 // ---------- render loop ----------
 function animate(t) {
@@ -2286,6 +2442,8 @@ function animate(t) {
   scene.fog.color.lerp(gradeGoal.fogColor, lk);
   scene.fog.density += (gradeGoal.fogDensity - scene.fog.density) * lk;
 
+  const dt = Math.min(0.05, Math.max(0.001, (t - (animate.prev || t)) / 1000));
+  animate.prev = t;
   if (tween) {
     const k = Math.max(0, Math.min(1, (t - tween.start) / tween.ms));
     const e = ease(k);
@@ -2296,7 +2454,13 @@ function animate(t) {
     }
     camTarget.lerpVectors(tween.t0, tween.t1, e);
     if (k >= 1) { const d = tween.done; tween = null; d && d(); }
-  } else if (mode === 'exterior' || mode === 'interior' || mode === 'section' || mode === 'staff') {
+  } else if (mode === 'interior' && walkOn) {
+    updateWalk(dt);
+  } else if (mode === 'exterior') {
+    // Exterior 100% estático hasta tocar la puerta
+    camera.position.copy(camBasePos);
+    camTarget.copy(camBaseTgt);
+  } else if (mode === 'section' || mode === 'staff') {
     const s = t * 0.001;
     ptrNdc.sx += (ptrNdc.x - ptrNdc.sx) * 0.05;
     ptrNdc.sy += (ptrNdc.y - ptrNdc.sy) * 0.05;
@@ -2324,6 +2488,7 @@ function animate(t) {
 
   camera.lookAt(camTarget);
   updateOverlays(t);
+  updateSpeech();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
