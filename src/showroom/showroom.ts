@@ -22,13 +22,15 @@ export type ShowroomHandle = {
 }
 
 type ModoCamara = 'loading' | 'exterior' | 'moving' | 'interior' | 'section' | 'staff'
+type PresetLuz = 'exterior' | 'interior' | 'section' | 'staff'
+type PresetGrade = 'exterior' | 'interior' | 'ofertas' | 'staff'
 
 type TweenCamara = {
   p0: THREE.Vector3
   t0: THREE.Vector3
   p1: THREE.Vector3
   t1: THREE.Vector3
-  via: THREE.Vector3 | null
+  curve: THREE.CatmullRomCurve3 | null
   start: number
   ms: number
   done?: () => void
@@ -88,8 +90,10 @@ function crearAccionProducto(
   btn.textContent = 'Agregar'
   btn.addEventListener('click', () => {
     onAgregar?.(p, btn)
+    btn.classList.add('added')
     btn.textContent = 'Agregado ✓'
     window.setTimeout(() => {
+      btn.classList.remove('added')
       btn.textContent = 'Agregar'
     }, 900)
   })
@@ -295,6 +299,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   const stage = document.createElement('section')
   stage.className = 'sr-stage'
+  stage.dataset.grade = 'exterior'
   stage.setAttribute('aria-label', 'Showroom 3D Punto Bici')
 
   const canvas = document.createElement('canvas')
@@ -309,17 +314,23 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   const Q = new URLSearchParams(location.search)
+  const EXP_CUSTOM = Q.has('exp')
+  const EXP_OVERRIDE = +(Q.get('exp') || 0.98)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = +(Q.get('exp') || 0.94)
+  renderer.toneMappingExposure = EXP_CUSTOM ? EXP_OVERRIDE : 0.98
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
-  // DOM overlays dentro de .sr-stage
+  // DOM overlays dentro de .sr-stage (UX/UI Valentino 69683d5 + Viñeta Colorista 7f46b4e)
+  const vignetteEl = document.createElement('div')
+  vignetteEl.className = 'sr-grade-vignette'
+  vignetteEl.setAttribute('aria-hidden', 'true')
+
   const loadEl = document.createElement('div')
   loadEl.className = 'sr-load'
-  loadEl.innerHTML = '<div>Cargando Punto Bici 3D…</div><div class="sr-load-bar"><div class="sr-load-fill"></div></div>'
+  loadEl.innerHTML = '<div>Cargando Punto Bici…</div><div class="sr-load-bar"><div class="sr-load-fill"></div></div>'
   const loadFill = loadEl.querySelector<HTMLElement>('.sr-load-fill')!
 
   const ctxMsg = document.createElement('div')
@@ -333,6 +344,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   const navEl = document.createElement('div')
   navEl.className = 'sr-nav'
+  navEl.setAttribute('role', 'toolbar')
+  navEl.setAttribute('aria-label', 'Controles del salón')
   const btnBack = document.createElement('button')
   btnBack.type = 'button'
   btnBack.textContent = '← Vista general'
@@ -353,33 +366,36 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   dialogEl.innerHTML = `
     <div class="sr-dlg-top">
       <div class="sr-dlg-tabs">
-        <button type="button" class="sr-dlg-tab noe active" data-staff="noe"><span class="sr-dot"></span>Noe · Atención</button>
-        <button type="button" class="sr-dlg-tab juan" data-staff="juan"><span class="sr-dot"></span>Juan · Taller</button>
+        <button type="button" class="sr-dlg-tab noe active" data-staff="noe"><span class="sr-dot">N</span>Noe · Atención</button>
+        <button type="button" class="sr-dlg-tab juan" data-staff="juan"><span class="sr-dot">J</span>Juan · Taller</button>
       </div>
       <button type="button" class="sr-dlg-close" aria-label="Cerrar diálogo">×</button>
     </div>
     <div class="sr-dlg-role"></div>
     <p class="sr-dlg-text"></p>
     <div class="sr-dlg-actions">
-      <button type="button" class="sr-primary" data-sr-offers>Ver Ofertas</button>
-      <a href="${conBase('/productos')}">Ver catálogo completo</a>
-      <button type="button" data-sr-dismiss>Seguir recorriendo</button>
+      <button type="button" class="sr-dlg-btn-offers" data-sr-offers>Ver Ofertas</button>
+      <a class="sr-dlg-btn-cat" href="${conBase('/productos')}">Ver catálogo completo</a>
+      <button type="button" class="sr-dlg-btn-dim" data-sr-dismiss>Cerrar</button>
     </div>
   `
 
-  const catbarEl = document.createElement('div')
+  const catbarEl = document.createElement('nav')
   catbarEl.className = 'sr-catbar'
-  catbarEl.setAttribute('aria-label', 'Góndolas del local')
+  catbarEl.setAttribute('aria-label', 'Góndolas del salón')
+
+  const backdropEl = document.createElement('div')
+  backdropEl.className = 'sr-drawer-backdrop'
+  backdropEl.setAttribute('aria-hidden', 'true')
 
   const drawerEl = document.createElement('aside')
   drawerEl.className = 'sr-drawer'
   drawerEl.setAttribute('aria-label', 'Productos de la góndola')
   drawerEl.innerHTML = `
     <header>
-      <div>
-        <h2 data-sr-dtitle>Góndola</h2>
-        <div class="sr-sub" data-sr-dsub>Fotos y precios reales de Punto Bici</div>
-      </div>
+      <span class="sr-eyebrow" data-sr-eyebrow>Góndola del salón</span>
+      <h2 data-sr-dtitle>Góndola</h2>
+      <div class="sr-sub" data-sr-dsub>Fotos y precios reales de Punto Bici</div>
       <button type="button" class="sr-close" aria-label="Cerrar panel">×</button>
     </header>
     <div class="sr-list" data-sr-list></div>
@@ -393,27 +409,51 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   attribEl.className = 'sr-attrib'
   attribEl.textContent = 'Showroom base: @ShreyanshChaurasia_13, CC-BY-4.0'
 
-  stage.append(loadEl, ctxMsg, pillEl, navEl, dialogEl, catbarEl, drawerEl, attribEl)
+  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, dialogEl, catbarEl, backdropEl, drawerEl, attribEl)
   container.innerHTML = ''
   container.appendChild(stage)
 
   const dlgRole = dialogEl.querySelector<HTMLElement>('.sr-dlg-role')!
   const dlgText = dialogEl.querySelector<HTMLElement>('.sr-dlg-text')!
+  const dEyebrow = drawerEl.querySelector<HTMLElement>('[data-sr-eyebrow]')!
   const dTitle = drawerEl.querySelector<HTMLElement>('[data-sr-dtitle]')!
   const dSub = drawerEl.querySelector<HTMLElement>('[data-sr-dsub]')!
   const dList = drawerEl.querySelector<HTMLElement>('[data-sr-list]')!
   const dClose = drawerEl.querySelector<HTMLButtonElement>('.sr-close')!
   const dCartBtn = drawerEl.querySelector<HTMLButtonElement>('.sr-foot-cta')!
 
-  // ---------- Scene, environment & lighting (fiel a e56b0c5) ----------
+  // ---------- Scene, Color Grading (7f46b4e) & Warm Lighting Rig (9d2d903) ----------
+  const GRADE_BG_EXT = new THREE.Color('#d9e1e8')
+  const GRADE_BG_INT = new THREE.Color('#171412')
+  const GRADE_FOG_EXT = new THREE.Color('#d9e1e8')
+  const GRADE_FOG_INT = new THREE.Color('#1d1713')
+  const GRADE_FOG_CRIMSON = new THREE.Color('#211212')
+  const gradeGoal: {
+    exp: number
+    bg: THREE.Color
+    fogColor: THREE.Color
+    fogDensity: number
+    preset: PresetGrade
+  } = {
+    exp: EXP_CUSTOM ? EXP_OVERRIDE : 0.98,
+    bg: GRADE_BG_EXT.clone(),
+    fogColor: GRADE_FOG_EXT.clone(),
+    fogDensity: 0.00014,
+    preset: 'exterior',
+  }
+
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#d6e2ef')
+  const bgColor = GRADE_BG_EXT.clone()
+  const fog = new THREE.FogExp2(GRADE_FOG_EXT, 0.00014)
+  scene.background = bgColor
+  scene.fog = fog
+
   let pmrem = new THREE.PMREMGenerator(renderer)
   let envRT = pmrem.fromScene(new RoomEnvironment(), 0.04)
   scene.environment = envRT.texture
   scene.environmentIntensity = +(Q.get('env') || 0.34)
 
-  const hemi = new THREE.HemisphereLight(0xfff7ec, 0x8e867d, 0.55)
+  const hemi = new THREE.HemisphereLight(0xfff7ec, 0x8e867d, 0.62)
   scene.add(hemi)
 
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.35)
@@ -426,50 +466,61 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   sun.shadow.normalBias = 0.6
   scene.add(sun, sun.target)
 
-  const ceilKey = new THREE.SpotLight(0xfff6e9, 0, 720, Math.PI * 0.44, 0.55, 1.15)
+  // Ceiling interior shadow-casting spotlights + warm fill + dynamic track accent + rim (9d2d903)
+  const ceilKey = new THREE.SpotLight(0xffd7a3, 0, 740, Math.PI * 0.45, 0.62, 1.18)
   ceilKey.position.set(665, 185, -1040)
   ceilKey.target.position.set(665, 30, -1180)
   ceilKey.castShadow = true
   ceilKey.shadow.mapSize.set(2048, 2048)
   ceilKey.shadow.camera.near = 20
-  ceilKey.shadow.camera.far = 650
-  ceilKey.shadow.bias = -0.0006
-  ceilKey.shadow.normalBias = 0.8
-  ceilKey.shadow.radius = 3.5
+  ceilKey.shadow.camera.far = 660
+  ceilKey.shadow.bias = -0.0005
+  ceilKey.shadow.normalBias = 0.75
+  ceilKey.shadow.radius = 4
   scene.add(ceilKey, ceilKey.target)
 
-  const counterSpot = new THREE.SpotLight(0xfff4e4, 0, 560, Math.PI * 0.36, 0.52, 1.15)
-  counterSpot.position.set(665, 185, -1245)
-  counterSpot.target.position.set(665, 48, -1330)
+  const counterSpot = new THREE.SpotLight(0xffcf94, 0, 580, Math.PI * 0.34, 0.58, 1.16)
+  counterSpot.position.set(665, 185, -1240)
+  counterSpot.target.position.set(665, 52, -1334)
   counterSpot.castShadow = true
   counterSpot.shadow.mapSize.set(1024, 1024)
   counterSpot.shadow.camera.near = 15
   counterSpot.shadow.camera.far = 480
-  counterSpot.shadow.bias = -0.0006
-  counterSpot.shadow.normalBias = 0.7
-  counterSpot.shadow.radius = 3
+  counterSpot.shadow.bias = -0.0005
+  counterSpot.shadow.normalBias = 0.68
+  counterSpot.shadow.radius = 3.5
   scene.add(counterSpot, counterSpot.target)
 
-  const fillFront = new THREE.PointLight(0xfff5e8, 0, 620, 1.25)
+  const focusSpot = new THREE.SpotLight(0xffd699, 0, 420, Math.PI * 0.27, 0.68, 1.25)
+  focusSpot.position.set(665, 185, -1140)
+  focusSpot.target.position.set(665, 68, -1200)
+  focusSpot.castShadow = false
+  scene.add(focusSpot, focusSpot.target)
+
+  const counterRim = new THREE.PointLight(0xffb97a, 0, 420, 1.35)
+  counterRim.position.set(665, 138, -1465)
+  scene.add(counterRim)
+
+  const fillFront = new THREE.PointLight(0xffd59e, 0, 620, 1.28)
   fillFront.position.set(665, 174, -950)
   scene.add(fillFront)
 
-  const fillLeft = new THREE.PointLight(0xfff4e6, 0, 520, 1.3)
+  const fillLeft = new THREE.PointLight(0xffd59e, 0, 520, 1.32)
   fillLeft.position.set(555, 174, -1220)
   scene.add(fillLeft)
 
-  const fillRight = new THREE.PointLight(0xfff4e6, 0, 520, 1.3)
+  const fillRight = new THREE.PointLight(0xffd59e, 0, 520, 1.32)
   fillRight.position.set(775, 174, -1220)
   scene.add(fillRight)
 
-  const fillBack = new THREE.PointLight(0xfff5e8, 0, 520, 1.3)
+  const fillBack = new THREE.PointLight(0xffd59e, 0, 520, 1.32)
   fillBack.position.set(665, 174, -1415)
   scene.add(fillBack)
 
-  const lights = { hemi, sun, ceilKey, counterSpot, fillFront, fillLeft, fillRight, fillBack }
+  const lights = { hemi, sun, ceilKey, counterSpot, focusSpot, counterRim, fillFront, fillLeft, fillRight, fillBack }
 
   const escena = crearEscenaShowroom(scene)
-  const { FLOOR, DOOR, EXT, INT, STAFF_CAM, shelfGroups, gondolas, bikeGroups, staffGroups, staffRefs, doorMeshes } = escena
+  const { FLOOR, CEIL, DOOR, EXT, INT, shelfGroups, gondolas, bikeGroups, staffGroups, staffRefs, doorMeshes } = escena
 
   const camera = new THREE.PerspectiveCamera(42, 1, 1, 8000)
   camera.position.copy(EXT.pos)
@@ -485,13 +536,169 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   resize()
 
   let mode: ModoCamara = 'loading'
+  let lightPreset: PresetLuz = 'exterior'
+  let focusedKey: string | null = null
   let tween: TweenCamara | null = null
   const camTarget = EXT.tgt.clone()
+  const camBasePos = EXT.pos.clone()
+  const camBaseTgt = EXT.tgt.clone()
+  const ptrNdc = { x: 0, y: 0, sx: 0, sy: 0 }
   let activeStaff: 'noe' | 'juan' = 'noe'
   let drawerSection: GondolaId | null = null
   let disposed = false
   let contextLost = false
   let rafId = 0
+
+  const isCompact = () => stage.clientWidth < 680 || camera.aspect < 0.85
+
+  function wantFovFor(m: PresetLuz): number {
+    const c = isCompact()
+    if (m === 'exterior') return c ? 46 : 42
+    if (m === 'staff') return c ? 44 : 38
+    if (m === 'section') return c ? 54 : 48
+    return c ? 52 : 44
+  }
+
+  // Smooth warm lighting targets (~3150K-3400K)
+  const RIM_WARM = new THREE.Color(0xffb97a)
+  const RIM_RED = new THREE.Color(0xff4b3e)
+  const lightGoal = {
+    sun: 2.35,
+    hemi: 0.62,
+    env: +(Q.get('env') || 0.34),
+    ceilKey: 650,
+    counterSpot: 420,
+    focusSpot: 0,
+    counterRim: 0,
+    fillFront: 320,
+    fillLeft: 0,
+    fillRight: 0,
+    fillBack: 0,
+    rimColor: RIM_WARM.clone(),
+    focusPos: V(665, CEIL - 4, -1140),
+    focusTgt: V(665, 68, -1200),
+  }
+
+  function aimFocusSpot(targetVec: THREE.Vector3, trackX: number | null = null) {
+    const tx = trackX != null ? trackX : targetVec.x < 570 ? 525 : targetVec.x > 760 ? 805 : 665
+    const tz = THREE.MathUtils.clamp(targetVec.z + (targetVec.z < -1360 ? 85 : 55), -1410, -890)
+    lightGoal.focusPos.set(tx, CEIL - 4, tz)
+    lightGoal.focusTgt.copy(targetVec)
+  }
+
+  function applyLighting(m: ModoCamara, immediate = false) {
+    if (m === 'moving' || m === 'loading') return
+    lightPreset = m
+    const mult = +(Q.get('il') || 1)
+    const envCustom = Q.has('env')
+    const envOverride = +(Q.get('env') || 0.34)
+
+    if (m === 'exterior') {
+      Object.assign(lightGoal, {
+        sun: 2.35,
+        hemi: 0.62,
+        env: envCustom ? envOverride : 0.34,
+        ceilKey: 650 * mult,
+        counterSpot: 420 * mult,
+        focusSpot: 0,
+        counterRim: 0,
+        fillFront: 320 * mult,
+        fillLeft: 0,
+        fillRight: 0,
+        fillBack: 0,
+      })
+      lightGoal.rimColor.copy(RIM_WARM)
+      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.98
+      gradeGoal.bg.copy(GRADE_BG_EXT)
+      gradeGoal.fogColor.copy(GRADE_FOG_EXT)
+      gradeGoal.fogDensity = 0.00014
+      gradeGoal.preset = 'exterior'
+    } else if (m === 'staff') {
+      Object.assign(lightGoal, {
+        sun: 1.25,
+        hemi: 0.56,
+        env: envCustom ? envOverride : 0.44,
+        ceilKey: 1950 * mult,
+        counterSpot: 2700 * mult,
+        focusSpot: 1950 * mult,
+        counterRim: 960 * mult,
+        fillFront: 940 * mult,
+        fillLeft: 920 * mult,
+        fillRight: 920 * mult,
+        fillBack: 1080 * mult,
+      })
+      lightGoal.rimColor.copy(RIM_RED)
+      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.97
+      gradeGoal.bg.copy(GRADE_BG_INT)
+      gradeGoal.fogColor.copy(GRADE_FOG_CRIMSON)
+      gradeGoal.fogDensity = 0.00018
+      gradeGoal.preset = 'staff'
+    } else if (m === 'section') {
+      const promo = focusedKey === 'ofertas'
+      Object.assign(lightGoal, {
+        sun: 1.3,
+        hemi: 0.56,
+        env: envCustom ? envOverride : 0.45,
+        ceilKey: 2200 * mult,
+        counterSpot: 1650 * mult,
+        focusSpot: 2450 * mult,
+        counterRim: (promo ? 940 : 620) * mult,
+        fillFront: 1050 * mult,
+        fillLeft: 980 * mult,
+        fillRight: 980 * mult,
+        fillBack: 1100 * mult,
+      })
+      lightGoal.rimColor.copy(promo ? RIM_RED : RIM_WARM)
+      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : promo ? 0.98 : 1.0
+      gradeGoal.bg.copy(GRADE_BG_INT)
+      gradeGoal.fogColor.copy(promo ? GRADE_FOG_CRIMSON : GRADE_FOG_INT)
+      gradeGoal.fogDensity = 0.0002
+      gradeGoal.preset = promo ? 'ofertas' : 'interior'
+    } else {
+      Object.assign(lightGoal, {
+        sun: 1.35,
+        hemi: 0.58,
+        env: envCustom ? envOverride : 0.42,
+        ceilKey: 2750 * mult,
+        counterSpot: 2250 * mult,
+        focusSpot: 0,
+        counterRim: 680 * mult,
+        fillFront: 1280 * mult,
+        fillLeft: 1180 * mult,
+        fillRight: 1180 * mult,
+        fillBack: 1300 * mult,
+      })
+      lightGoal.rimColor.copy(RIM_WARM)
+      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 1.02
+      gradeGoal.bg.copy(GRADE_BG_INT)
+      gradeGoal.fogColor.copy(GRADE_FOG_INT)
+      gradeGoal.fogDensity = 0.0002
+      gradeGoal.preset = 'interior'
+    }
+
+    stage.dataset.grade = gradeGoal.preset
+
+    if (immediate) {
+      renderer.toneMappingExposure = gradeGoal.exp
+      bgColor.copy(gradeGoal.bg)
+      fog.color.copy(gradeGoal.fogColor)
+      fog.density = gradeGoal.fogDensity
+      sun.intensity = lightGoal.sun
+      hemi.intensity = lightGoal.hemi
+      scene.environmentIntensity = lightGoal.env
+      ceilKey.intensity = lightGoal.ceilKey
+      counterSpot.intensity = lightGoal.counterSpot
+      focusSpot.intensity = lightGoal.focusSpot
+      counterRim.intensity = lightGoal.counterRim
+      counterRim.color.copy(lightGoal.rimColor)
+      fillFront.intensity = lightGoal.fillFront
+      fillLeft.intensity = lightGoal.fillLeft
+      fillRight.intensity = lightGoal.fillRight
+      fillBack.intensity = lightGoal.fillBack
+      focusSpot.position.copy(lightGoal.focusPos)
+      focusSpot.target.position.copy(lightGoal.focusTgt)
+    }
+  }
 
   // ---------- Category bar ----------
   const catBtns = new Map<string, HTMLButtonElement>()
@@ -530,7 +737,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   actualizarContadoresPills()
 
   function setActivePill(id: string | null) {
-    for (const [k, b] of catBtns) b.classList.toggle('active', k === id)
+    for (const [k, b] of catBtns) {
+      const on = k === id
+      b.classList.toggle('active', on)
+      if (on) b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    }
   }
 
   function showStaffDialog(who: 'noe' | 'juan' = 'noe') {
@@ -550,19 +761,21 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   function closeDrawer() {
     drawerSection = null
     drawerEl.classList.remove('open')
+    backdropEl.classList.remove('open')
   }
 
   function openCatalog(id: GondolaId) {
     drawerSection = id
     const sec = gondolaPorId(id)
     const items = catalogo[id] ?? []
+    dEyebrow.textContent = sec?.promo ? 'Promociones vigentes' : sec?.isBikes ? 'Exhibición del salón' : 'Góndola del salón'
     dTitle.textContent = sec?.label ?? id
-    dSub.textContent = items.length === 1 ? '1 producto disponible' : `${items.length} productos en esta góndola`
+    dSub.textContent = items.length === 1 ? '1 producto disponible' : `${items.length} productos con stock y precio real`
     dList.innerHTML = ''
     if (!items.length) {
       const empty = document.createElement('div')
-      empty.style.cssText = 'padding:18px 0;color:#666;font-size:13px'
-      empty.textContent = 'Sin productos cargados en esta góndola por ahora.'
+      empty.className = 'sr-empty'
+      empty.innerHTML = '<p>Sin productos cargados en esta góndola por ahora.</p>'
       dList.appendChild(empty)
     } else {
       for (const item of items) {
@@ -570,49 +783,67 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       }
     }
     drawerEl.classList.add('open')
+    backdropEl.classList.add('open')
   }
 
   function ease(t: number) {
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
   }
 
-  function flyTo(pos: THREE.Vector3, tgt: THREE.Vector3, ms: number, via: THREE.Vector3 | null, done?: () => void) {
+  function flyTo(
+    pos: THREE.Vector3,
+    tgt: THREE.Vector3,
+    ms: number,
+    via: THREE.Vector3 | THREE.Vector3[] | null,
+    done?: () => void,
+  ) {
+    const pts: THREE.Vector3[] = [camera.position.clone()]
+    if (Array.isArray(via)) {
+      for (const v of via) if (v) pts.push(v.clone())
+    } else if (via) {
+      pts.push(via.clone())
+    }
+    pts.push(pos.clone())
+    const curve = pts.length >= 3 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5) : null
     tween = {
       p0: camera.position.clone(),
       t0: camTarget.clone(),
       p1: pos.clone(),
       t1: tgt.clone(),
-      via: via ? via.clone() : null,
+      curve,
       start: performance.now(),
       ms,
       done,
     }
   }
 
-  function applyLighting(m: ModoCamara) {
-    const inside = m !== 'exterior'
-    const mult = +(Q.get('il') || 1)
-    ceilKey.intensity = inside ? 2900 * mult : 700 * mult
-    counterSpot.intensity = inside ? 2200 * mult : 400 * mult
-    fillFront.intensity = inside ? 1450 * mult : 300 * mult
-    fillLeft.intensity = inside ? 1300 * mult : 0
-    fillRight.intensity = inside ? 1300 * mult : 0
-    fillBack.intensity = inside ? 1400 * mult : 0
+  function interiorVia(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3 | null {
+    const crossSides = (from.x < 610 && to.x > 720) || (from.x > 720 && to.x < 610)
+    const crossIsland = (from.z > -1040 && to.z < -1140) || (from.z < -1140 && to.z > -1040)
+    if (!crossSides && !crossIsland) return null
+    const midX = THREE.MathUtils.clamp((from.x + to.x) * 0.5, 560, 770)
+    const midZ = crossSides ? -970 : -1185
+    return V(midX, Math.max(from.y, to.y, 94), midZ)
   }
 
   function setMode(m: ModoCamara) {
+    const first = mode === 'loading'
     mode = m
     const inStore = m === 'interior' || m === 'section' || m === 'staff'
     navEl.style.display = inStore ? 'flex' : 'none'
     catbarEl.style.display = inStore ? 'flex' : 'none'
     pillEl.classList.toggle('show', m === 'exterior')
-    applyLighting(m)
+    applyLighting(m, first)
   }
 
   function enterStore() {
     if (mode !== 'exterior') return
+    focusedKey = null
     setMode('moving')
-    flyTo(INT.pos, INT.tgt, 2200, V(DOOR.x, 94, -790), () => {
+    applyLighting('interior')
+    flyTo(INT.pos, INT.tgt, 2200, [V(DOOR.x, 96, -775), V(DOOR.x, 92, -830)], () => {
+      camBasePos.copy(INT.pos)
+      camBaseTgt.copy(INT.tgt)
       setMode('interior')
       setActivePill(null)
       showStaffDialog('noe')
@@ -621,24 +852,47 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   function goInterior() {
     closeDrawer()
+    focusedKey = null
     setActivePill(null)
     setMode('moving')
-    flyTo(INT.pos, INT.tgt, 1200, null, () => setMode('interior'))
+    applyLighting('interior')
+    flyTo(INT.pos, INT.tgt, 1150, interiorVia(camera.position, INT.pos), () => {
+      camBasePos.copy(INT.pos)
+      camBaseTgt.copy(INT.tgt)
+      setMode('interior')
+    })
   }
 
   function goExterior() {
     closeDrawer()
     hideStaffDialog()
+    focusedKey = null
     setActivePill(null)
     setMode('moving')
-    flyTo(EXT.pos, EXT.tgt, 2000, V(DOOR.x, 100, -760), () => setMode('exterior'))
+    applyLighting('exterior')
+    flyTo(EXT.pos, EXT.tgt, 2000, [V(DOOR.x, 96, -825), V(DOOR.x, 102, -745)], () => {
+      camBasePos.copy(EXT.pos)
+      camBaseTgt.copy(EXT.tgt)
+      setMode('exterior')
+    })
   }
 
   function focusStaff(who: 'noe' | 'juan' = 'noe') {
     closeDrawer()
+    focusedKey = 'staff:' + who
     setActivePill('__staff')
+    const compact = isCompact()
+    const pos =
+      who === 'juan'
+        ? V(compact ? 678 : 684, compact ? 92 : 88, compact ? -1188 : -1198)
+        : V(compact ? 652 : 646, compact ? 92 : 88, compact ? -1188 : -1198)
+    const tgt = who === 'juan' ? V(686, 78, -1344) : V(644, 78, -1344)
+    aimFocusSpot(tgt, 665)
     setMode('moving')
-    flyTo(STAFF_CAM.pos, STAFF_CAM.tgt, 1200, null, () => {
+    applyLighting('staff')
+    flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
+      camBasePos.copy(pos)
+      camBaseTgt.copy(tgt)
       setMode('staff')
       showStaffDialog(who)
     })
@@ -646,22 +900,28 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   function focusSection(id: GondolaId, bikeObj: THREE.Object3D | null = null) {
     hideStaffDialog()
+    const compact = isCompact()
     if (id === 'bicicletas') {
       const bk = bikeObj || bikeGroups[0]
       if (!bk) {
         openCatalog('bicicletas')
         return
       }
+      focusedKey = 'bicicletas'
       const c = new THREE.Vector3()
       bk.getWorldPosition(c)
       const dir = new THREE.Vector3(665 - c.x, 0, -1100 - c.z).normalize()
-      const pos = c.clone().add(dir.multiplyScalar(92))
-      pos.y = FLOOR + 48
+      const pos = c.clone().add(dir.multiplyScalar(compact ? 98 : 88))
+      pos.y = FLOOR + 44
       const tgt = c.clone()
       tgt.y = FLOOR + 24
+      aimFocusSpot(tgt)
       setActivePill('bicicletas')
       setMode('moving')
-      flyTo(pos, tgt, 1200, null, () => {
+      applyLighting('section')
+      flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
+        camBasePos.copy(pos)
+        camBaseTgt.copy(tgt)
         setMode('section')
         openCatalog('bicicletas')
       })
@@ -672,25 +932,36 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       openCatalog(id)
       return
     }
+    focusedKey = id
     const c = new THREE.Vector3()
     g.getWorldPosition(c)
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion)
-    const dist = g.userData.island ? 108 : 122
+    const isBackWall = !g.userData.island && Math.abs(fwd.z) > 0.7
+    const dist = g.userData.island
+      ? compact ? 116 : 108
+      : isBackWall
+        ? compact ? 120 : 114
+        : compact ? 110 : 104
     const pos = c.clone().add(fwd.multiplyScalar(dist))
-    pos.y = FLOOR + (g.userData.island ? 52 : 62)
+    pos.y = FLOOR + (g.userData.island ? 52 : 60)
     const side = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion)
-    pos.add(side.clone().multiplyScalar(22))
-    const tgt = c.clone().add(side.clone().multiplyScalar(22))
-    tgt.y = FLOOR + (g.userData.island ? 34 : 54)
+    const drawerShift = compact ? 0 : 18
+    pos.add(side.clone().multiplyScalar(drawerShift))
+    const tgt = c.clone().add(side.clone().multiplyScalar(drawerShift))
+    tgt.y = FLOOR + (g.userData.island ? 36 : 56)
+    aimFocusSpot(V(c.x, tgt.y + 8, c.z))
     setActivePill(id)
     setMode('moving')
-    flyTo(pos, tgt, 1200, null, () => {
+    applyLighting('section')
+    flyTo(pos, tgt, 1150, interiorVia(camera.position, pos), () => {
+      camBasePos.copy(pos)
+      camBaseTgt.copy(tgt)
       setMode('section')
       openCatalog(id)
     })
   }
 
-  // ---------- Load GLB ----------
+  // ---------- Load GLB (50ce92c: buildInterior + buildFacade + buildBikeRack) ----------
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)
   const glbUrl = conBase('/showroom-3d/showroom-pb.glb')
@@ -702,13 +973,19 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       scene.add(gltf.scene)
       escena.addBrandOverlays()
       escena.buildInterior()
+      escena.buildFacade()
+      escena.buildBikeRack()
       loadEl.hidden = true
       camera.position.copy(EXT.pos)
       camera.lookAt(EXT.tgt)
+      camBasePos.copy(EXT.pos)
+      camBaseTgt.copy(EXT.tgt)
       setMode('exterior')
       if (opciones.gondolaInicial) {
         camera.position.copy(INT.pos)
         camTarget.copy(INT.tgt)
+        camBasePos.copy(INT.pos)
+        camBaseTgt.copy(INT.tgt)
         setMode('interior')
         focusSection(opciones.gondolaInicial)
       }
@@ -732,7 +1009,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     },
   )
 
-  // ---------- Events & Raycasting ----------
+  // ---------- Events, Parallax & Raycasting ----------
   const ray = new THREE.Raycaster()
   let downAt: [number, number] | null = null
 
@@ -775,6 +1052,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
   }
   const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') {
+      const rect = canvas.getBoundingClientRect()
+      ptrNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
+      ptrNdc.y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1
+    }
     if (mode !== 'exterior' && mode !== 'interior' && mode !== 'section' && mode !== 'staff') {
       canvas.style.cursor = 'default'
       return
@@ -798,6 +1080,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   btnStaff.addEventListener('click', () => focusStaff(activeStaff))
   btnExit.addEventListener('click', goExterior)
   dClose.addEventListener('click', closeDrawer)
+  backdropEl.addEventListener('click', closeDrawer)
   dCartBtn.addEventListener('click', () => {
     closeDrawer()
     opciones.onAbrirCarrito?.()
@@ -875,7 +1158,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
   document.addEventListener('visibilitychange', onVisibility)
 
-  // ---------- Overlays & Render loop ----------
+  // ---------- Overlays & Render loop (9d2d903 + 7f46b4e) ----------
   function project(v: THREE.Vector3) {
     const p = v.clone().project(camera)
     return {
@@ -904,18 +1187,40 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return
     }
     rafId = requestAnimationFrame(animate)
-    const wantFov = mode === 'exterior' ? 42 : 58
-    if (Math.abs(camera.fov - wantFov) > 0.05) {
-      camera.fov += (wantFov - camera.fov) * 0.06
+    const wantFov = wantFovFor(lightPreset)
+    if (Math.abs(camera.fov - wantFov) > 0.04) {
+      camera.fov += (wantFov - camera.fov) * 0.075
       camera.updateProjectionMatrix()
     }
+
+    // Smooth warm lighting transitions (9d2d903)
+    const lk = 0.085
+    sun.intensity += (lightGoal.sun - sun.intensity) * lk
+    hemi.intensity += (lightGoal.hemi - hemi.intensity) * lk
+    scene.environmentIntensity += (lightGoal.env - scene.environmentIntensity) * lk
+    ceilKey.intensity += (lightGoal.ceilKey - ceilKey.intensity) * lk
+    counterSpot.intensity += (lightGoal.counterSpot - counterSpot.intensity) * lk
+    focusSpot.intensity += (lightGoal.focusSpot - focusSpot.intensity) * lk
+    counterRim.intensity += (lightGoal.counterRim - counterRim.intensity) * lk
+    counterRim.color.lerp(lightGoal.rimColor, lk)
+    fillFront.intensity += (lightGoal.fillFront - fillFront.intensity) * lk
+    fillLeft.intensity += (lightGoal.fillLeft - fillLeft.intensity) * lk
+    fillRight.intensity += (lightGoal.fillRight - fillRight.intensity) * lk
+    fillBack.intensity += (lightGoal.fillBack - fillBack.intensity) * lk
+    focusSpot.position.lerp(lightGoal.focusPos, 0.12)
+    focusSpot.target.position.lerp(lightGoal.focusTgt, 0.12)
+
+    // Smooth ACESFilmic iris exposure & atmospheric color grade transitions (7f46b4e)
+    renderer.toneMappingExposure += (gradeGoal.exp - renderer.toneMappingExposure) * lk
+    bgColor.lerp(gradeGoal.bg, lk)
+    fog.color.lerp(gradeGoal.fogColor, lk)
+    fog.density += (gradeGoal.fogDensity - fog.density) * lk
+
     if (tween) {
-      const k = Math.min(1, (t - tween.start) / tween.ms)
+      const k = Math.max(0, Math.min(1, (t - tween.start) / tween.ms))
       const e = ease(k)
-      if (tween.via) {
-        const a = tween.p0.clone().lerp(tween.via, e)
-        const b = tween.via.clone().lerp(tween.p1, e)
-        camera.position.copy(a.lerp(b, e))
+      if (tween.curve) {
+        tween.curve.getPoint(e, camera.position)
       } else {
         camera.position.lerpVectors(tween.p0, tween.p1, e)
       }
@@ -925,7 +1230,20 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         tween = null
         d?.()
       }
+    } else if (mode === 'exterior' || mode === 'interior' || mode === 'section' || mode === 'staff') {
+      const s = t * 0.001
+      ptrNdc.sx += (ptrNdc.x - ptrNdc.sx) * 0.05
+      ptrNdc.sy += (ptrNdc.y - ptrNdc.sy) * 0.05
+      const amp = isCompact() ? 0 : mode === 'exterior' ? 5.0 : 2.6
+      const breathY = Math.sin(s * 1.1) * 0.45
+      camera.position.set(
+        camBasePos.x + ptrNdc.sx * amp,
+        camBasePos.y + breathY - ptrNdc.sy * (amp * 0.45),
+        camBasePos.z,
+      )
+      camTarget.copy(camBaseTgt)
     }
+
     const sec = t * 0.001
     if (staffRefs.noe) {
       staffRefs.noe.upper.position.y = 34 + Math.sin(sec * 2.1) * 0.35
@@ -956,12 +1274,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     if (drawerSection) openCatalog(drawerSection)
   }
 
-  // API pública para QA y pases coordinados (compatibilidad con e56b0c5)
+  // API pública para QA y pases coordinados (compatibilidad con 69683d5)
   const apiPublica: Record<string, unknown> = {
     scene,
     camera,
     renderer,
     lights,
+    grading: gradeGoal,
     gondolas,
     bikes: bikeGroups,
     staff: staffRefs,
@@ -1007,6 +1326,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
     disposeScene(scene)
     scene.environment = null
+    scene.fog = null
     envRT.dispose()
     pmrem.dispose()
     renderer.dispose()
