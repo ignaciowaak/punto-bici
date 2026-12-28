@@ -6,9 +6,12 @@
 <title>Punto Bici · Showroom 3D</title>
 <link rel="icon" href="data:,">
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b1b1b}
+  html,body{margin:0;height:100%;overflow:hidden;background:#d9e1e8;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b1b1b}
   #c{display:block;width:100vw;height:100vh;touch-action:none}
-  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f3f1ee;font-weight:700;letter-spacing:.04em;z-index:30}
+  #grade-vignette{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse 82% 78% at 50% 48%,rgba(13,13,13,0) 60%,rgba(13,13,13,.07) 85%,rgba(13,13,13,.16) 100%);transition:opacity .45s ease}
+  body[data-grade="interior"] #grade-vignette{background:radial-gradient(ellipse 80% 76% at 50% 48%,rgba(255,224,185,.03) 0%,rgba(13,11,10,0) 56%,rgba(13,11,10,.11) 83%,rgba(13,11,10,.24) 100%)}
+  body[data-grade="ofertas"] #grade-vignette,body[data-grade="staff"] #grade-vignette{background:radial-gradient(ellipse 78% 74% at 50% 48%,rgba(255,220,185,.03) 0%,rgba(208,10,10,.03) 56%,rgba(18,8,8,.14) 84%,rgba(16,7,7,.28) 100%)}
+  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f2ede4;font-weight:700;letter-spacing:.04em;z-index:30}
   #pill{position:fixed;transform:translate(-50%,-120%);background:#C8102E;color:#fff;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:auto;cursor:pointer;white-space:nowrap;z-index:5;display:none}
   #pill::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#C8102E;border-bottom:0}
   #pill.show{display:block;animation:bob 1.6s ease-in-out infinite}
@@ -78,8 +81,9 @@
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
-<body>
+<body data-grade="exterior">
 <canvas id="c"></canvas>
+<div id="grade-vignette" aria-hidden="true"></div>
 <div id="load">Cargando Punto Bici…</div>
 <div id="brand">PUNTO <i>BICI</i></div>
 <div id="pill">Tocar puerta para entrar</div>
@@ -123,13 +127,28 @@ const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = +(Q.get('exp') || 0.94);
+const EXP_CUSTOM = Q.has('exp');
+const EXP_OVERRIDE = +(Q.get('exp') || 0.98);
+renderer.toneMappingExposure = EXP_CUSTOM ? EXP_OVERRIDE : 0.98;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#d6e2ef');
+const GRADE_BG_EXT = new THREE.Color('#d9e1e8');
+const GRADE_BG_INT = new THREE.Color('#171412');
+const GRADE_FOG_EXT = new THREE.Color('#d9e1e8');
+const GRADE_FOG_INT = new THREE.Color('#1d1713');
+const GRADE_FOG_CRIMSON = new THREE.Color('#211212');
+const gradeGoal = {
+  exp: EXP_CUSTOM ? EXP_OVERRIDE : 0.98,
+  bg: GRADE_BG_EXT.clone(),
+  fogColor: GRADE_FOG_EXT.clone(),
+  fogDensity: 0.00014,
+  preset: 'exterior',
+};
+scene.background = GRADE_BG_EXT.clone();
+scene.fog = new THREE.FogExp2(GRADE_FOG_EXT, 0.00014);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = +(Q.get('env') || 0.34);
@@ -314,9 +333,9 @@ function chestBadgeTex(name) {
 
 // ---------- PBR materials ----------
 const M = {
-  red: new THREE.MeshPhysicalMaterial({ color: '#C8102E', roughness: 0.28, metalness: 0.14, clearcoat: 1, clearcoatRoughness: 0.1 }),
-  redMatte: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.62 }),
-  redFabric: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.85 }),
+  red: new THREE.MeshPhysicalMaterial({ color: '#b60812', roughness: 0.26, metalness: 0.14, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  redMatte: new THREE.MeshStandardMaterial({ color: '#a60814', roughness: 0.62 }),
+  redFabric: new THREE.MeshStandardMaterial({ color: '#9e0814', roughness: 0.85 }),
   black: new THREE.MeshStandardMaterial({ color: '#181818', roughness: 0.52, metalness: 0.22 }),
   blackMatte: new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.82 }),
   blackGloss: new THREE.MeshPhysicalMaterial({ color: '#191a1d', roughness: 0.25, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.14 }),
@@ -324,15 +343,15 @@ const M = {
   silver: new THREE.MeshPhysicalMaterial({ color: '#cccfd3', metalness: 0.94, roughness: 0.26, anisotropy: 0.7, envMapIntensity: 1.45 }),
   chrome: new THREE.MeshStandardMaterial({ color: '#e6e8ec', metalness: 0.98, roughness: 0.12, envMapIntensity: 1.6 }),
   alum: new THREE.MeshPhysicalMaterial({ color: '#d4d7dc', metalness: 0.88, roughness: 0.3, anisotropy: 0.8, envMapIntensity: 1.35 }),
-  white: new THREE.MeshStandardMaterial({ color: '#f7f7f5', roughness: 0.44 }),
-  whiteGloss: new THREE.MeshPhysicalMaterial({ color: '#f8f8fa', roughness: 0.22, clearcoat: 0.95, clearcoatRoughness: 0.1 }),
+  white: new THREE.MeshStandardMaterial({ color: '#f2ede4', roughness: 0.46 }),
+  whiteGloss: new THREE.MeshPhysicalMaterial({ color: '#f4efe8', roughness: 0.24, clearcoat: 0.95, clearcoatRoughness: 0.1 }),
   whiteShelf: new THREE.MeshStandardMaterial({ color: '#f1e7d6', roughness: 0.56 }),
   shelfBack: new THREE.MeshStandardMaterial({ color: '#e6d8c3', roughness: 0.74 }),
   blue: new THREE.MeshPhysicalMaterial({ color: '#1d4ea8', roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1 }),
   amber: new THREE.MeshStandardMaterial({ color: '#d98218', roughness: 0.65 }),
   yellow: new THREE.MeshStandardMaterial({ color: '#f2c229', roughness: 0.5 }),
   box1: new THREE.MeshStandardMaterial({ color: '#d9c7a3', roughness: 0.84 }),
-  box2: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.68 }),
+  box2: new THREE.MeshStandardMaterial({ color: '#9e0814', roughness: 0.68 }),
   box3: new THREE.MeshStandardMaterial({ color: '#2b2b2e', roughness: 0.68 }),
   box4: new THREE.MeshStandardMaterial({ color: '#f0f0ee', roughness: 0.68 }),
   rubber: new THREE.MeshStandardMaterial({ color: '#242426', roughness: 0.94 }),
@@ -1316,7 +1335,7 @@ function abiertoTex() {
 function buildFacade() {
   const F = new THREE.Group();
   F.name = 'fachada_punto_bici';
-  const redFascia = new THREE.MeshStandardMaterial({ color: '#D6001C', roughness: 0.48, metalness: 0.04 });
+  const redFascia = new THREE.MeshStandardMaterial({ color: '#b80714', roughness: 0.42, metalness: 0.06 });
   const trimMetal = new THREE.MeshPhysicalMaterial({ color: '#b9bdc2', metalness: 0.9, roughness: 0.32, anisotropy: 0.6, envMapIntensity: 1.3 });
   const soffit = new THREE.MeshStandardMaterial({ color: '#2b2b2d', roughness: 0.82, side: THREE.DoubleSide });
   const blackAlu = new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.5, metalness: 0.38 });
@@ -1677,6 +1696,11 @@ function applyLighting(m, immediate = false) {
       fillFront: 320 * mult, fillLeft: 0, fillRight: 0, fillBack: 0,
     });
     lightGoal.rimColor.copy(RIM_WARM);
+    gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.98;
+    gradeGoal.bg.copy(GRADE_BG_EXT);
+    gradeGoal.fogColor.copy(GRADE_FOG_EXT);
+    gradeGoal.fogDensity = 0.00014;
+    gradeGoal.preset = 'exterior';
   } else if (m === 'staff') {
     Object.assign(lightGoal, {
       sun: 1.25, hemi: 0.56, env: envCustom ? envOverride : 0.44,
@@ -1684,6 +1708,11 @@ function applyLighting(m, immediate = false) {
       fillFront: 940 * mult, fillLeft: 920 * mult, fillRight: 920 * mult, fillBack: 1080 * mult,
     });
     lightGoal.rimColor.copy(RIM_RED);
+    gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.97;
+    gradeGoal.bg.copy(GRADE_BG_INT);
+    gradeGoal.fogColor.copy(GRADE_FOG_CRIMSON);
+    gradeGoal.fogDensity = 0.00018;
+    gradeGoal.preset = 'staff';
   } else if (m === 'section') {
     const promo = focusedKey === 'ofertas';
     Object.assign(lightGoal, {
@@ -1692,6 +1721,11 @@ function applyLighting(m, immediate = false) {
       fillFront: 1050 * mult, fillLeft: 980 * mult, fillRight: 980 * mult, fillBack: 1100 * mult,
     });
     lightGoal.rimColor.copy(promo ? RIM_RED : RIM_WARM);
+    gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : (promo ? 0.98 : 1.00);
+    gradeGoal.bg.copy(GRADE_BG_INT);
+    gradeGoal.fogColor.copy(promo ? GRADE_FOG_CRIMSON : GRADE_FOG_INT);
+    gradeGoal.fogDensity = 0.00020;
+    gradeGoal.preset = promo ? 'ofertas' : 'interior';
   } else {
     Object.assign(lightGoal, {
       sun: 1.35, hemi: 0.58, env: envCustom ? envOverride : 0.42,
@@ -1699,8 +1733,18 @@ function applyLighting(m, immediate = false) {
       fillFront: 1280 * mult, fillLeft: 1180 * mult, fillRight: 1180 * mult, fillBack: 1300 * mult,
     });
     lightGoal.rimColor.copy(RIM_WARM);
+    gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 1.02;
+    gradeGoal.bg.copy(GRADE_BG_INT);
+    gradeGoal.fogColor.copy(GRADE_FOG_INT);
+    gradeGoal.fogDensity = 0.00020;
+    gradeGoal.preset = 'interior';
   }
+  document.body.dataset.grade = gradeGoal.preset;
   if (immediate) {
+    renderer.toneMappingExposure = gradeGoal.exp;
+    scene.background.copy(gradeGoal.bg);
+    scene.fog.color.copy(gradeGoal.fogColor);
+    scene.fog.density = gradeGoal.fogDensity;
     sun.intensity = lightGoal.sun;
     hemi.intensity = lightGoal.hemi;
     scene.environmentIntensity = lightGoal.env;
@@ -2032,6 +2076,7 @@ window.PUNTO_BICI_SHOWROOM = {
   camera,
   renderer,
   lights,
+  grading: gradeGoal,
   gondolas,
   bikes: bikeGroups,
   staff: staffRefs,
@@ -2082,6 +2127,11 @@ function animate(t) {
   fillBack.intensity += (lightGoal.fillBack - fillBack.intensity) * lk;
   focusSpot.position.lerp(lightGoal.focusPos, 0.12);
   focusSpot.target.position.lerp(lightGoal.focusTgt, 0.12);
+  // Smooth ACESFilmic iris exposure & atmospheric color grade transitions
+  renderer.toneMappingExposure += (gradeGoal.exp - renderer.toneMappingExposure) * lk;
+  scene.background.lerp(gradeGoal.bg, lk);
+  scene.fog.color.lerp(gradeGoal.fogColor, lk);
+  scene.fog.density += (gradeGoal.fogDensity - scene.fog.density) * lk;
 
   if (tween) {
     const k = Math.max(0, Math.min(1, (t - tween.start) / tween.ms));
