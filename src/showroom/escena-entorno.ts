@@ -74,13 +74,13 @@ function makeCanvasTex(
 function skyDomeTex() {
   return makeCanvasTex(1024, 512, (g, w, h) => {
     const grad = g.createLinearGradient(0, 0, 0, h)
-    grad.addColorStop(0.0, '#2f7ed8')
-    grad.addColorStop(0.24, '#5fa8eb')
-    grad.addColorStop(0.42, '#a7d7f9')
-    grad.addColorStop(0.50, '#eef1e6')
-    grad.addColorStop(0.54, '#f3e5cc')
-    grad.addColorStop(0.64, '#b8c4a8')
-    grad.addColorStop(1.0, '#6c8556')
+    grad.addColorStop(0.0, '#66839f')
+    grad.addColorStop(0.24, '#91a9bc')
+    grad.addColorStop(0.42, '#c5d0d5')
+    grad.addColorStop(0.50, '#e4e3dc')
+    grad.addColorStop(0.54, '#e5dfd1')
+    grad.addColorStop(0.64, '#b3b6a6')
+    grad.addColorStop(1.0, '#6e765b')
     g.fillStyle = grad
     g.fillRect(0, 0, w, h)
 
@@ -106,14 +106,14 @@ function skyDomeTex() {
 function grassTex() {
   const tex = makeCanvasTex(512, 512, (g, w, h) => {
     const rnd = rng32(4242)
-    g.fillStyle = '#5c8a43'
+    g.fillStyle = '#64704b'
     g.fillRect(0, 0, w, h)
     // Soft organic lawn patches
     for (let i = 0; i < 280; i++) {
       const x = rnd() * w
       const y = rnd() * h
       const r = 10 + rnd() * 34
-      g.fillStyle = rnd() > 0.5 ? 'rgba(116,162,76,0.16)' : 'rgba(62,102,42,0.16)'
+      g.fillStyle = rnd() > 0.5 ? 'rgba(119,130,87,0.16)' : 'rgba(76,87,56,0.16)'
       g.beginPath()
       g.arc(x, y, r, 0, Math.PI * 2)
       g.fill()
@@ -123,7 +123,7 @@ function grassTex() {
       const x = rnd() * w
       const y = rnd() * h
       const len = 3 + rnd() * 5
-      g.fillStyle = rnd() > 0.45 ? 'rgba(134,178,86,0.28)' : 'rgba(48,84,32,0.25)'
+      g.fillStyle = rnd() > 0.45 ? 'rgba(137,145,101,0.28)' : 'rgba(65,75,47,0.25)'
       g.fillRect(x, y, 1.3, len)
     }
   }, 4)
@@ -303,7 +303,7 @@ export function buildExteriorEnv(scene: THREE.Scene, FLOOR: number): { clouds: T
 
   // 5. Perimeter hedges & stylized trees using InstancedMesh (minimal draw calls, clear of EXT.pos sightline)
   const hedgeGeo = new THREE.IcosahedronGeometry(16, 1)
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: '#3f6e33', roughness: 0.88 })
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: '#46563a', roughness: 0.88 })
   const hedgePositions: [number, number, number, number, number, number][] = [
     // Left lawn border
     [352, FLOOR + 8, -760, 1.35, 0.85, 1.25],
@@ -358,7 +358,7 @@ export function buildExteriorEnv(scene: THREE.Scene, FLOOR: number): { clouds: T
   trunks.receiveShadow = true
 
   const canopyGeo = new THREE.IcosahedronGeometry(56, 1)
-  const canopyMat = new THREE.MeshStandardMaterial({ color: '#477a38', roughness: 0.86 })
+  const canopyMat = new THREE.MeshStandardMaterial({ color: '#536447', roughness: 0.86 })
   const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, treeSpecs.length)
   canopies.name = 'arboles_copas'
   canopies.castShadow = true
@@ -379,8 +379,8 @@ export function buildExteriorEnv(scene: THREE.Scene, FLOOR: number): { clouds: T
   plants.name = 'vegetacion_exterior'
   const planterMat = new THREE.MeshStandardMaterial({ color: '#3b3937', roughness: 0.76, metalness: 0.08 })
   const soilMat = new THREE.MeshStandardMaterial({ color: '#4a3829', roughness: 0.95 })
-  const leafMatA = new THREE.MeshStandardMaterial({ color: '#4c843c', roughness: 0.82 })
-  const leafMatB = new THREE.MeshStandardMaterial({ color: '#619b48', roughness: 0.8 })
+  const leafMatA = new THREE.MeshStandardMaterial({ color: '#526442', roughness: 0.82 })
+  const leafMatB = new THREE.MeshStandardMaterial({ color: '#687750', roughness: 0.8 })
   const planterSpots: [number, number][] = [
     [432, -774],
     [900, -774],
@@ -449,11 +449,11 @@ export function buildNachoAndChair(
 
   // --- Materials for Nacho ---
   const skinNacho = new THREE.MeshStandardMaterial({ color: '#e9bc9c', roughness: 0.72 })
-  const poloDark = new THREE.MeshStandardMaterial({ color: '#1d222b', roughness: 0.84 })
-  const poloRed = new THREE.MeshStandardMaterial({ color: '#b60812', roughness: 0.78 })
+  const poloDark = new THREE.MeshStandardMaterial({ color: '#24211f', roughness: 0.84 })
+  const poloRed = new THREE.MeshPhysicalMaterial({ color: '#7c030e', roughness: 0.84, specularIntensity: 0.25 })
   const hairNacho = new THREE.MeshStandardMaterial({ color: '#2b1e16', roughness: 0.78 })
   const sneakerMat = new THREE.MeshStandardMaterial({ color: '#f0ece4', roughness: 0.65 })
-  const soleMat = new THREE.MeshStandardMaterial({ color: '#b60812', roughness: 0.78 })
+  const soleMat = new THREE.MeshStandardMaterial({ color: '#8a040f', roughness: 0.78 })
   const mouthMat = new THREE.MeshStandardMaterial({ color: '#5c2320', roughness: 0.62 })
 
   // --- Hierarchical rig ---
@@ -657,7 +657,7 @@ export function buildNachoAndChair(
   const chairMetal = new THREE.MeshStandardMaterial({ color: '#1c1d21', roughness: 0.45, metalness: 0.55 })
   const chairWood = new THREE.MeshStandardMaterial({ color: '#6b4a33', roughness: 0.46, metalness: 0.04 })
   const cushionMat = new THREE.MeshStandardMaterial({ color: '#27292e', roughness: 0.78 })
-  const redAccent = new THREE.MeshStandardMaterial({ color: '#b60812', roughness: 0.62 })
+  const redAccent = new THREE.MeshStandardMaterial({ color: '#8a040f', roughness: 0.62 })
 
   // 4 tapered metal legs + chrome foot caps
   const legCoords: [number, number][] = [
@@ -776,7 +776,7 @@ function reviewsHeaderTex() {
 function reviewCardTex(slot: 1 | 2 | 3) {
   return makeCanvasTex(1024, 512, (g, w, h) => {
     // Clean off-white card background
-    g.fillStyle = '#fcfaf6'
+    g.fillStyle = '#efe5d4'
     g.fillRect(0, 0, w, h)
 
     // Top Google 4-color bar
@@ -874,13 +874,13 @@ export function buildGoogleReviewsWall(scene: THREE.Scene, M: Record<string, THR
   // Unobstructed back wall above the back gondolas (gondola signs end at y=134, ceiling is 189)
   group.position.set(665, 161, -1499.5)
 
-  const boardMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.62, metalness: 0.14 })
-  const frameMat = new THREE.MeshStandardMaterial({ color: '#2b2e35', roughness: 0.36, metalness: 0.68 })
-  const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#d8a638', roughness: 0.32, metalness: 0.82 })
+  const boardMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.62, metalness: 0.14 })
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#302b27', roughness: 0.36, metalness: 0.68 })
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#bfa069', roughness: 0.32, metalness: 0.82 })
   const sconceLightMat = new THREE.MeshStandardMaterial({
     color: '#fff1d6',
     emissive: '#ffd596',
-    emissiveIntensity: 1.8,
+    emissiveIntensity: 1.2,
     roughness: 0.2,
   })
 
@@ -1057,7 +1057,7 @@ export function buildShopPolish(
   const benchWood = new THREE.MeshStandardMaterial({ color: '#6b4a33', roughness: 0.45 })
   const benchSteel = new THREE.MeshStandardMaterial({ color: '#222429', roughness: 0.48, metalness: 0.62 })
   const redBoxMat = new THREE.MeshPhysicalMaterial({
-    color: '#b60812',
+    color: '#8c030f',
     roughness: 0.28,
     metalness: 0.22,
     clearcoat: 0.8,

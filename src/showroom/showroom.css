@@ -63,9 +63,9 @@
   pointer-events: none;
   background: radial-gradient(
     ellipse 82% 78% at 50% 48%,
-    rgba(13, 13, 13, 0) 60%,
-    rgba(13, 13, 13, 0.07) 85%,
-    rgba(13, 13, 13, 0.16) 100%
+    rgba(13, 13, 13, 0) 58%,
+    rgba(13, 13, 13, 0.11) 84%,
+    rgba(13, 13, 13, 0.24) 100%
   );
   transition: opacity 0.45s ease;
 }
@@ -73,10 +73,10 @@
 .sr-stage[data-grade='interior'] .sr-grade-vignette {
   background: radial-gradient(
     ellipse 80% 76% at 50% 48%,
-    rgba(255, 224, 185, 0.03) 0%,
-    rgba(13, 11, 10, 0) 56%,
-    rgba(13, 11, 10, 0.11) 83%,
-    rgba(13, 11, 10, 0.24) 100%
+    rgba(255, 224, 185, 0.02) 0%,
+    rgba(13, 11, 10, 0) 57%,
+    rgba(20, 14, 11, 0.13) 83%,
+    rgba(20, 14, 11, 0.28) 100%
   );
 }
 
@@ -84,10 +84,10 @@
 .sr-stage[data-grade='staff'] .sr-grade-vignette {
   background: radial-gradient(
     ellipse 78% 74% at 50% 48%,
-    rgba(255, 220, 185, 0.03) 0%,
-    rgba(208, 10, 10, 0.03) 56%,
-    rgba(18, 8, 8, 0.14) 84%,
-    rgba(16, 7, 7, 0.28) 100%
+    rgba(255, 220, 185, 0.01) 0%,
+    rgba(208, 10, 10, 0.015) 58%,
+    rgba(18, 12, 10, 0.13) 84%,
+    rgba(16, 11, 10, 0.27) 100%
   );
 }
 

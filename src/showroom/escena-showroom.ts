@@ -161,10 +161,10 @@ function chestBadgeTex(name: string) {
 
 // ---------- PBR materials ----------
 const M = {
-  red: new THREE.MeshPhysicalMaterial({ color: '#b60812', roughness: 0.24, metalness: 0.14, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
+  red: new THREE.MeshPhysicalMaterial({ color: '#b0060c', roughness: 0.28, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.12 }),
   bikeBlack: new THREE.MeshPhysicalMaterial({ color: '#1a1b1f', roughness: 0.24, metalness: 0.14, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
-  redMatte: new THREE.MeshStandardMaterial({ color: '#a60814', roughness: 0.62 }),
-  redFabric: new THREE.MeshStandardMaterial({ color: '#9e0814', roughness: 0.85 }),
+  redMatte: new THREE.MeshPhysicalMaterial({ color: '#85030f', roughness: 0.7, specularIntensity: 0.35 }),
+  redFabric: new THREE.MeshPhysicalMaterial({ color: '#72020d', roughness: 0.88, specularIntensity: 0.25 }),
   black: new THREE.MeshStandardMaterial({ color: '#181818', roughness: 0.52, metalness: 0.22 }),
   blackMatte: new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.82 }),
   blackGloss: new THREE.MeshPhysicalMaterial({ color: '#191a1d', roughness: 0.25, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.14 }),
@@ -172,24 +172,24 @@ const M = {
   silver: new THREE.MeshPhysicalMaterial({ color: '#cccfd3', metalness: 0.94, roughness: 0.26, anisotropy: 0.7, envMapIntensity: 1.45 }),
   chrome: new THREE.MeshStandardMaterial({ color: '#e6e8ec', metalness: 0.98, roughness: 0.12, envMapIntensity: 1.6 }),
   alum: new THREE.MeshPhysicalMaterial({ color: '#d4d7dc', metalness: 0.88, roughness: 0.3, anisotropy: 0.8, envMapIntensity: 1.35 }),
-  white: new THREE.MeshStandardMaterial({ color: '#f2ede4', roughness: 0.46 }),
-  whiteGloss: new THREE.MeshPhysicalMaterial({ color: '#f4efe8', roughness: 0.24, clearcoat: 0.95, clearcoatRoughness: 0.1 }),
-  whiteShelf: new THREE.MeshStandardMaterial({ color: '#f1e7d6', roughness: 0.56 }),
+  white: new THREE.MeshStandardMaterial({ color: '#e9e0d2', roughness: 0.5 }),
+  whiteGloss: new THREE.MeshPhysicalMaterial({ color: '#ebe2d4', roughness: 0.28, clearcoat: 0.95, clearcoatRoughness: 0.12 }),
+  whiteShelf: new THREE.MeshStandardMaterial({ color: '#e5d8c4', roughness: 0.6 }),
   shelfBack: new THREE.MeshStandardMaterial({ color: '#e6d8c3', roughness: 0.74 }),
-  blue: new THREE.MeshPhysicalMaterial({ color: '#1d4ea8', roughness: 0.26, metalness: 0.15, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
-  amber: new THREE.MeshStandardMaterial({ color: '#d98218', roughness: 0.65 }),
-  yellow: new THREE.MeshStandardMaterial({ color: '#f2c229', roughness: 0.5 }),
+  blue: new THREE.MeshPhysicalMaterial({ color: '#304f78', roughness: 0.26, metalness: 0.15, clearcoat: 0.85, clearcoatRoughness: 0.15 }),
+  amber: new THREE.MeshStandardMaterial({ color: '#b87932', roughness: 0.65 }),
+  yellow: new THREE.MeshStandardMaterial({ color: '#d5ae50', roughness: 0.5 }),
   box1: new THREE.MeshStandardMaterial({ color: '#d9c7a3', roughness: 0.84 }),
-  box2: new THREE.MeshStandardMaterial({ color: '#9e0814', roughness: 0.68 }),
+  box2: new THREE.MeshPhysicalMaterial({ color: '#78030e', roughness: 0.74, specularIntensity: 0.3 }),
   box3: new THREE.MeshStandardMaterial({ color: '#2b2b2e', roughness: 0.68 }),
-  box4: new THREE.MeshStandardMaterial({ color: '#f0f0ee', roughness: 0.68 }),
+  box4: new THREE.MeshStandardMaterial({ color: '#e3d8c6', roughness: 0.68 }),
   rubber: new THREE.MeshStandardMaterial({ color: '#242426', roughness: 0.94 }),
   skinNoe: new THREE.MeshStandardMaterial({ color: '#f0c4a8', roughness: 0.72 }),
   skinJuan: new THREE.MeshStandardMaterial({ color: '#e6b797', roughness: 0.74 }),
   hairDark: new THREE.MeshStandardMaterial({ color: '#2a1d17', roughness: 0.76 }),
   jeans: new THREE.MeshStandardMaterial({ color: '#293548', roughness: 0.88 }),
-  ledPanel: new THREE.MeshStandardMaterial({ color: '#fff1dc', emissive: '#ffd9a8', emissiveIntensity: 1.7, roughness: 0.2 }),
-  ledSpot: new THREE.MeshStandardMaterial({ color: '#ffeccf', emissive: '#ffd9a8', emissiveIntensity: 2.0, roughness: 0.15 }),
+  ledPanel: new THREE.MeshStandardMaterial({ color: '#fff1dc', emissive: '#ffd9a8', emissiveIntensity: 1.15, roughness: 0.2 }),
+  ledSpot: new THREE.MeshStandardMaterial({ color: '#ffeccf', emissive: '#ffd9a8', emissiveIntensity: 1.35, roughness: 0.15 }),
   mouthDark: new THREE.MeshStandardMaterial({ color: '#5c2320', roughness: 0.62 }),
 };
 
@@ -1192,13 +1192,13 @@ function buildInterior() {
   // Focal white Punto Bici counter
   const counter = new THREE.Group();
   counter.name = 'counter_punto_bici';
-  const body = new THREE.Mesh(new THREE.BoxGeometry(132, 40, 28), new THREE.MeshStandardMaterial({ color: '#f3ebdd', roughness: 0.5 }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(132, 40, 28), new THREE.MeshStandardMaterial({ color: '#dfd0ba', roughness: 0.62 }));
   body.position.y = 20; body.castShadow = true; body.receiveShadow = true; counter.add(body);
   const top = new THREE.Mesh(new THREE.BoxGeometry(138, 2.4, 32), new THREE.MeshStandardMaterial({ color: '#6b4a33', roughness: 0.42, metalness: 0.02 }));
   top.position.y = 41.2; top.castShadow = true; top.receiveShadow = true; counter.add(top);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(132.4, 3.2, 28.4), M.redMatte);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(132.4, 3.2, 28.4), new THREE.MeshPhysicalMaterial({ color: '#56020b', roughness: 0.8, specularIntensity: 0.1, envMapIntensity: 0.3 }));
   band.position.y = 36; counter.add(band);
-  const emblem = new THREE.Mesh(new THREE.PlaneGeometry(38, 19), new THREE.MeshStandardMaterial({ map: emblemTex(), roughness: 0.5 }));
+  const emblem = new THREE.Mesh(new THREE.PlaneGeometry(38, 19), new THREE.MeshBasicMaterial({ map: emblemTex(), color: '#ffffff', toneMapped: true }));
   emblem.position.set(0, 19, 14.2); counter.add(emblem);
   counter.position.set(665, FLOOR, -1315);
   scene.add(counter);
@@ -1310,15 +1310,17 @@ function buildInterior() {
       for (const m of mats) {
         if (!(m instanceof THREE.MeshStandardMaterial)) continue
         const n = m.name
-        if (n === 'material_2') { m.map = null; m.color.set('#D6001C'); m.roughness = 0.48 }
+        if (n === 'material_2') { m.map = null; m.color.set('#b60812'); m.roughness = 0.48 }
         else if (n === 'material_3') { m.map = posterQuote(); m.color.set('#ffffff') }
         else if (n === 'material_4') { m.map = posterService(); m.color.set('#ffffff') }
-        else if (n === 'Color_A01') { m.color.set('#C8102E'); m.roughness = 0.5 }
+        else if (n === 'Color_A01') { m.color.set('#a80818'); m.roughness = 0.5 }
         else if (n === 'LightGray') { m.color.set('#d8c7ad'); m.map = plasterTex(); m.roughness = 0.86 }
         else if (n === 'material_0') { m.color.set('#d9cbb6'); m.roughness = 0.78 }
         else if (n === 'material') { m.color.set('#efe6d8'); m.roughness = 0.82 }
-        else if (n === 'Tile_Ceramic_Natural') { m.color.set('#e4d5be'); m.roughness = 0.46 }
-        else if (n === 'LightGrey') { m.color.set('#eeeeec'); m.roughness = 0.5 }
+        else if (n === 'Tile_Ceramic_Natural') { m.color.set('#d6c3a8'); m.roughness = 0.6 }
+        else if (n === 'LightGrey') { m.color.set('#e2d6c4'); m.roughness = 0.58 }
+        else if (n === 'Dark_Brown_4') { m.color.set('#e5dac9'); m.roughness = 0.68 }
+        else if (n === 'Color_G16') { m.color.set('#596b43'); m.roughness = 0.85 }
         else if (n === 'Charcoal') { m.color.set('#2a2a2a'); m.roughness = 0.6 }
         else if (n === 'Dark_Brown_5') {
           m.color.set('#c9d8e6'); m.roughness = 0.08; m.metalness = 0.1

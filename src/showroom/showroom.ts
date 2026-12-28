@@ -427,11 +427,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const dCartBtn = drawerEl.querySelector<HTMLButtonElement>('.sr-foot-cta')!
 
   // ---------- Scene, Color Grading (7f46b4e) & Warm Lighting Rig (9d2d903) ----------
-  const GRADE_BG_EXT = new THREE.Color('#d9e1e8')
-  const GRADE_BG_INT = new THREE.Color('#171412')
-  const GRADE_FOG_EXT = new THREE.Color('#d9e1e8')
-  const GRADE_FOG_INT = new THREE.Color('#1d1713')
-  const GRADE_FOG_CRIMSON = new THREE.Color('#211212')
+  const GRADE_BG_EXT = new THREE.Color('#dfe1df')
+  const GRADE_BG_INT = new THREE.Color('#14110f')
+  const GRADE_FOG_EXT = new THREE.Color('#e4e3dc')
+  const GRADE_FOG_INT = new THREE.Color('#3a2d24')
+  const GRADE_FOG_CRIMSON = new THREE.Color('#392722')
   const gradeGoal: {
     exp: number
     bg: THREE.Color
@@ -451,6 +451,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const fog = new THREE.FogExp2(GRADE_FOG_EXT, 0.00014)
   scene.background = bgColor
   scene.fog = fog
+
+  // Reflejos especulares neutros afuera y cálidos adentro.
+  const specularMats = new Set<THREE.MeshPhysicalMaterial>()
+  const specularGoal = new THREE.Color('#ffffff')
+  const specularCurrent = new THREE.Color('#ffffff')
 
   let pmrem = new THREE.PMREMGenerator(renderer)
   let envRT = pmrem.fromScene(new RoomEnvironment(), 0.04)
@@ -731,7 +736,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         floorBounce: 280 * mult,
       })
       lightGoal.rimColor.copy(promo ? RIM_RED : RIM_WARM)
-      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : promo ? 0.98 : 1.0
+      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : promo ? 0.97 : 0.98
       gradeGoal.bg.copy(GRADE_BG_INT)
       gradeGoal.fogColor.copy(promo ? GRADE_FOG_CRIMSON : GRADE_FOG_INT)
       gradeGoal.fogDensity = 0.0002
@@ -757,7 +762,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         floorBounce: 300 * mult,
       })
       lightGoal.rimColor.copy(RIM_WARM)
-      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 1.02
+      gradeGoal.exp = EXP_CUSTOM ? EXP_OVERRIDE : 0.98
       gradeGoal.bg.copy(GRADE_BG_INT)
       gradeGoal.fogColor.copy(GRADE_FOG_INT)
       gradeGoal.fogDensity = 0.0002
@@ -765,8 +770,18 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
 
     stage.dataset.grade = gradeGoal.preset
+    specularGoal.set(m === 'exterior' ? '#ffffff' : '#fff0dc')
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshPhysicalMaterial) specularMats.add(mat)
+      }
+    })
 
     if (immediate) {
+      specularCurrent.copy(specularGoal)
+      for (const mat of specularMats) mat.specularColor.copy(specularCurrent)
       renderer.toneMappingExposure = gradeGoal.exp
       bgColor.copy(gradeGoal.bg)
       fog.color.copy(gradeGoal.fogColor)
@@ -2000,6 +2015,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     bgColor.lerp(gradeGoal.bg, lk)
     fog.color.lerp(gradeGoal.fogColor, lk)
     fog.density += (gradeGoal.fogDensity - fog.density) * lk
+    if (
+      Math.abs(specularCurrent.r - specularGoal.r) +
+      Math.abs(specularCurrent.g - specularGoal.g) +
+      Math.abs(specularCurrent.b - specularGoal.b) > 0.0001
+    ) {
+      specularCurrent.lerp(specularGoal, lk)
+      for (const mat of specularMats) mat.specularColor.copy(specularCurrent)
+    }
 
     const dtFrame = Math.min(0.05, Math.max(0.001, (t - (animPrev || t)) / 1000))
     animPrev = t
