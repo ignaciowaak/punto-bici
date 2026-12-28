@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { formatPrecio } from '../../shared/formato.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
-import { crearEscenaShowroom, STAFF_DIALOG, V } from './escena-showroom.ts'
+import { crearEscenaShowroom, V } from './escena-showroom.ts'
 import { detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
 import './showroom.css'
 
@@ -348,41 +348,23 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   navEl.setAttribute('aria-label', 'Controles del salón')
   const btnBack = document.createElement('button')
   btnBack.type = 'button'
-  btnBack.textContent = '← Vista general'
-  const btnStaff = document.createElement('button')
-  btnStaff.type = 'button'
-  btnStaff.className = 'sr-red'
-  btnStaff.textContent = 'Noe y Juan'
+  btnBack.textContent = '← Volver al salón'
   const btnExit = document.createElement('button')
   btnExit.type = 'button'
-  btnExit.className = 'sr-dark'
-  btnExit.textContent = 'Salir a la calle'
-  navEl.append(btnBack, btnStaff, btnExit)
+  btnExit.className = 'sr-red'
+  btnExit.textContent = 'Salir afuera'
+  navEl.append(btnBack, btnExit)
 
-  const dialogEl = document.createElement('div')
-  dialogEl.className = 'sr-dialog'
-  dialogEl.setAttribute('role', 'dialog')
-  dialogEl.setAttribute('aria-label', 'Bienvenida Punto Bici')
-  dialogEl.innerHTML = `
-    <div class="sr-dlg-top">
-      <div class="sr-dlg-tabs">
-        <button type="button" class="sr-dlg-tab noe active" data-staff="noe"><span class="sr-dot">N</span>Noe · Atención</button>
-        <button type="button" class="sr-dlg-tab juan" data-staff="juan"><span class="sr-dot">J</span>Juan · Taller</button>
-      </div>
-      <button type="button" class="sr-dlg-close" aria-label="Cerrar diálogo">×</button>
-    </div>
-    <div class="sr-dlg-role"></div>
-    <p class="sr-dlg-text"></p>
-    <div class="sr-dlg-actions">
-      <button type="button" class="sr-dlg-btn-offers" data-sr-offers>Ver Ofertas</button>
-      <a class="sr-dlg-btn-cat" href="${conBase('/productos')}">Ver catálogo completo</a>
-      <button type="button" class="sr-dlg-btn-dim" data-sr-dismiss>Cerrar</button>
-    </div>
-  `
-
-  const catbarEl = document.createElement('nav')
-  catbarEl.className = 'sr-catbar'
-  catbarEl.setAttribute('aria-label', 'Góndolas del salón')
+  const speechNoe = document.createElement('button')
+  speechNoe.type = 'button'
+  speechNoe.className = 'sr-speech noe'
+  speechNoe.setAttribute('aria-label', 'Noe')
+  speechNoe.innerHTML = '<span class="who">Noe</span><span class="msg"></span>'
+  const speechJuan = document.createElement('button')
+  speechJuan.type = 'button'
+  speechJuan.className = 'sr-speech juan'
+  speechJuan.setAttribute('aria-label', 'Juan')
+  speechJuan.innerHTML = '<span class="who">Juan</span><span class="msg"></span>'
 
   const backdropEl = document.createElement('div')
   backdropEl.className = 'sr-drawer-backdrop'
@@ -409,12 +391,10 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   attribEl.className = 'sr-attrib'
   attribEl.textContent = 'Showroom base: @ShreyanshChaurasia_13, CC-BY-4.0'
 
-  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, dialogEl, catbarEl, backdropEl, drawerEl, attribEl)
+  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, speechNoe, speechJuan, backdropEl, drawerEl, attribEl)
   container.innerHTML = ''
   container.appendChild(stage)
 
-  const dlgRole = dialogEl.querySelector<HTMLElement>('.sr-dlg-role')!
-  const dlgText = dialogEl.querySelector<HTMLElement>('.sr-dlg-text')!
   const dEyebrow = drawerEl.querySelector<HTMLElement>('[data-sr-eyebrow]')!
   const dTitle = drawerEl.querySelector<HTMLElement>('[data-sr-dtitle]')!
   const dSub = drawerEl.querySelector<HTMLElement>('[data-sr-dsub]')!
@@ -543,7 +523,6 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const camBasePos = EXT.pos.clone()
   const camBaseTgt = EXT.tgt.clone()
   const ptrNdc = { x: 0, y: 0, sx: 0, sy: 0 }
-  let activeStaff: 'noe' | 'juan' = 'noe'
   let drawerSection: GondolaId | null = null
   let disposed = false
   let contextLost = false
@@ -700,62 +679,103 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
   }
 
-  // ---------- Category bar ----------
-  const catBtns = new Map<string, HTMLButtonElement>()
-  const staffPill = document.createElement('button')
-  staffPill.type = 'button'
-  staffPill.className = 'staff-pill'
-  staffPill.textContent = 'Noe y Juan'
-  staffPill.addEventListener('click', () => focusStaff(activeStaff))
-  catbarEl.appendChild(staffPill)
-  catBtns.set('__staff', staffPill)
-
-  for (const s of GONDOLAS) {
-    const b = document.createElement('button')
-    b.type = 'button'
-    if (s.promo) b.classList.add('promo')
-    b.addEventListener('click', () => focusSection(s.id))
-    catbarEl.appendChild(b)
-    catBtns.set(s.id, b)
+  // ---------- Texto flotante estilo juego sobre Noe y Juan (edde6c7, sin popup) ----------
+  const STAFF_LINES: Record<'noe' | 'juan', string[]> = {
+    noe: [
+      '¡Hola! Soy Noe, bienvenido a Punto Bici 👋',
+      'Recorré el salón: arrastrá para mirar y tocá el piso para acercarte.',
+      'Tocá cualquier góndola para ver productos, fotos y precios.',
+    ],
+    juan: [
+      '¡Buenas! Soy Juan, consultame lo que necesites 🚲',
+      '¿Buscás repuestos o service? Tocá una góndola y mirá todo.',
+      'Las ofertas están en las islas del centro del salón.',
+    ],
   }
+  let activeStaff: 'noe' | 'juan' = 'noe'
+  const speech: Record<'noe' | 'juan', HTMLButtonElement> = { noe: speechNoe, juan: speechJuan }
+  const speechIdx: Record<'noe' | 'juan', number> = { noe: 0, juan: 0 }
+  let speechVisible = false
+  const speechV = new THREE.Vector3()
+  const speechDir = new THREE.Vector3()
 
-  function actualizarContadoresPills() {
-    for (const s of GONDOLAS) {
-      const b = catBtns.get(s.id)
-      if (!b) continue
-      const n = catalogo[s.id]?.length ?? 0
-      b.innerHTML = ''
-      b.append(document.createTextNode(s.short))
-      if (n > 0) {
-        const cnt = document.createElement('span')
-        cnt.className = 'sr-cnt'
-        cnt.textContent = String(n)
-        b.appendChild(cnt)
-      }
-    }
-  }
-  actualizarContadoresPills()
-
-  function setActivePill(id: string | null) {
-    for (const [k, b] of catBtns) {
-      const on = k === id
-      b.classList.toggle('active', on)
-      if (on) b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-    }
-  }
-
-  function showStaffDialog(who: 'noe' | 'juan' = 'noe') {
-    activeStaff = STAFF_DIALOG[who] ? who : 'noe'
-    dlgRole.textContent = STAFF_DIALOG[activeStaff].role
-    dlgText.textContent = STAFF_DIALOG[activeStaff].text
-    dialogEl.querySelectorAll<HTMLButtonElement>('.sr-dlg-tab').forEach((b) => {
-      b.classList.toggle('active', b.dataset.staff === activeStaff)
+  for (const who of ['noe', 'juan'] as const) {
+    const el = speech[who]
+    const msg = el.querySelector('.msg')
+    if (msg) msg.textContent = STAFF_LINES[who][0]
+    el.addEventListener('pointerdown', (e) => e.stopPropagation())
+    el.addEventListener('pointerup', (e) => e.stopPropagation())
+    el.addEventListener('click', (e) => {
+      e.stopPropagation()
+      cycleStaffSpeech(who)
     })
-    dialogEl.classList.add('show')
   }
 
+  function cycleStaffSpeech(who: 'noe' | 'juan' = 'noe') {
+    const key = STAFF_LINES[who] ? who : 'noe'
+    activeStaff = key
+    speechIdx[key] = (speechIdx[key] + 1) % STAFF_LINES[key].length
+    const el = speech[key]
+    const msg = el.querySelector('.msg')
+    if (msg) msg.textContent = STAFF_LINES[key][speechIdx[key]]
+    el.classList.remove('show')
+    void el.offsetWidth
+    if (speechVisible) el.classList.add('show')
+  }
+
+  // Compatibilidad con la API pública: ya no abre ningún panel, solo cambia el texto flotante.
+  function showStaffDialog(who: 'noe' | 'juan' = 'noe') {
+    cycleStaffSpeech(who)
+  }
   function hideStaffDialog() {
-    dialogEl.classList.remove('show')
+    /* sin popup: nada que cerrar */
+  }
+
+  function updateSpeech() {
+    const inside = mode === 'interior' || mode === 'section' || mode === 'staff'
+    speechVisible = inside
+    const placed: { x: number; y: number; w: number; h: number }[] = []
+    const viewW = stage.clientWidth
+    const viewH = stage.clientHeight
+    camera.getWorldDirection(speechDir)
+    for (const who of ['noe', 'juan'] as const) {
+      const el = speech[who]
+      const ref = staffRefs[who]
+      if (!inside || !ref) {
+        el.classList.remove('show')
+        continue
+      }
+      ref.head.getWorldPosition(speechV)
+      speechV.y += 27
+      const facing = speechV.clone().sub(camera.position).dot(speechDir) > 0
+      const p = speechV.clone().project(camera)
+      if (!facing || p.z > 1 || p.z < -1) {
+        el.classList.remove('show')
+        continue
+      }
+      let x = ((p.x + 1) / 2) * viewW
+      let y = ((1 - p.y) / 2) * viewH - 6
+      const w = el.offsetWidth || 160
+      const h = el.offsetHeight || 48
+      const spread = Math.min(w * 0.42, 70)
+      x += who === 'noe' ? -spread : spread
+      x = THREE.MathUtils.clamp(x, w / 2 + 6, viewW - w / 2 - 6)
+      for (const q of placed) {
+        if (Math.abs(x - q.x) < (w + q.w) / 2 + 4 && Math.abs(y - q.y) < Math.max(h, q.h) + 4) {
+          x = q.x + (who === 'noe' ? -1 : 1) * ((w + q.w) / 2 + 6)
+          x = THREE.MathUtils.clamp(x, w / 2 + 6, viewW - w / 2 - 6)
+        }
+      }
+      y = Math.max(y, h + 8)
+      placed.push({ x, y, w, h })
+      el.style.left = x.toFixed(1) + 'px'
+      el.style.top = y.toFixed(1) + 'px'
+      if (!el.classList.contains('show')) el.classList.add('show')
+    }
+  }
+
+  function setActivePill(_id: string | null) {
+    /* barra inferior eliminada a pedido */
   }
 
   function closeDrawer() {
@@ -831,7 +851,6 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     mode = m
     const inStore = m === 'interior' || m === 'section' || m === 'staff'
     navEl.style.display = inStore ? 'flex' : 'none'
-    catbarEl.style.display = inStore ? 'flex' : 'none'
     pillEl.classList.toggle('show', m === 'exterior')
     applyLighting(m, first)
   }
@@ -846,7 +865,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       camBaseTgt.copy(INT.tgt)
       setMode('interior')
       setActivePill(null)
-      showStaffDialog('noe')
+      resetWalk(INT.pos, INT.tgt)
     })
   }
 
@@ -860,12 +879,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       camBasePos.copy(INT.pos)
       camBaseTgt.copy(INT.tgt)
       setMode('interior')
+      resetWalk(INT.pos, INT.tgt)
     })
   }
 
   function goExterior() {
     closeDrawer()
-    hideStaffDialog()
+    walkOn = false
     focusedKey = null
     setActivePill(null)
     setMode('moving')
@@ -894,12 +914,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       camBasePos.copy(pos)
       camBaseTgt.copy(tgt)
       setMode('staff')
-      showStaffDialog(who)
     })
   }
 
   function focusSection(id: GondolaId, bikeObj: THREE.Object3D | null = null) {
-    hideStaffDialog()
+    walkOn = false
     const compact = isCompact()
     if (id === 'bicicletas') {
       const bk = bikeObj || bikeGroups[0]
@@ -1009,9 +1028,227 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     },
   )
 
+
+  // ---------- navegación interior: caminar + mirar, acotada al salón (edde6c7) ----------
+  const EYE_Y = INT.pos.y
+  const PITCH_MIN = THREE.MathUtils.degToRad(-22)
+  const PITCH_MAX = THREE.MathUtils.degToRad(22)
+  const LOOK_DIST = 260
+  const PAD = 11
+  const WALK_BOUNDS = { minX: 479 + PAD, maxX: 852 - PAD, maxZ: -826 - PAD, minZ: -1481 + PAD }
+  const WALK_OBSTACLES = [
+    { minX: 569, maxX: 643, minZ: -1093, maxZ: -1067 },
+    { minX: 687, maxX: 761, minZ: -1093, maxZ: -1067 },
+    { minX: 497, maxX: 573, minZ: -915, maxZ: -855 },
+    { minX: 757, maxX: 833, minZ: -915, maxZ: -855 },
+    { minX: 762, maxX: 838, minZ: -1454, maxZ: -1396 },
+    { minX: 596, maxX: 734, minZ: -1481, maxZ: -1299 },
+  ].map((b) => ({ minX: b.minX - PAD, maxX: b.maxX + PAD, minZ: b.minZ - PAD, maxZ: b.maxZ + PAD }))
+
+  let walkOn = false
+  const walk = { x: INT.pos.x, z: INT.pos.z, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, goal: null as [number, number] | null }
+  const walkKeys = new Set<string>()
+
+  function clampWalk(x: number, z: number): [number, number] {
+    x = THREE.MathUtils.clamp(x, WALK_BOUNDS.minX, WALK_BOUNDS.maxX)
+    z = THREE.MathUtils.clamp(z, WALK_BOUNDS.minZ, WALK_BOUNDS.maxZ)
+    for (let it = 0; it < 3; it++) {
+      for (const b of WALK_OBSTACLES) {
+        if (x <= b.minX || x >= b.maxX || z <= b.minZ || z >= b.maxZ) continue
+        const dl = x - b.minX
+        const dr = b.maxX - x
+        const dn = z - b.minZ
+        const df = b.maxZ - z
+        const m = Math.min(dl, dr, dn, df)
+        if (m === dl) x = b.minX
+        else if (m === dr) x = b.maxX
+        else if (m === dn) z = b.minZ
+        else z = b.maxZ
+      }
+      x = THREE.MathUtils.clamp(x, WALK_BOUNDS.minX, WALK_BOUNDS.maxX)
+      z = THREE.MathUtils.clamp(z, WALK_BOUNDS.minZ, WALK_BOUNDS.maxZ)
+    }
+    return [x, z]
+  }
+  function walkAnglesFrom(pos: THREE.Vector3, tgt: THREE.Vector3) {
+    const dx = tgt.x - pos.x
+    const dy = tgt.y - pos.y
+    const dz = tgt.z - pos.z
+    return {
+      yaw: Math.atan2(dx, -dz),
+      pitch: THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)), PITCH_MIN, PITCH_MAX),
+    }
+  }
+  function resetWalk(pos: THREE.Vector3, tgt: THREE.Vector3) {
+    const [x, z] = clampWalk(pos.x, pos.z)
+    const a = walkAnglesFrom(pos, tgt)
+    Object.assign(walk, { x, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null })
+    walkOn = true
+  }
+  function syncWalkFromCamera() {
+    const [x, z] = clampWalk(camera.position.x, camera.position.z)
+    const a = walkAnglesFrom(camera.position, camTarget)
+    Object.assign(walk, { x, z, yaw: a.yaw, pitch: a.pitch, yawT: a.yaw, pitchT: a.pitch, goal: null })
+    walkOn = true
+  }
+  function canNavigate() {
+    return !tween && (mode === 'interior' || mode === 'section' || mode === 'staff')
+  }
+  function ensureWalk() {
+    if (walkOn && mode === 'interior') return
+    if (mode === 'section' || mode === 'staff') {
+      focusedKey = null
+      closeDrawer()
+      setMode('interior')
+    }
+    syncWalkFromCamera()
+  }
+  function lookBy(dx: number, dy: number) {
+    if (!canNavigate()) return
+    ensureWalk()
+    const k = isCompact() ? 0.0052 : 0.0042
+    walk.yawT -= dx * k
+    walk.pitchT = THREE.MathUtils.clamp(walk.pitchT + dy * k * 0.8, PITCH_MIN, PITCH_MAX)
+  }
+  function moveWalk(forward: number, strafe: number) {
+    if (!canNavigate()) return
+    ensureWalk()
+    const fx = Math.sin(walk.yawT)
+    const fz = -Math.cos(walk.yawT)
+    const rx = Math.cos(walk.yawT)
+    const rz = Math.sin(walk.yawT)
+    const bx = walk.goal ? walk.goal[0] : walk.x
+    const bz = walk.goal ? walk.goal[1] : walk.z
+    walk.goal = clampWalk(bx + fx * forward + rx * strafe, bz + fz * forward + rz * strafe)
+  }
+  function walkToPoint(x: number, z: number) {
+    if (!canNavigate()) return
+    ensureWalk()
+    walk.goal = clampWalk(x, z)
+  }
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR)
+  const floorHit = new THREE.Vector3()
+  function tapFloorOrStep(ndc: THREE.Vector2) {
+    ray.setFromCamera(ndc, camera)
+    const hit = ray.ray.intersectPlane(floorPlane, floorHit)
+    if (hit && floorHit.z < -815 && floorHit.z > -1502 && floorHit.x > 458 && floorHit.x < 873) {
+      walkToPoint(floorHit.x, floorHit.z)
+    } else {
+      moveWalk(70, 0)
+    }
+  }
+  function updateWalk(dt: number) {
+    if (walkKeys.size && canNavigate()) {
+      const sp = 150 * dt
+      let f = 0
+      let st = 0
+      if (walkKeys.has('w') || walkKeys.has('arrowup')) f += sp
+      if (walkKeys.has('s') || walkKeys.has('arrowdown')) f -= sp
+      if (walkKeys.has('d') || walkKeys.has('arrowright')) st += sp
+      if (walkKeys.has('a') || walkKeys.has('arrowleft')) st -= sp
+      if (f || st) moveWalk(f, st)
+    }
+    const kl = 1 - Math.pow(0.0005, dt)
+    walk.yaw += (walk.yawT - walk.yaw) * kl
+    walk.pitch += (walk.pitchT - walk.pitch) * kl
+    if (walk.goal) {
+      const dx = walk.goal[0] - walk.x
+      const dz = walk.goal[1] - walk.z
+      const d = Math.hypot(dx, dz)
+      if (d < 0.4) {
+        walk.x = walk.goal[0]
+        walk.z = walk.goal[1]
+        walk.goal = null
+      } else {
+        const step = Math.min(d, Math.max(d * kl, 0), 260 * dt + d * kl * 0.5)
+        const nx = walk.x + (dx / d) * Math.min(step, d)
+        const nz = walk.z + (dz / d) * Math.min(step, d)
+        const [cx, cz] = clampWalk(nx, nz)
+        if (Math.hypot(cx - nx, cz - nz) > 0.01 && Math.hypot(cx - walk.x, cz - walk.z) < 0.3) walk.goal = null
+        walk.x = cx
+        walk.z = cz
+      }
+    }
+    const cp = Math.cos(walk.pitch)
+    camera.position.set(walk.x, EYE_Y + Math.sin(performance.now() * 0.0011) * 0.25, walk.z)
+    camTarget.set(
+      walk.x + Math.sin(walk.yaw) * cp * LOOK_DIST,
+      camera.position.y + Math.sin(walk.pitch) * LOOK_DIST,
+      walk.z - Math.cos(walk.yaw) * cp * LOOK_DIST,
+    )
+    camBasePos.copy(camera.position)
+    camBaseTgt.copy(camTarget)
+  }
+
+  const navPtrs = new Map<number, { x: number; y: number }>()
+  let navDrag: { id: number; x: number; y: number; moved: boolean; button: number } | null = null
+  let pinchDist = 0
+
+  const onNavPointerDown = (e: PointerEvent) => {
+    navPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (navPtrs.size === 1) navDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, button: e.button }
+    if (navPtrs.size === 2) {
+      const [a, b] = [...navPtrs.values()]
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y)
+      if (navDrag) navDrag.moved = true
+    }
+  }
+  const onNavPointerMove = (e: PointerEvent) => {
+    const p = navPtrs.get(e.pointerId)
+    if (!p) return
+    const px = p.x
+    const py = p.y
+    p.x = e.clientX
+    p.y = e.clientY
+    if (!canNavigate()) return
+    if (navPtrs.size >= 2) {
+      const [a, b] = [...navPtrs.values()]
+      const d = Math.hypot(a.x - b.x, a.y - b.y)
+      if (pinchDist > 0) moveWalk((d - pinchDist) * 0.9, 0)
+      pinchDist = d
+      return
+    }
+    if (!navDrag || navDrag.id !== e.pointerId || navDrag.button === 2) return
+    if (!navDrag.moved && Math.hypot(e.clientX - navDrag.x, e.clientY - navDrag.y) <= 8) return
+    navDrag.moved = true
+    lookBy(e.clientX - px, e.clientY - py)
+    canvas.style.cursor = 'grabbing'
+  }
+  const endNavPtr = (e: PointerEvent) => {
+    navPtrs.delete(e.pointerId)
+    if (navPtrs.size < 2) pinchDist = 0
+    if (navDrag && navDrag.id === e.pointerId) navDrag = null
+  }
+  const onWheel = (e: WheelEvent) => {
+    if (!canNavigate()) return
+    e.preventDefault()
+    const dy = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY
+    moveWalk(THREE.MathUtils.clamp(-dy * 0.35, -60, 60), 0)
+  }
+
+  function focoEnCampo(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement)) return false
+    const tag = target.tagName
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+  }
+  const onWalkKeyDown = (ev: KeyboardEvent) => {
+    const k = ev.key.toLowerCase()
+    if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return
+    if (!canNavigate()) return
+    if (drawerSection || focoEnCampo(ev.target) || focoEnCampo(document.activeElement)) return
+    ev.preventDefault()
+    walkKeys.add(k)
+  }
+  const onWalkKeyUp = (ev: KeyboardEvent) => {
+    walkKeys.delete(ev.key.toLowerCase())
+  }
+  const onWalkBlur = () => {
+    walkKeys.clear()
+  }
+
   // ---------- Events, Parallax & Raycasting ----------
   const ray = new THREE.Raycaster()
-  let downAt: [number, number] | null = null
+  let downAt: [number, number, number] | null = null
 
   function ndcFromEvent(e: PointerEvent): THREE.Vector2 {
     const rect = canvas.getBoundingClientRect()
@@ -1021,11 +1258,15 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   const onPointerDown = (e: PointerEvent) => {
-    downAt = [e.clientX, e.clientY]
+    downAt = [e.clientX, e.clientY, e.pointerId]
   }
   const onPointerUp = (e: PointerEvent) => {
-    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) return
-    ray.setFromCamera(ndcFromEvent(e), camera)
+    if (!downAt || downAt[2] !== e.pointerId) return
+    const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8
+    downAt = null
+    if (moved || navPtrs.size > 0) return
+    const ndc = ndcFromEvent(e)
+    ray.setFromCamera(ndc, camera)
     if (mode === 'exterior') {
       if (ray.intersectObjects(doorMeshes, false).length) enterStore()
     } else if (mode === 'interior' || mode === 'section' || mode === 'staff') {
@@ -1033,7 +1274,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       if (staffHit.length) {
         const who = staffHit[0].object.userData.staff
         if (who === 'noe' || who === 'juan') {
-          focusStaff(who)
+          cycleStaffSpeech(who)
           return
         }
       }
@@ -1047,8 +1288,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       const hits = ray.intersectObjects(shelfGroups, true)
       if (hits.length) {
         const id = detectarGondolaEnNodo(hits[0].object)
-        if (id) focusSection(id)
+        if (id) {
+          focusSection(id)
+          return
+        }
       }
+      tapFloorOrStep(ndc)
     }
   }
   const onPointerMove = (e: PointerEvent) => {
@@ -1071,13 +1316,17 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     canvas.style.cursor = hit ? 'pointer' : 'default'
   }
 
+  canvas.addEventListener('pointerdown', onNavPointerDown)
+  canvas.addEventListener('pointermove', onNavPointerMove)
+  canvas.addEventListener('pointerup', endNavPtr)
+  canvas.addEventListener('pointercancel', endNavPtr)
+  canvas.addEventListener('wheel', onWheel, { passive: false })
   canvas.addEventListener('pointerdown', onPointerDown)
   canvas.addEventListener('pointerup', onPointerUp)
   canvas.addEventListener('pointermove', onPointerMove)
 
   pillEl.addEventListener('click', enterStore)
   btnBack.addEventListener('click', goInterior)
-  btnStaff.addEventListener('click', () => focusStaff(activeStaff))
   btnExit.addEventListener('click', goExterior)
   dClose.addEventListener('click', closeDrawer)
   backdropEl.addEventListener('click', closeDrawer)
@@ -1086,26 +1335,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     opciones.onAbrirCarrito?.()
   })
 
-  dialogEl.querySelectorAll<HTMLButtonElement>('.sr-dlg-tab').forEach((b) => {
-    b.addEventListener('click', () => {
-      const who = b.dataset.staff
-      if (who === 'noe' || who === 'juan') showStaffDialog(who)
-    })
-  })
-  dialogEl.querySelector('.sr-dlg-close')?.addEventListener('click', hideStaffDialog)
-  dialogEl.querySelector('[data-sr-dismiss]')?.addEventListener('click', hideStaffDialog)
-  dialogEl.querySelector('[data-sr-offers]')?.addEventListener('click', () => {
-    hideStaffDialog()
-    focusSection('ofertas')
-  })
-
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      if (drawerSection) closeDrawer()
-      else if (dialogEl.classList.contains('show')) hideStaffDialog()
-    }
+    if (e.key === 'Escape' && drawerSection) closeDrawer()
   }
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keydown', onWalkKeyDown)
+  window.addEventListener('keyup', onWalkKeyUp)
+  window.addEventListener('blur', onWalkBlur)
   window.addEventListener('resize', resize)
 
   let ro: ResizeObserver | null = null
@@ -1181,9 +1417,11 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
   }
 
+  let animPrev = 0
   function animate(t: number) {
     if (disposed || contextLost || document.hidden) {
       rafId = 0
+      animPrev = 0
       return
     }
     rafId = requestAnimationFrame(animate)
@@ -1216,6 +1454,9 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     fog.color.lerp(gradeGoal.fogColor, lk)
     fog.density += (gradeGoal.fogDensity - fog.density) * lk
 
+    const dtFrame = Math.min(0.05, Math.max(0.001, (t - (animPrev || t)) / 1000))
+    animPrev = t
+
     if (tween) {
       const k = Math.max(0, Math.min(1, (t - tween.start) / tween.ms))
       const e = ease(k)
@@ -1230,11 +1471,17 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         tween = null
         d?.()
       }
-    } else if (mode === 'exterior' || mode === 'interior' || mode === 'section' || mode === 'staff') {
+    } else if (mode === 'interior' && walkOn) {
+      updateWalk(dtFrame)
+    } else if (mode === 'exterior') {
+      // Exterior 100% estático hasta tocar la puerta
+      camera.position.copy(camBasePos)
+      camTarget.copy(camBaseTgt)
+    } else if (mode === 'section' || mode === 'staff') {
       const s = t * 0.001
       ptrNdc.sx += (ptrNdc.x - ptrNdc.sx) * 0.05
       ptrNdc.sy += (ptrNdc.y - ptrNdc.sy) * 0.05
-      const amp = isCompact() ? 0 : mode === 'exterior' ? 5.0 : 2.6
+      const amp = isCompact() ? 0 : 2.6
       const breathY = Math.sin(s * 1.1) * 0.45
       camera.position.set(
         camBasePos.x + ptrNdc.sx * amp,
@@ -1258,6 +1505,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
     camera.lookAt(camTarget)
     updateOverlays(t)
+    updateSpeech()
     renderer.render(scene, camera)
   }
 
@@ -1270,7 +1518,6 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return
     }
     catalogo = nuevo
-    actualizarContadoresPills()
     if (drawerSection) openCatalog(drawerSection)
   }
 
@@ -1313,12 +1560,21 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       cancelAnimationFrame(rafId)
       rafId = 0
     }
+    canvas.removeEventListener('pointerdown', onNavPointerDown)
+    canvas.removeEventListener('pointermove', onNavPointerMove)
+    canvas.removeEventListener('pointerup', endNavPtr)
+    canvas.removeEventListener('pointercancel', endNavPtr)
+    canvas.removeEventListener('wheel', onWheel)
     canvas.removeEventListener('pointerdown', onPointerDown)
     canvas.removeEventListener('pointerup', onPointerUp)
     canvas.removeEventListener('pointermove', onPointerMove)
     canvas.removeEventListener('webglcontextlost', onContextLost)
     canvas.removeEventListener('webglcontextrestored', onContextRestored)
     window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keydown', onWalkKeyDown)
+    window.removeEventListener('keyup', onWalkKeyUp)
+    window.removeEventListener('blur', onWalkBlur)
+    walkKeys.clear()
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', onVisibility)
     ro?.disconnect()
