@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Punto Bici · Showroom 3D</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b1b1b}
+  #c{display:block;width:100vw;height:100vh;touch-action:none}
+  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f3f1ee;font-weight:700;letter-spacing:.04em;z-index:20}
+  #pill{position:fixed;transform:translate(-50%,-120%);background:#C8102E;color:#fff;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap;z-index:5;display:none}
+  #pill::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#C8102E;border-bottom:0}
+  #pill.show{display:block;animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{0%,100%{margin-top:0}50%{margin-top:-6px}}
+  .lbl{position:fixed;transform:translate(-50%,-50%);background:rgba(20,20,20,.88);color:#fff;font-size:12px;font-weight:700;padding:5px 9px;border-radius:6px;border-left:4px solid #C8102E;pointer-events:auto;cursor:pointer;white-space:nowrap;z-index:4;display:none}
+  #nav{position:fixed;left:14px;bottom:34px;display:none;gap:8px;z-index:6}
+  #nav button,#cartbtn{border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  #nav button{background:#fff;color:#1b1b1b}
+  #nav button.red{background:#C8102E;color:#fff}
+  #cartbtn{position:fixed;right:14px;top:14px;background:#1b1b1b;color:#fff;z-index:6}
+  #cartbtn b{background:#C8102E;border-radius:999px;padding:1px 7px;margin-left:6px}
+  #drawer{position:fixed;top:0;right:0;height:100%;width:min(380px,92vw);background:#fff;box-shadow:-10px 0 30px rgba(0,0,0,.18);transform:translateX(105%);transition:transform .35s ease;z-index:10;display:flex;flex-direction:column}
+  #drawer.open{transform:none}
+  #drawer header{padding:16px 18px 10px;border-bottom:1px solid #eee}
+  #drawer h2{margin:0;font-size:19px}
+  #drawer .sub{font-size:12px;color:#666;margin-top:4px}
+  #drawer .close{position:absolute;right:12px;top:12px;border:0;background:#f1f1f1;border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer}
+  #list{flex:1;overflow:auto;padding:8px 18px}
+  .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f0f0f0}
+  .item .n{flex:1}
+  .item .n b{display:block;font-size:14px}
+  .item .n span{font-size:12px;color:#666}
+  .item .p{font-weight:800;font-size:14px;white-space:nowrap}
+  .item .ex{display:block;font-size:10px;color:#a33;font-weight:600;text-align:right}
+  .item button{border:0;background:#C8102E;color:#fff;border-radius:8px;padding:7px 9px;font-weight:700;font-size:12px;cursor:pointer}
+  #foot{padding:12px 18px 16px;border-top:1px solid #eee}
+  #foot .tot{display:flex;justify-content:space-between;font-weight:800;margin-bottom:10px}
+  #wa{display:block;text-align:center;background:#1fa855;color:#fff;text-decoration:none;border-radius:10px;padding:12px;font-weight:800}
+  #foot .note{font-size:11px;color:#777;margin-top:8px}
+  #attrib{position:fixed;right:8px;bottom:4px;font-size:10px;color:rgba(30,30,30,.6);z-index:3}
+  #brand{position:fixed;left:14px;top:14px;background:#C8102E;color:#fff;padding:6px 12px;border-radius:8px;font-weight:900;letter-spacing:.02em;z-index:6}
+  #brand i{font-style:italic;font-weight:900}
+  @media (max-width:640px){ .lbl{font-size:10px;padding:4px 6px} #pill{font-size:12px} }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">Cargando Punto Bici…</div>
+<div id="brand">PUNTO <i>BICI</i></div>
+<div id="pill">Tocar puerta para entrar</div>
+<button id="cartbtn">Carrito <b id="cartn">0</b></button>
+<div id="nav"><button id="back">Volver al salón</button><button id="exit" class="red">Salir afuera</button></div>
+<aside id="drawer">
+  <header><h2 id="dtitle">Carrito</h2><div class="sub" id="dsub"></div><button class="close" id="dclose" aria-label="Cerrar">×</button></header>
+  <div id="list"></div>
+  <div id="foot"><div class="tot"><span>Total</span><span id="total">$0</span></div><a id="wa" target="_blank" rel="noopener">Consultar / Comprar por WhatsApp</a><div class="note">Los precios marcados “ejemplo” no son de una lista real. Service Completo $39.000 es precio real.</div></div>
+</aside>
+<div id="attrib">Showroom base: @ShreyanshChaurasia_13, CC-BY-4.0</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const Q = new URLSearchParams(location.search);
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = +(Q.get('exp') || 0.92);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#d6e2ef');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = +(Q.get('env') || 0.28);
+scene.add(new THREE.HemisphereLight(0xfff6ea, 0x9a9086, 0.55));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+sun.position.set(1250, 700, -250);
+sun.target.position.set(690, 100, -1000);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 3000 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+scene.add(sun, sun.target);
+const interiorLight = new THREE.PointLight(0xfff3e2, 0, 900, 1.2);
+interiorLight.position.set(690, 170, -1150);
+scene.add(interiorLight);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 1, 8000);
+
+function resize(){ const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- geometry constants (model units ≈ inches) ----------
+const FLOOR = 30, UPPER = 195;
+const DOOR = new THREE.Vector3(737.7, 72, -814.5);
+const EXT = { pos: new THREE.Vector3(1230, 290, -330), tgt: new THREE.Vector3(700, 125, -800) };
+const INT = { pos: new THREE.Vector3(742, 104, -845), tgt: new THREE.Vector3(660, 62, -1360) };
+
+// ---------- canvas textures ----------
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const FONT = 'Arial, Helvetica, sans-serif';
+function fasciaTex() {
+  return canvasTex(2048, 220, (g, w, h) => {
+    g.fillStyle = '#C8102E'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#111'; g.fillRect(0, 0, w, 8); g.fillRect(0, h - 8, w, 8);
+    g.textBaseline = 'middle';
+    g.font = 'italic 900 92px ' + FONT; g.fillStyle = '#fff';
+    g.fillText('PUNTO', 70, 78);
+    g.font = 'italic 900 150px ' + FONT;
+    g.fillText('BICI', 360, 74);
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(760, 28, 6, 100);
+    g.font = '800 52px ' + FONT; g.fillStyle = '#111';
+    g.fillText('SERVICE   ·   REPUESTOS', 800, 62);
+    g.fillStyle = '#fff'; g.font = '800 46px ' + FONT;
+    g.fillText('BICICLETERÍA · TALLER · COLÓN Y NEUQUÉN', 800, 118);
+    g.fillStyle = '#111'; g.fillRect(70, 168, 1900, 3);
+    g.fillStyle = '#fff'; g.font = '800 36px ' + FONT;
+    g.fillText('WhatsApp 2233 469795', 70, 196);
+  });
+}
+function posterService() {
+  return canvasTex(768, 1024, (g, w, h) => {
+    g.fillStyle = '#C8102E'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.fillRect(28, 28, w - 56, h - 56);
+    g.fillStyle = '#C8102E'; g.fillRect(28, 28, w - 56, 300);
+    g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.font = 'italic 900 110px ' + FONT; g.fillText('PUNTO', w / 2, 140);
+    g.font = 'italic 900 150px ' + FONT; g.fillText('BICI', w / 2, 270);
+    g.fillStyle = '#111'; g.font = '900 120px ' + FONT; g.fillText('SERVICE', w / 2, 450);
+    g.fillStyle = '#C8102E'; g.fillText('COMPLETO', w / 2, 575);
+    g.fillStyle = '#111'; g.font = '900 150px ' + FONT; g.fillText('$39.000', w / 2, 760);
+    g.fillStyle = '#C8102E'; g.fillRect(90, 850, w - 180, 90);
+    g.fillStyle = '#fff'; g.font = '800 44px ' + FONT; g.fillText('INCLUYE LIMPIEZA Y AJUSTES', w / 2, 896);
+  });
+}
+function posterQuote() {
+  return canvasTex(1024, 320, (g, w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#C8102E'; g.fillRect(0, 0, 26, h); g.fillRect(w - 26, 0, 26, h);
+    g.textAlign = 'center'; g.fillStyle = '#111';
+    g.font = '900 92px ' + FONT; g.fillText('PRESUPUESTO', w / 2, 90);
+    g.fillStyle = '#C8102E'; g.fillText('SIN CARGO', w / 2, 180);
+    g.fillStyle = '#111'; g.font = '800 62px ' + FONT; g.fillText('WhatsApp 2233 469795', w / 2, 262);
+  });
+}
+function labelTex(text) {
+  return canvasTex(1024, 160, (g, w, h) => {
+    g.fillStyle = '#151515'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#C8102E'; g.fillRect(0, h - 16, w, 16);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = 84; g.font = '900 ' + size + 'px ' + FONT;
+    while (g.measureText(text.toUpperCase()).width > w - 60 && size > 30) { size -= 4; g.font = '900 ' + size + 'px ' + FONT; }
+    g.fillText(text.toUpperCase(), w / 2, h / 2 - 6);
+  });
+}
+function emblemTex() {
+  return canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#C8102E'; g.fillRect(0, 0, w, h);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+    g.font = 'italic 900 70px ' + FONT; g.fillText('PUNTO', w / 2, 80);
+    g.font = 'italic 900 100px ' + FONT; g.fillText('BICI', w / 2, 175);
+  });
+}
+
+// ---------- materials ----------
+const M = {
+  red: new THREE.MeshPhysicalMaterial({ color: '#C8102E', roughness: 0.32, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 }),
+  redMatte: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.6 }),
+  black: new THREE.MeshStandardMaterial({ color: '#161616', roughness: 0.55, metalness: 0.2 }),
+  tire: new THREE.MeshStandardMaterial({ color: '#1d1d1d', roughness: 0.9 }),
+  silver: new THREE.MeshPhysicalMaterial({ color: '#c9cccf', metalness: 0.95, roughness: 0.28, anisotropy: 0.6, envMapIntensity: 1.4 }),
+  chrome: new THREE.MeshStandardMaterial({ color: '#e3e5e8', metalness: 1, roughness: 0.12, envMapIntensity: 1.6 }),
+  white: new THREE.MeshStandardMaterial({ color: '#f7f7f5', roughness: 0.45 }),
+  whiteShelf: new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.55 }),
+  shelfBack: new THREE.MeshStandardMaterial({ color: '#e6e6e3', roughness: 0.7 }),
+  blue: new THREE.MeshPhysicalMaterial({ color: '#1f4fa3', roughness: 0.35, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 }),
+  box1: new THREE.MeshStandardMaterial({ color: '#d9c7a3', roughness: 0.85 }),
+  box2: new THREE.MeshStandardMaterial({ color: '#C8102E', roughness: 0.7 }),
+  box3: new THREE.MeshStandardMaterial({ color: '#2b2b2b', roughness: 0.7 }),
+  box4: new THREE.MeshStandardMaterial({ color: '#f0f0ee', roughness: 0.7 }),
+  rubber: new THREE.MeshStandardMaterial({ color: '#262626', roughness: 0.95 }),
+};
+
+function tube(a, b, r, mat, seg = 12) {
+  const dir = new THREE.Vector3().subVectors(b, a); const len = dir.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  m.castShadow = true;
+  return m;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ---------- bicycle (units inches, faces +X, wheels in XY plane) ----------
+function wheel(R, spokes = 28) {
+  const g = new THREE.Group();
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(R - 1.1, 1.15, 10, 48), M.tire); g.add(tire);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 2.4, 0.55, 8, 48), M.silver); g.add(rim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.6, 14), M.silver); hub.rotation.x = Math.PI / 2; g.add(hub);
+  const pos = [];
+  for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * Math.PI * 2, b = a + 0.25 * (i % 2 ? 1 : -1);
+    const side = i % 2 ? 1.4 : -1.4;
+    pos.push(Math.cos(a) * 0.9, Math.sin(a) * 0.9, side, Math.cos(b) * (R - 2.6), Math.sin(b) * (R - 2.6), 0);
+  }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#b9bdc1' })));
+  const rotor = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.28, 6, 28), M.chrome); rotor.position.z = 1.9; g.add(rotor);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+function makeBike({ color = M.red, mtb = true } = {}) {
+  const b = new THREE.Group();
+  const R = mtb ? 13.5 : 13.8;
+  const rear = V(-21, R, 0), front = V(22, R, 0);
+  const wr = wheel(R); wr.position.copy(rear); b.add(wr);
+  const wf = wheel(R); wf.position.copy(front); b.add(wf);
+  const bb = V(-3, 11.5, 0);
+  const seatTop = V(-9, mtb ? 31 : 32.5, 0), seatBase = V(-7.5, 25, 0);
+  const headTop = V(14.5, mtb ? 32 : 33.5, 0), headBot = V(15.8, 26.5, 0);
+  const T = 1.15;
+  b.add(tube(bb, seatTop, T, color));            // seat tube
+  b.add(tube(seatBase, headTop, T, color));      // top tube
+  b.add(tube(bb, headBot, 1.35, color));         // down tube
+  b.add(tube(headTop, headBot, 1.5, color));     // head tube
+  for (const s of [-1.6, 1.6]) {
+    b.add(tube(V(bb.x, bb.y, s), V(rear.x, rear.y, s * 0.8), 0.6, color, 8));
+    b.add(tube(V(seatTop.x, seatTop.y - 1, s), V(rear.x, rear.y, s * 0.8), 0.5, color, 8));
+  }
+  // fork
+  b.add(tube(headBot, V(17.5, 22, 0), 1.1, mtb ? M.black : M.silver));
+  for (const s of [-1.7, 1.7]) b.add(tube(V(17.5, 22, s), V(front.x, front.y, s), mtb ? 1.0 : 0.55, mtb ? M.black : M.silver, 8));
+  // seat post + saddle
+  b.add(tube(seatTop, V(-10, 35.5, 0), 0.6, M.silver, 8));
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.black); saddle.scale.set(5.2, 1.1, 2.4); saddle.position.set(-10.8, 36.3, 0); b.add(saddle);
+  // stem + handlebar
+  b.add(tube(headTop, V(17.5, mtb ? 33.5 : 35, 0), 0.7, M.black, 8));
+  const hy = mtb ? 33.8 : 35.2;
+  if (mtb) {
+    b.add(tube(V(17.5, hy, -11), V(17.5, hy, 11), 0.55, M.black, 8));
+    for (const s of [-1, 1]) { const grip = tube(V(17.5, hy, s * 7.5), V(17.5, hy, s * 11.2), 0.85, M.rubber, 8); b.add(grip); }
+  } else {
+    b.add(tube(V(17.5, hy, -8), V(17.5, hy, 8), 0.55, M.chrome, 8));
+    for (const s of [-1, 1]) {
+      b.add(tube(V(17.5, hy, s * 8), V(14.5, hy - 1, s * 9.5), 0.55, M.chrome, 8));
+      b.add(tube(V(14.5, hy - 1, s * 9.5), V(13.5, hy - 6, s * 9.5), 0.8, M.rubber, 8));
+    }
+  }
+  // crankset + chainring + pedals
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.35, 6, 28), M.silver); ring.position.copy(bb); ring.position.z = 2.2; b.add(ring);
+  const crank1 = tube(V(bb.x, bb.y, 2.6), V(bb.x + 4.5, bb.y - 5, 2.6), 0.5, M.black, 8); b.add(crank1);
+  const crank2 = tube(V(bb.x, bb.y, -2.6), V(bb.x - 4.5, bb.y + 5, -2.6), 0.5, M.black, 8); b.add(crank2);
+  for (const [x, y, z] of [[bb.x + 4.5, bb.y - 5, 4.2], [bb.x - 4.5, bb.y + 5, -4.2]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.8, 2.6), M.black); p.position.set(x, y, z); b.add(p); }
+  // chain
+  const chain = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(bb.x, bb.y + 3.6, 2.2), V(rear.x, rear.y + 1.6, 2.2), V(rear.x, rear.y - 1.6, 2.2), V(bb.x, bb.y - 3.6, 2.2), V(bb.x, bb.y + 3.6, 2.2)]), new THREE.LineBasicMaterial({ color: '#8d9196' }));
+  b.add(chain);
+  // rear cassette
+  const cass = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 1, 16), M.silver); cass.rotation.x = Math.PI / 2; cass.position.set(rear.x, rear.y, 2.2); b.add(cass);
+  b.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  return b;
+}
+function stand(w = 26) {
+  const s = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, 12), M.black); base.position.y = 0.6; base.receiveShadow = true; s.add(base);
+  return s;
+}
+
+// ---------- shelves ----------
+const SECTIONS = [
+  { id: 'ruedas', label: 'Ruedas y Cubiertas', kind: 'wheels' },
+  { id: 'ejes', label: 'Ejes y Mazas', kind: 'hubs' },
+  { id: 'bolilleros', label: 'Bolilleros y Cajas', kind: 'bearings' },
+  { id: 'transmision', label: 'Transmisión y Cadenas', kind: 'drive' },
+  { id: 'frenos', label: 'Frenos y Cables', kind: 'brakes' },
+  { id: 'accesorios', label: 'Accesorios y Taller', kind: 'acc' },
+];
+const CATALOG = {
+  ruedas: [
+    ['Rueda armada MTB 29"', 'Doble pared, disco', 86500, false],
+    ['Cubierta 29x2.20', 'MTB', 24800, false],
+    ['Cubierta 26x1.95', 'Urbana / MTB', 17900, false],
+    ['Cámara 29"', 'Válvula auto', 5400, false],
+  ],
+  ejes: [
+    ['Eje pedalier sellado', 'Cartucho cuadrante', 21500, false],
+    ['Maza delantera 32H', 'Disco 6 tornillos', 19800, false],
+    ['Maza trasera 32H cassette', 'Disco, rulemanes', 34200, false],
+    ['Eje pasante 12x142', 'Trasero', 16700, false],
+  ],
+  bolilleros: [
+    ['Caja de bolilleros pedalier', 'Juego completo', 7800, false],
+    ['Bolilleros de dirección', 'Juego 1-1/8"', 9200, false],
+    ['Rulemán sellado 6902', 'Unidad', 3100, false],
+    ['Grasa de litio 100g', 'Taller', 2900, false],
+  ],
+  transmision: [
+    ['Cadena 9v', '116 eslabones', 14500, false],
+    ['Piñón cassette 8v', '11-32', 28900, false],
+    ['Plato y palanca triple', '42/34/24', 39500, false],
+    ['Cambio trasero 9v', 'Caja larga', 31200, false],
+  ],
+  frenos: [
+    ['Freno a disco mecánico', 'Delantero o trasero', 27600, false],
+    ['Pastillas de freno disco', 'Par', 6900, false],
+    ['Juego de patines V-brake', 'Par', 4200, false],
+    ['Cable y funda de freno', 'Kit', 3800, false],
+  ],
+  accesorios: [
+    ['Service Completo', 'Limpieza y ajustes', 39000, true],
+    ['Casco urbano', 'Talle regulable', 34900, false],
+    ['Luz delantera LED', 'Recargable USB', 12500, false],
+    ['Inflador de pie', 'Con manómetro', 18900, false],
+    ['Linga de seguridad', 'Con llave', 11300, false],
+  ],
+};
+const shelfGroups = [];
+function stockShelf(g, kind, W, D, ys) {
+  const put = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o; };
+  ys.forEach((y, row) => {
+    if (kind === 'wheels') {
+      const n = 3;
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / n);
+        if (row === 0) { const t = new THREE.Mesh(new THREE.TorusGeometry(9, 1.6, 10, 36), M.tire); t.rotation.y = 0; t.scale.set(1, 1, 1); put(t, x, y + 10.6, 0); }
+        else { const wh = wheel(10.5, 24); wh.rotation.y = 0; put(wh, x, y + 12, 0); }
+      }
+    } else if (kind === 'hubs') {
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 7, 16), row % 2 ? M.black : M.silver); hub.rotation.z = Math.PI / 2; put(hub, x, y + 2.4, 0);
+        for (const s of [-1, 1]) { const fl = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.5, 16), M.silver); fl.rotation.z = Math.PI / 2; put(fl, x + s * 2.4, y + 2.4, 0); }
+        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 11, 8), M.chrome); axle.rotation.z = Math.PI / 2; put(axle, x, y + 2.4, 0);
+      }
+    } else if (kind === 'bearings') {
+      for (let i = 0; i < 5; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 5);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 7), [M.box2, M.box4, M.box3][(i + row) % 3]); put(box, x, y + 3.5, 0);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.7, 8, 20), M.chrome); put(ring, x, y + 9.4, 1.5);
+      }
+    } else if (kind === 'drive') {
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        if (row % 2 === 0) { const cass = new THREE.Group(); for (let k = 0; k < 6; k++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(5 - k * 0.5, 5 - k * 0.5, 0.35, 20), M.silver); c.position.y = k * 0.6; cass.add(c); } put(cass, x, y + 0.3, 0); }
+        else { const coil = new THREE.Mesh(new THREE.TorusGeometry(4.2, 1.1, 8, 28), M.silver); coil.rotation.x = Math.PI / 2; put(coil, x, y + 1.2, 0); }
+      }
+    } else if (kind === 'brakes') {
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        const rotor = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 0.3, 28), M.chrome); rotor.rotation.x = Math.PI / 2; put(rotor, x, y + 5.6, 0);
+        const cal = new THREE.Mesh(new THREE.BoxGeometry(3, 4.5, 2.5), M.black); put(cal, x, y + 9.5, 0.6);
+        const cable = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.35, 6, 24), M.black); put(cable, x + 6.5 > W / 2 ? x : x, y + 1, 4);
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / 4);
+        if (row === 2) { const helmet = new THREE.Mesh(new THREE.SphereGeometry(5.2, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? M.redMatte : M.white); helmet.scale.set(1.25, 0.9, 1); put(helmet, x, y, 0); }
+        else { const box = new THREE.Mesh(new THREE.BoxGeometry(11, 8, 9), [M.box1, M.box2, M.box4, M.box3][(i + row) % 4]); put(box, x, y + 4, 0); }
+      }
+    }
+  });
+}
+function makeShelf(sec, W = 120, H = 92, D = 20) {
+  const g = new THREE.Group();
+  g.userData.section = sec.id;
+  const side = new THREE.BoxGeometry(1.6, H, D);
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(side, M.whiteShelf); p.position.set(s * (W / 2 - 0.8), H / 2, 0); p.castShadow = true; g.add(p); }
+  const back = new THREE.Mesh(new THREE.BoxGeometry(W, H, 1), M.shelfBack); back.position.set(0, H / 2, -D / 2 + 0.5); g.add(back);
+  const ys = [4, 32, 60];
+  for (const y of [...ys, H - 1.2]) { const sh = new THREE.Mesh(new THREE.BoxGeometry(W, 1.4, D), M.whiteShelf); sh.position.set(0, y, 0); sh.receiveShadow = true; g.add(sh); }
+  const kick = new THREE.Mesh(new THREE.BoxGeometry(W, 4, D - 2), M.redMatte); kick.position.set(0, 2, 0); g.add(kick);
+  stockShelf(g, sec.kind, W - 4, D, ys.map(y => y + 0.7));
+  // header sign
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.92, W * 0.92 * 160 / 1024), new THREE.MeshBasicMaterial({ map: labelTex(sec.label) }));
+  sign.position.set(0, H + 12, D / 2 - 0.5); g.add(sign);
+  const signBack = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, W * 0.92 * 160 / 1024, 1), M.black); signBack.position.set(0, H + 12, D / 2 - 1.1); g.add(signBack);
+  // invisible hit volume
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(W, H + 24, D + 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.set(0, (H + 24) / 2, 0); hit.userData.section = sec.id; g.add(hit);
+  g.traverse(o => { if (o.isMesh) o.userData.section = sec.id; });
+  g.userData.sign = sign;
+  shelfGroups.push(g);
+  return g;
+}
+
+// ---------- load showroom ----------
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const doorMeshes = [];
+loader.load('./showroom-pb.glb', (gltf) => {
+  const root = gltf.scene;
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    const m = o.material; const n = m.name;
+    if (n === 'material_2') { m.map = fasciaTex(); m.color.set('#ffffff'); m.roughness = 0.5; }
+    else if (n === 'material_3') { m.map = posterQuote(); m.color.set('#ffffff'); }
+    else if (n === 'material_4') { m.map = posterService(); m.color.set('#ffffff'); }
+    else if (n === 'Color_A01') { m.color.set('#C8102E'); m.roughness = 0.5; }
+    else if (n === 'LightGray') { m.color.set('#e4e3e0'); m.roughness = 0.75; }
+    else if (n === 'material_0') { m.color.set('#d9dadd'); m.roughness = 0.7; }
+    else if (n === 'LightGrey') { m.color.set('#eeeeec'); m.roughness = 0.5; }
+    else if (n === 'Charcoal') { m.color.set('#2a2a2a'); m.roughness = 0.6; }
+    else if (n === 'Dark_Brown_5') { m.color.set('#c9d8e6'); m.roughness = 0.08; m.metalness = 0.1; m.transparent = true; m.opacity = 0.28; m.depthWrite = false; m.side = THREE.DoubleSide; }
+    if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+    m.needsUpdate = true;
+  });
+  scene.add(root);
+  addBrandOverlays();
+  buildInterior();
+  document.getElementById('load').style.display = 'none';
+  window.__ready = true;
+}, undefined, (e) => { document.getElementById('load').textContent = 'Error cargando el showroom'; window.__err = String(e); });
+
+
+function addBrandOverlays() {
+  const mk = (tex, w, h, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    m.position.set(x, y, z);
+    scene.add(m);
+    return m;
+  };
+  // fascia material_2 sits at z -778.8, y 147..194.8, x 450.6..929.8; place a clean sign just in front
+  mk(fasciaTex(), 470, 46, 690.2, 170.9, -776.6);
+  // window posters: material_3 lower wide, material_4 upper square, z -814.3
+  mk(posterQuote(), 94, 28.5, 821.8, 47.8, -813.4);
+  mk(posterService(), 47, 44.5, 797.8, 91.4, -813.4);
+}
+
+function buildInterior() {
+  // white counter
+  const counter = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(120, 40, 28), M.white); body.position.y = 20; body.castShadow = true; body.receiveShadow = true; counter.add(body);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(126, 2.2, 32), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })); top.position.y = 41; counter.add(top);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(120.4, 3, 28.4), M.redMatte); band.position.y = 36; counter.add(band);
+  const emblem = new THREE.Mesh(new THREE.PlaneGeometry(34, 17), new THREE.MeshStandardMaterial({ map: emblemTex(), roughness: 0.5 })); emblem.position.set(0, 19, 14.1); counter.add(emblem);
+  counter.position.set(640, FLOOR, -1230);
+  scene.add(counter);
+
+  // shelves: left wall (x≈455), back wall (z≈-1495), right wall (x≈925)
+  const place = (idx, pos, rotY) => { const s = makeShelf(SECTIONS[idx]); s.position.copy(pos); s.rotation.y = rotY; scene.add(s); };
+  place(0, V(467, FLOOR, -1110), Math.PI / 2);
+  place(1, V(467, FLOOR, -1260), Math.PI / 2);
+  place(2, V(555, FLOOR, -1483), 0);
+  place(3, V(725, FLOOR, -1483), 0);
+  place(4, V(862, FLOOR, -1260), -Math.PI / 2);
+  place(5, V(862, FLOOR, -1110), -Math.PI / 2);
+
+  // ground floor display bikes
+  const gb = [
+    [530, -1010, M.red, true, 0.9],
+    [790, -980, M.black, false, -0.6],
+    [800, -1360, M.blue, true, -0.4],
+  ];
+  for (const [x, z, col, mtb, ry] of gb) {
+    const st = stand(); st.position.set(x, FLOOR, z); scene.add(st);
+    const bk = makeBike({ color: col, mtb }); bk.position.set(x, FLOOR + 1.2, z); bk.rotation.y = ry; scene.add(bk);
+  }
+  // upper showroom display platform bikes
+  const ub = [
+    [520, M.red, true], [600, M.black, false], [680, M.red, false], [760, M.blue, true], [840, M.black, true],
+  ];
+  for (const [x, col, mtb] of ub) {
+    const st = stand(); st.position.set(x, UPPER, -872); scene.add(st);
+    const bk = makeBike({ color: col, mtb }); bk.position.set(x, UPPER + 1.2, -872); bk.rotation.y = 0.0; scene.add(bk);
+  }
+
+  // door hit target
+  const doorHit = new THREE.Mesh(new THREE.BoxGeometry(76, 88, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  doorHit.position.copy(DOOR); doorHit.userData.door = true; scene.add(doorHit); doorMeshes.push(doorHit);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(72, 84), new THREE.MeshBasicMaterial({ color: '#C8102E', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
+  glow.position.set(DOOR.x, DOOR.y, DOOR.z + 1.2); scene.add(glow); window.__glow = glow;
+
+  camera.position.copy(EXT.pos); camera.lookAt(EXT.tgt);
+  setMode('exterior');
+}
+
+// ---------- camera choreography ----------
+let mode = 'loading';
+let tween = null;
+const camTarget = EXT.tgt.clone();
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function flyTo(pos, tgt, ms, via, done) {
+  tween = { p0: camera.position.clone(), t0: camTarget.clone(), p1: pos.clone(), t1: tgt.clone(), via: via ? via.clone() : null, start: performance.now(), ms, done };
+}
+function setMode(m) {
+  mode = m;
+  const nav = document.getElementById('nav');
+  nav.style.display = (m === 'interior' || m === 'section') ? 'flex' : 'none';
+  document.getElementById('pill').classList.toggle('show', m === 'exterior');
+  for (const el of labelEls.values()) el.style.display = 'none';
+  interiorLight.intensity = m === 'exterior' ? 0 : +(Q.get('il') || 6000);
+  window.__mode = m;
+}
+function enterStore() {
+  if (mode !== 'exterior') return;
+  setMode('moving');
+  flyTo(INT.pos, INT.tgt, 2600, V(DOOR.x, 90, -790), () => setMode('interior'));
+}
+function goInterior() { closeDrawer(); setMode('moving'); flyTo(INT.pos, INT.tgt, 1400, null, () => setMode('interior')); }
+function goExterior() { closeDrawer(); setMode('moving'); flyTo(EXT.pos, EXT.tgt, 2400, V(DOOR.x, 100, -760), () => setMode('exterior')); }
+function focusSection(id) {
+  const g = shelfGroups.find(s => s.userData.section === id); if (!g) return;
+  const c = new THREE.Vector3(); g.getWorldPosition(c);
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
+  const pos = c.clone().add(fwd.multiplyScalar(125)); pos.y = FLOOR + 58;
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion); pos.add(side.multiplyScalar(-18));
+  const tgt = c.clone(); tgt.y = FLOOR + 52;
+  setMode('moving');
+  flyTo(pos, tgt, 1500, null, () => { setMode('section'); openCatalog(id); });
+}
+
+// ---------- labels ----------
+const labelEls = new Map();
+for (const s of SECTIONS) {
+  const el = document.createElement('div'); el.className = 'lbl'; el.textContent = s.label;
+  el.addEventListener('click', () => { if (mode === 'interior') focusSection(s.id); });
+  document.body.appendChild(el); labelEls.set(s.id, el);
+}
+const pill = document.getElementById('pill');
+function project(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, z: p.z }; }
+function updateOverlays(t) {
+  if (mode === 'exterior') {
+    const p = project(V(DOOR.x, DOOR.y + 18, DOOR.z));
+    pill.style.left = p.x + 'px'; pill.style.top = p.y + 'px';
+    if (window.__glow) window.__glow.material.opacity = 0.10 + 0.08 * Math.sin(t / 350);
+  } else if (window.__glow) window.__glow.material.opacity = 0;
+  for (const g of shelfGroups) {
+    const el = labelEls.get(g.userData.section);
+    el.style.display = 'none'; continue;
+    const wp = new THREE.Vector3(); g.userData.sign.getWorldPosition(wp);
+    const p = project(wp);
+    el.style.display = p.z < 1 ? 'block' : 'none';
+    el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  }
+}
+
+// ---------- picking ----------
+const ray = new THREE.Raycaster();
+let downAt = null;
+canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) return;
+  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  if (mode === 'exterior') {
+    if (ray.intersectObjects(doorMeshes, false).length) enterStore();
+  } else if (mode === 'interior' || mode === 'section') {
+    const hits = ray.intersectObjects(shelfGroups, true);
+    if (hits.length) { const id = hits[0].object.userData.section; if (id) focusSection(id); }
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (mode !== 'exterior' && mode !== 'interior') { canvas.style.cursor = 'default'; return; }
+  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = mode === 'exterior' ? ray.intersectObjects(doorMeshes, false).length : ray.intersectObjects(shelfGroups, true).length;
+  canvas.style.cursor = hit ? 'pointer' : 'default';
+});
+pill.addEventListener('click', enterStore);
+
+// ---------- cart & drawer ----------
+const cart = new Map();
+const drawer = document.getElementById('drawer');
+const fmt = (n) => '$' + n.toLocaleString('es-AR');
+let drawerView = 'cart';
+function renderCart() {
+  let n = 0; for (const it of cart.values()) n += it.qty;
+  document.getElementById('cartn').textContent = n;
+}
+function openCatalog(id) {
+  drawerView = id;
+  const sec = SECTIONS.find(s => s.id === id);
+  document.getElementById('dtitle').textContent = sec.label;
+  document.getElementById('dsub').textContent = 'Elegí tus productos y agregalos al carrito';
+  const list = document.getElementById('list'); list.innerHTML = '';
+  for (const [name, spec, price, real] of CATALOG[id]) {
+    const row = document.createElement('div'); row.className = 'item';
+    row.innerHTML = '<div class="n"><b></b><span></span></div><div><div class="p"></div>' + (real ? '' : '<span class="ex">precio ejemplo</span>') + '</div>';
+    row.querySelector('b').textContent = name; row.querySelector('.n span').textContent = spec; row.querySelector('.p').textContent = fmt(price);
+    const btn = document.createElement('button'); btn.textContent = 'Agregar al carrito';
+    btn.onclick = () => { const k = id + '|' + name; const it = cart.get(k) || { name, price, qty: 0 }; it.qty++; cart.set(k, it); renderCart(); btn.textContent = 'Agregado ✓'; setTimeout(() => btn.textContent = 'Agregar al carrito', 900); updateTotal(); };
+    row.appendChild(btn); list.appendChild(row);
+  }
+  updateTotal(); drawer.classList.add('open');
+}
+function openCart() {
+  drawerView = 'cart';
+  document.getElementById('dtitle').textContent = 'Carrito';
+  const list = document.getElementById('list'); list.innerHTML = '';
+  let n = 0; for (const it of cart.values()) n += it.qty;
+  document.getElementById('dsub').textContent = n ? n + (n === 1 ? ' producto' : ' productos') : 'Todavía no agregaste productos';
+  for (const [k, it] of cart) {
+    const row = document.createElement('div'); row.className = 'item';
+    row.innerHTML = '<div class="n"><b></b><span></span></div><div class="p"></div>';
+    row.querySelector('b').textContent = it.name; row.querySelector('.n span').textContent = 'Cantidad: ' + it.qty; row.querySelector('.p').textContent = fmt(it.price * it.qty);
+    const btn = document.createElement('button'); btn.textContent = 'Quitar'; btn.style.background = '#555';
+    btn.onclick = () => { it.qty--; if (it.qty <= 0) cart.delete(k); renderCart(); openCart(); };
+    row.appendChild(btn); list.appendChild(row);
+  }
+  updateTotal(); drawer.classList.add('open');
+}
+function updateTotal() {
+  let t = 0; for (const it of cart.values()) t += it.qty * it.price;
+  document.getElementById('total').textContent = fmt(t);
+  const lines = [...cart.values()].map(it => '- ' + it.qty + ' x ' + it.name + ' (' + fmt(it.price * it.qty) + ')');
+  const msg = 'Hola Punto Bici! Quiero consultar / comprar:' + (lines.length ? '\n' + lines.join('\n') + '\nTotal: ' + fmt(t) : '\n(consulta general)');
+  document.getElementById('wa').href = 'https://wa.me/5492233469795?text=' + encodeURIComponent(msg);
+}
+function closeDrawer() { drawer.classList.remove('open'); }
+document.getElementById('dclose').onclick = closeDrawer;
+document.getElementById('cartbtn').onclick = () => drawer.classList.contains('open') && drawerView === 'cart' ? closeDrawer() : openCart();
+document.getElementById('back').onclick = goInterior;
+document.getElementById('exit').onclick = goExterior;
+updateTotal();
+
+// debug hooks for verification
+window.__enter = enterStore; window.__focus = focusSection; window.__exit = goExterior; window.__interior = goInterior;
+window.__shelves = () => shelfGroups.map(g => { const b = new THREE.Box3().setFromObject(g); return { id: g.userData.section, pos: g.position.toArray().map(v=>+v.toFixed(1)), min: b.min.toArray().map(v=>+v.toFixed(1)), max: b.max.toArray().map(v=>+v.toFixed(1)), vis: g.visible }; });
+window.__state = () => ({ mode, cam: camera.position.toArray(), tgt: camTarget.toArray() });
+
+// ---------- loop ----------
+function animate(t) {
+  requestAnimationFrame(animate);
+  const wantFov = (mode === 'exterior') ? 42 : 58;
+  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * 0.06; camera.updateProjectionMatrix(); }
+  if (tween) {
+    const k = Math.min(1, (t - tween.start) / tween.ms); const e = ease(k);
+    if (tween.via) {
+      const a = tween.p0.clone().lerp(tween.via, e), b = tween.via.clone().lerp(tween.p1, e);
+      camera.position.copy(a.lerp(b, e));
+    } else camera.position.lerpVectors(tween.p0, tween.p1, e);
+    camTarget.lerpVectors(tween.t0, tween.t1, e);
+    if (k >= 1) { const d = tween.done; tween = null; d && d(); }
+  }
+  camera.lookAt(camTarget);
+  updateOverlays(t);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
