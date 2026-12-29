@@ -287,12 +287,27 @@ export function mapearProductosAGondolas(
 
   for (const p of visibles) {
     const gondola = resolverGondolaProducto(p, categorias, guardadas, lista)
-    if (!resultado[gondola]) resultado[gondola] = []
-    resultado[gondola].push(p)
+    const destinos = new Set<string>([gondola])
+    if (!(p.gondola && gondola === p.gondola) && hayGondolasGuardadas(guardadas)) {
+      // Un producto se ve en TODAS las góndolas que incluyen su categoría (o un ancestro)
+      // y además en la que tendría sin las góndolas creadas por Noe (su lugar de siempre).
+      const cadena = cadenaCategorias(p, categorias)
+      for (const g of lista) {
+        if (g.archivada || g.rol === 'ofertas' || g.rol === 'respaldo' || g.fija) continue
+        if (cadena.some((c) => g.categorias?.[c] === true)) destinos.add(g.id)
+      }
+      const fijas = lista.filter((g) => g.fija)
+      const fijasGuardadas = Object.fromEntries(fijas.map((g) => [g.id, g]))
+      destinos.add(resolverGondolaProducto({ ...p, gondola: undefined }, categorias, fijasGuardadas, fijas))
+    }
+    for (const id of destinos) {
+      if (!resultado[id]) resultado[id] = []
+      resultado[id].push(p)
+    }
 
     const precioRes = resolverPrecio(p, [...promos], ahora)
     if (precioRes.promo) {
-      for (const o of ofertas) if (o.id !== gondola) resultado[o.id].push(p)
+      for (const o of ofertas) if (!destinos.has(o.id)) resultado[o.id].push(p)
     }
   }
   return resultado

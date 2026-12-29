@@ -154,3 +154,27 @@ describe('góndolas administradas', () => {
     assert.equal(calcularGondolasDinamicas({ categorias, productos: [], gondolas }).length, 0)
   })
 })
+
+describe('góndola nueva suma sin sacar de la de siempre', () => {
+  it('el producto aparece en la góndola nueva y en su góndola fija', () => {
+    const cats: Record<string, Categoria> = {
+      repuestos: cat('repuestos'),
+      cadenas: cat('cadenas', 'repuestos'),
+      accesorios: cat('accesorios'),
+      punos: cat('punos', 'accesorios'),
+    }
+    const guardadas: Record<string, GondolaConfig> = {
+      ...gondolasPorDefecto(),
+      'g-qa': { id: 'g-qa', nombre: 'QA', orden: 99, categorias: { cadenas: true, punos: true } },
+    }
+    const ps = [
+      prod('cad', 'cadenas', { catPath: ['repuestos', 'cadenas'] }),
+      prod('pun', 'punos', { catPath: ['accesorios', 'punos'] }),
+    ]
+    const r = mapearProductosAGondolas(ps, cats, [], Date.now(), guardadas)
+    assert.ok(r['g-qa'].some((p) => p.id === 'cad'))
+    assert.ok(r['g-qa'].some((p) => p.id === 'pun'))
+    assert.ok(r['transmision'].some((p) => p.id === 'cad'))
+    assert.ok(r['accesorios'].some((p) => p.id === 'pun'))
+  })
+})

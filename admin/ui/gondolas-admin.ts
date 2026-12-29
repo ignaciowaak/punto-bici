@@ -51,7 +51,7 @@ export function vistaGondolasAdmin(o: Opciones): HTMLElement {
       try {
         await accion()
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'No se pudo guardar la góndola.')
+        toast(mensajeError(err))
       } finally {
         b.disabled = false
       }
@@ -170,7 +170,7 @@ export function vistaGondolasAdmin(o: Opciones): HTMLElement {
         creando = false
         o.refrescar()
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'No se pudo guardar la góndola.')
+        toast(mensajeError(err))
         guardarBtn.disabled = false
       }
     })
@@ -242,4 +242,11 @@ export function vistaGondolasAdmin(o: Opciones): HTMLElement {
 
   dibujar()
   return box
+}
+
+function mensajeError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err ?? '')
+  if (/permission[_ ]denied/i.test(msg)) return 'No tenés permiso para guardar góndolas. Cerrá sesión, volvé a entrar con la cuenta de administrador y probá de nuevo.'
+  if (/network|offline|failed to fetch/i.test(msg)) return 'No hay conexión. Revisá internet y probá de nuevo.'
+  return 'No se pudo guardar la góndola. Probá de nuevo en un momento.'
 }
