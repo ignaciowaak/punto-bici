@@ -467,8 +467,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   reviewsEl.append(reviewsHead, reviewsList, reviewsAll)
 
   let resenasUrl = ''
+  let resenasFirma: string | null = null
   function pintarResenas() {
     const datos = resolverResenasShowroom(getDatos()?.config.resenas)
+    const firma = JSON.stringify(datos)
+    if (firma === resenasFirma) return
+    resenasFirma = firma
     resenasUrl = datos.url
     reviewsScoreNum.textContent = datos.puntajeTexto
     reviewsCount.textContent = datos.cantidad == null ? '' : ' · ' + datos.cantidad + ' reseñas'
