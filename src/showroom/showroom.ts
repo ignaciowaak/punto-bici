@@ -13,6 +13,7 @@ import { crearEscenaShowroom, V } from './escena-showroom.ts'
 import { detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
 import { calcularGondolasDinamicas, type GondolaDinamica } from './mapa-categorias.ts'
 import { crearGondolaDinamica, disposeGondolaDinamica, poblarGondolaDinamica, slotsLibres } from './gondolas-dinamicas.ts'
+import { encuadrarGondola, LIMITES_SALON, type CajaObstaculo } from './encuadre-gondola.ts'
 import './showroom.css'
 
 export type OpcionesShowroom = {
@@ -1533,6 +1534,110 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     })
   }
 
+
+  function cajaDe(obj: THREE.Object3D, id: string): CajaObstaculo | null {
+    const b = new THREE.Box3().setFromObject(obj)
+    if (!Number.isFinite(b.min.x) || b.isEmpty()) return null
+    return { id, minX: b.min.x, maxX: b.max.x, minY: b.min.y, maxY: b.max.y, minZ: b.min.z, maxZ: b.max.z }
+  }
+
+  function obstaculosEncuadre(objetivo: THREE.Object3D): CajaObstaculo[] {
+    const cajas: CajaObstaculo[] = [
+      { id: 'pared_izq', minX: 440, maxX: 459, minY: 0, maxY: 200, minZ: -1510, maxZ: -815 },
+      { id: 'pared_der', minX: 852, maxX: 890, minY: 0, maxY: 200, minZ: -1510, maxZ: -815 },
+      { id: 'pared_fondo', minX: 440, maxX: 890, minY: 0, maxY: 200, minZ: -1515, maxZ: -1501 },
+      { id: 'frente', minX: 440, maxX: 890, minY: 0, maxY: 200, minZ: -821, maxZ: -800 },
+    ]
+    const agregar = (obj: THREE.Object3D | null | undefined, id: string) => {
+      if (!obj || obj === objetivo) return
+      const caja = cajaDe(obj, id)
+      if (caja) cajas.push(caja)
+    }
+    for (const grupo of shelfGroups) agregar(grupo, grupo.name || 'gondola')
+    for (const grupo of dinamicasGrupo.values()) {
+      if (shelfGroups.includes(grupo)) continue
+      agregar(grupo, grupo.name || 'gondola')
+    }
+    bikeGroups.forEach((b, i) => agregar(b, b.name || 'bici' + i))
+    agregar(scene.getObjectByName('counter_punto_bici'), 'mostrador')
+    agregar(scene.getObjectByName('personaje_nacho'), 'nacho')
+    agregar(scene.getObjectByName('silla_nacho'), 'silla')
+    for (const who of ['noe', 'juan'] as const) {
+      const ref = staffRefs[who]
+      if (ref) agregar(ref.upper ?? staffGroups[who === 'noe' ? 0 : 1], who)
+    }
+    return cajas
+  }
+
+  function encuadreDinamico(g: THREE.Object3D, centro: THREE.Vector3, frente: THREE.Vector3, compact: boolean) {
+    const anclaObj = (g.userData.labelAnchor || g.userData.highlightAnchor) as THREE.Object3D | undefined
+    const ancla = new THREE.Vector3()
+    if (anclaObj) anclaObj.getWorldPosition(ancla)
+    else ancla.set(centro.x + frente.x * 14, FLOOR + 108, centro.z + frente.z * 14)
+    const elegido = encuadrarGondola({
+      centro: { x: centro.x, y: FLOOR + 62, z: centro.z },
+      frente: { x: frente.x, z: frente.z },
+      ancla: { x: ancla.x, y: ancla.y, z: ancla.z },
+      camY: CAM_Y,
+      compact,
+      objetivoId: g.name,
+      obstaculos: obstaculosEncuadre(g),
+      limites: LIMITES_SALON,
+    })
+    // Validación real: raycast cámara → ancla contra la escena.
+    const ray = new THREE.Raycaster()
+    const probar = (pos: { x: number; y: number; z: number }) => {
+      const desde = new THREE.Vector3(pos.x, pos.y, pos.z)
+      const dir = ancla.clone().sub(desde)
+      const largo = dir.length()
+      if (largo < 1) return false
+      ray.set(desde, dir.normalize())
+      ray.far = Math.max(1, largo - 4)
+      const hits = ray.intersectObjects(scene.children, true)
+      return !hits.some((h) => {
+        const o = h.object
+        if (!o.visible) return false
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
+        if (mat && !Array.isArray(mat) && mat.visible === false) return false
+        let p: THREE.Object3D | null = o
+        while (p) {
+          if (p === g) return false
+          if (p.name && p.name.startsWith('waypoint')) return false
+          if (!p.visible) return false
+          p = p.parent
+        }
+        return true
+      })
+    }
+    if (probar(elegido.pos)) {
+      return {
+        pos: V(elegido.pos.x, CAM_Y, elegido.pos.z),
+        tgt: V(elegido.tgt.x, elegido.tgt.y, elegido.tgt.z),
+      }
+    }
+    // Si el raycast real tapa el elegido, buscar otro candidato oblicuo libre.
+    const f = frente.clone().setY(0).normalize()
+    let mejor: THREE.Vector3 | null = null
+    let mejorDist = -1
+    for (const dist of [170, 160, 150, 140, 130, 120, 110]) {
+      for (const ang of [0, 18, -18, 32, -32, 46, -46, 58, -58, 70, -70]) {
+        const rad = THREE.MathUtils.degToRad(ang)
+        const dx = f.x * Math.cos(rad) - f.z * Math.sin(rad)
+        const dz = f.x * Math.sin(rad) + f.z * Math.cos(rad)
+        const cand = V(centro.x + dx * dist, CAM_Y, centro.z + dz * dist)
+        if (cand.x < LIMITES_SALON.minX || cand.x > LIMITES_SALON.maxX || cand.z < LIMITES_SALON.minZ || cand.z > LIMITES_SALON.maxZ) continue
+        if (!probar(cand)) continue
+        if (dist > mejorDist) {
+          mejorDist = dist
+          mejor = cand
+        }
+      }
+      if (mejor) break
+    }
+    const pos = mejor ?? V(elegido.pos.x, CAM_Y, elegido.pos.z)
+    return { pos, tgt: V(centro.x, FLOOR + 62, centro.z) }
+  }
+
   function focusSection(id: string, bikeObj: THREE.Object3D | null = null) {
     walkOn = false
     const compact = isCompact()
@@ -1589,6 +1694,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       pos.set(compact ? 700 : 712, CAM_Y, -985)
     } else if (id === 'camaras-bicis') {
       pos.set(compact ? 630 : 618, CAM_Y, -985)
+    }
+    // Góndolas dinámicas: el frente mira a la pared derecha y la distancia frontal no entra.
+    if (g.userData.dinamica) {
+      const encuadre = encuadreDinamico(g, c, fwd, compact)
+      pos.copy(encuadre.pos)
+      tgt.copy(encuadre.tgt)
     }
     aimFocusSpot(V(c.x, tgt.y + 8, c.z))
     setActivePill(id)
