@@ -75,6 +75,26 @@ function firmaGeometria(g: THREE.BufferGeometry): string {
   return partes.join('|')
 }
 
+/**
+ * El GLB viene con meshopt: position/normal son InterleavedBufferAttribute normalizados (Int16/Int8).
+ * applyMatrix4 escribe coordenadas de mundo en ese array entero y quedan recortadas a [-1, 1],
+ * así que la malla fusionada colapsa a un cubo unitario. Pasar a Float32 antes de transformar.
+ */
+function aFloat32(g: THREE.BufferGeometry) {
+  for (const nombre of Object.keys(g.attributes)) {
+    const a = g.attributes[nombre] as THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+    const interleaved = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute === true
+    const array = (a as THREE.BufferAttribute).array
+    if (!interleaved && !a.normalized && array instanceof Float32Array) continue
+    const itemSize = a.itemSize
+    const out = new Float32Array(a.count * itemSize)
+    for (let i = 0; i < a.count; i++) {
+      for (let k = 0; k < itemSize; k++) out[i * itemSize + k] = a.getComponent(i, k)
+    }
+    g.setAttribute(nombre, new THREE.BufferAttribute(out, itemSize))
+  }
+}
+
 function invertirWinding(g: THREE.BufferGeometry) {
   if (g.index) {
     const idx = g.index
@@ -184,6 +204,7 @@ export function fusionarMallasEstaticas(scene: THREE.Scene, op: OpcionesFusion):
       const g = it.mesh.geometry.clone()
       // Solo atributos necesarios; grupos de multi-material no aplican (material único).
       g.clearGroups()
+      aFloat32(g)
       g.applyMatrix4(it.rel)
       if (it.rel.determinant() < 0) invertirWinding(g)
       geos.push(g)
@@ -191,6 +212,8 @@ export function fusionarMallasEstaticas(scene: THREE.Scene, op: OpcionesFusion):
     const merged = mergeGeometries(geos, false)
     for (const g of geos) g.dispose()
     if (!merged) continue
+    merged.computeBoundingBox()
+    merged.computeBoundingSphere()
     const src = items[0].mesh
     const out = new THREE.Mesh(merged, src.material)
     out.name = 'fusion_' + (src.name || src.type)
@@ -275,6 +298,7 @@ function fusionarLineas(
     for (const it of b.items) {
       let g = it.obj.geometry.clone()
       if (!b.segments) g = lineToSegments(g)
+      aFloat32(g)
       g.applyMatrix4(it.rel)
       geos.push(g)
     }
