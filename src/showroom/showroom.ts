@@ -11,6 +11,8 @@ import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
 import { crearEscenaShowroom, V } from './escena-showroom.ts'
 import { detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
+import { calcularGondolasDinamicas, type GondolaDinamica } from './mapa-categorias.ts'
+import { crearGondolaDinamica, disposeGondolaDinamica, slotsLibres } from './gondolas-dinamicas.ts'
 import './showroom.css'
 
 export type OpcionesShowroom = {
@@ -183,7 +185,7 @@ function montarFallbackHTML(
   motivo?: string,
 ): ShowroomHandle {
   let catalogo = catalogoInicial
-  let activa: GondolaId = opciones.gondolaInicial ?? 'ofertas'
+  let activa: string = opciones.gondolaInicial ?? 'ofertas'
   if (catalogo[activa].length === 0) {
     const primeraConItems = GONDOLAS.find((g) => catalogo[g.id].length > 0)
     if (primeraConItems) activa = primeraConItems.id
@@ -210,7 +212,10 @@ function montarFallbackHTML(
 
   const render = () => {
     tabs.innerHTML = ''
-    for (const g of GONDOLAS) {
+    const datosFb = getDatos()
+    const extrasFb = datosFb ? calcularGondolasDinamicas(datosFb) : []
+    const listaFb: { id: string; label: string }[] = [...GONDOLAS, ...extrasFb]
+    for (const g of listaFb) {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.setAttribute('role', 'tab')
@@ -705,6 +710,54 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
   const escena = crearEscenaShowroom(scene)
   const { FLOOR, CEIL, DOOR, EXT, INT, shelfGroups, gondolas, bikeGroups, sectionAnchors, staffGroups, staffRefs, doorMeshes } = escena
+  const dinamicasGrupo = new Map<string, THREE.Group>()
+  const dinamicasPorId = new Map<string, GondolaDinamica>()
+  let escenaLista = false
+
+  function seccionesPublicas() {
+    return [...GONDOLAS, ...dinamicasPorId.values()]
+  }
+
+  function sincronizarGondolasDinamicas() {
+    const datos = getDatos()
+    const defs = datos ? calcularGondolasDinamicas(datos) : []
+    const vivos = new Set(defs.map((d) => d.id))
+    for (const [id, grupo] of dinamicasGrupo) {
+      if (vivos.has(id)) continue
+      scene.remove(grupo)
+      disposeGondolaDinamica(grupo)
+      const i = shelfGroups.indexOf(grupo)
+      if (i >= 0) shelfGroups.splice(i, 1)
+      dinamicasGrupo.delete(id)
+      dinamicasPorId.delete(id)
+      if (drawerSection === id) closeDrawer()
+    }
+    dinamicasPorId.clear()
+    for (const d of defs) dinamicasPorId.set(d.id, d)
+    if (!escenaLista) return
+    const slots = slotsLibres()
+    for (const d of defs) {
+      const existente = dinamicasGrupo.get(d.id)
+      if (existente) {
+        if (existente.userData.label !== d.label || existente.userData.slot !== d.slot) {
+          scene.remove(existente)
+          disposeGondolaDinamica(existente)
+          const i = shelfGroups.indexOf(existente)
+          if (i >= 0) shelfGroups.splice(i, 1)
+          dinamicasGrupo.delete(d.id)
+        } else {
+          continue
+        }
+      }
+      const slot = slots[d.slot]
+      if (!slot) continue // sin slot: solo listas HTML
+      const grupo = crearGondolaDinamica(d, slot)
+      grupo.userData.label = d.label
+      scene.add(grupo)
+      shelfGroups.push(grupo)
+      dinamicasGrupo.set(d.id, grupo)
+    }
+  }
 
   const camera = new THREE.PerspectiveCamera(42, 1, 1, 8000)
   camera.position.copy(EXT.pos)
@@ -730,7 +783,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const camBasePos = EXT.pos.clone()
   const camBaseTgt = EXT.tgt.clone()
   const ptrNdc = { x: 0, y: 0, sx: 0, sy: 0 }
-  let drawerSection: GondolaId | null = null
+  let drawerSection: string | null = null
   let disposed = false
   let contextLost = false
   let rafId = 0
@@ -1263,12 +1316,12 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     document.body.classList.remove('sr-drawer-abierto')
   }
 
-  function openCatalog(id: GondolaId) {
+  function openCatalog(id: string) {
     drawerSection = id
     animCtrl?.hideProximity()
-    const sec = gondolaPorId(id)
+    const sec = gondolaPorId(id) ?? dinamicasPorId.get(id)
     const items = catalogo[id] ?? []
-    dEyebrow.textContent = sec?.promo ? 'Promociones vigentes' : sec?.isBikes ? 'Exhibición del salón' : 'Góndola del salón'
+    dEyebrow.textContent = sec && 'promo' in sec && sec.promo ? 'Promociones vigentes' : sec && 'isBikes' in sec && sec.isBikes ? 'Exhibición del salón' : 'Góndola del salón'
     dTitle.textContent = sec?.label ?? id
     dSub.textContent = items.length === 1 ? '1 producto disponible' : `${items.length} productos con stock y precio real`
     dList.innerHTML = ''
@@ -1479,7 +1532,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     })
   }
 
-  function focusSection(id: GondolaId, bikeObj: THREE.Object3D | null = null) {
+  function focusSection(id: string, bikeObj: THREE.Object3D | null = null) {
     walkOn = false
     const compact = isCompact()
     if (id === 'bicicletas') {
@@ -1509,7 +1562,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       })
       return
     }
-    const g = gondolas[id]
+    const g = gondolas[id as GondolaId] ?? dinamicasGrupo.get(id)
     if (!g) {
       openCatalog(id)
       return
@@ -1576,6 +1629,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       fusionarEstaticosDelShowroom()
       if (sombraMovil) limitarSombrasMovil()
       congelarMatricesEstaticas()
+      escenaLista = true
+      sincronizarGondolasDinamicas()
       loadEl.hidden = true
       camera.position.copy(EXT.pos)
       camera.lookAt(EXT.tgt)
@@ -2405,6 +2460,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return
     }
     catalogo = nuevo
+    sincronizarGondolasDinamicas()
     pintarResenas()
     animCtrl?.invalidateCatalog()
     if (drawerSection) openCatalog(drawerSection)
@@ -2461,7 +2517,9 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return escena.getEnvAnim()
     },
     googleReviews: googleReviewsApi,
-    sections: GONDOLAS,
+    get sections() {
+      return seccionesPublicas()
+    },
     get catalog() {
       return catalogo
     },
@@ -2547,6 +2605,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     ro?.disconnect()
     ro = null
 
+    for (const grupo of dinamicasGrupo.values()) disposeGondolaDinamica(grupo)
+    dinamicasGrupo.clear()
     disposeScene(scene)
     scene.environment = null
     scene.fog = null

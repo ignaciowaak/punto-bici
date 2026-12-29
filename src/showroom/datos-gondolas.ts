@@ -7,7 +7,7 @@ import type { Producto } from '../../shared/tipos.ts'
 import { cargarDatos, getDatos, onCambio, type Datos } from '../estado.ts'
 import { urlFoto } from '../img.ts'
 import { GONDOLAS, type GondolaId } from './gondolas.ts'
-import { mapearProductosAGondolas } from './mapa-categorias.ts'
+import { calcularGondolasDinamicas, mapearProductosAGondolas } from './mapa-categorias.ts'
 
 export type ProductoGondola = {
   id: string
@@ -29,7 +29,7 @@ export type ProductoGondola = {
   real: true
 }
 
-export type CatalogoShowroom = Record<GondolaId, ProductoGondola[]>
+export type CatalogoShowroom = Record<GondolaId, ProductoGondola[]> & Record<string, ProductoGondola[]>
 
 const INTERVALO_VERSION_MS = 60_000
 
@@ -78,6 +78,9 @@ export function armarCatalogoShowroom(datos: Datos, ahora = Date.now()): Catalog
   const salida = {} as CatalogoShowroom
   for (const g of GONDOLAS) {
     salida[g.id] = porGondola[g.id].map((p) => convertirProducto(p, datos, ahora))
+  }
+  for (const g of calcularGondolasDinamicas(datos)) {
+    salida[g.id] = ((porGondola as Record<string, typeof porGondola[GondolaId]>)[g.id] ?? []).map((p) => convertirProducto(p, datos, ahora))
   }
   return salida
 }

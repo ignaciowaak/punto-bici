@@ -60,10 +60,16 @@ export type NodoEscena = {
   children?: readonly NodoEscena[]
 }
 
-function idDesdeNombreNodo(nombre: string | undefined): GondolaId | null {
+function idDesdeNombreNodo(nombre: string | undefined): string | null {
   if (!nombre || !nombre.startsWith('gondola_')) return null
   const candidato = nombre.slice('gondola_'.length)
-  return esGondolaId(candidato) ? candidato : null
+  if (esGondolaId(candidato)) return candidato
+  if (candidato.startsWith('cat-') && candidato.length > 4) return candidato
+  return null
+}
+
+function esSeccionDinamica(valor: unknown): valor is string {
+  return typeof valor === 'string' && valor.startsWith('cat-') && valor.length > 4
 }
 
 /**
@@ -71,7 +77,7 @@ function idDesdeNombreNodo(nombre: string | undefined): GondolaId | null {
  * 1. Nombre exacto `gondola_<id>` en el nodo o en un ancestro.
  * 2. `userData.section` en el nodo o en un ancestro.
  */
-export function detectarGondolaEnNodo(nodo: NodoEscena | null | undefined): GondolaId | null {
+export function detectarGondolaEnNodo(nodo: NodoEscena | null | undefined): string | null {
   if (!nodo) return null
   let cur: NodoEscena | null | undefined = nodo
   while (cur) {
@@ -82,7 +88,7 @@ export function detectarGondolaEnNodo(nodo: NodoEscena | null | undefined): Gond
   cur = nodo
   while (cur) {
     const sec = cur.userData?.section
-    if (esGondolaId(sec)) return sec
+    if (esGondolaId(sec) || esSeccionDinamica(sec)) return sec
     cur = cur.parent
   }
   return null
@@ -92,7 +98,7 @@ export function buscarNodosGondola<T extends NodoEscena>(raiz: T): Partial<Recor
   const hallados: Partial<Record<GondolaId, T>> = {}
   const recorrer = (n: T) => {
     const porNombre = idDesdeNombreNodo(n.name)
-    if (porNombre && !hallados[porNombre]) hallados[porNombre] = n
+    if (porNombre && esGondolaId(porNombre) && !hallados[porNombre]) hallados[porNombre] = n
     else {
       const sec = n.userData?.section
       if (esGondolaId(sec) && !hallados[sec]) hallados[sec] = n

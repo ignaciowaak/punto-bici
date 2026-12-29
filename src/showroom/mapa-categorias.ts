@@ -131,7 +131,7 @@ export function mapearProductosAGondolas(
   categorias: Record<string, Categoria>,
   promos: readonly Promo[],
   ahora = Date.now(),
-): Record<GondolaId, Producto[]> {
+): Record<GondolaId, Producto[]> & Record<string, Producto[]> {
   const resultado = Object.fromEntries(GONDOLAS.map((g) => [g.id, [] as Producto[]])) as Record<GondolaId, Producto[]>
 
   const mapaCats = new Map(Object.entries(categorias))
@@ -144,9 +144,18 @@ export function mapearProductosAGondolas(
     })
     .sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999) || a.nombre.localeCompare(b.nombre, 'es'))
 
+  const dinamicas = calcularGondolasDinamicas({ categorias, productos: visibles })
+  const porDinamica: Record<string, Producto[]> = {}
+  for (const g of dinamicas) porDinamica[g.id] = []
+
   for (const p of visibles) {
-    const gondola = resolverGondolaPrincipal(p, categorias)
-    resultado[gondola].push(p)
+    const din = gondolaDinamicaDeProducto(p, categorias, dinamicas)
+    if (din) {
+      porDinamica[din].push(p)
+    } else {
+      const gondola = resolverGondolaPrincipal(p, categorias)
+      resultado[gondola].push(p)
+    }
 
     const precioRes = resolverPrecio(p, [...promos], ahora)
     if (precioRes.promo) {
@@ -154,5 +163,91 @@ export function mapearProductosAGondolas(
     }
   }
 
-  return resultado
+  return Object.assign(resultado, porDinamica)
+}
+
+/** Raíces ya cubiertas por las 14 góndolas fijas (incluye las que caen en el fallback accesorios). */
+export const RAICES_CUBIERTAS = new Set(['bicicletas', 'repuestos', 'accesorios', 'indumentaria', 'servicios', 'ofertas'])
+
+export type GondolaDinamica = {
+  id: string
+  label: string
+  catId: string
+  orden: number
+  slot: number
+}
+
+export function idGondolaDinamica(catId: string): string {
+  const slug = catId
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return 'cat-' + (slug || 'categoria')
+}
+
+function raizDe(catId: string, categorias: Record<string, Categoria>): Categoria | null {
+  let cur: Categoria | undefined = categorias[catId]
+  const vistos = new Set<string>()
+  while (cur && !vistos.has(cur.id)) {
+    vistos.add(cur.id)
+    if (!cur.parentId) return cur
+    cur = categorias[cur.parentId]
+  }
+  return null
+}
+
+function categoriaVisible(c: Categoria): boolean {
+  return c.tipo !== 'enlace' && c.visible !== false && !c.archivado
+}
+
+/**
+ * Góndolas dinámicas: cada categoría raíz que no está cubierta por las 14 fijas.
+ * Sus hijas pertenecen a esa misma góndola. Visible solo si la raíz existe, es visible,
+ * no está archivada y tiene al menos un producto público en su rama.
+ */
+export function calcularGondolasDinamicas(datos: {
+  categorias: Record<string, Categoria>
+  productos: readonly Producto[]
+}): GondolaDinamica[] {
+  const categorias = datos.categorias ?? {}
+  const mapaCats = new Map(Object.entries(categorias))
+  const conProducto = new Set<string>()
+  for (const p of datos.productos ?? []) {
+    if (!productoPublico(p, mapaCats)) continue
+    const cat = categorias[p.catId]
+    if (cat?.tipo === 'enlace') continue
+    const raiz = raizDe(p.catId, categorias)
+    if (raiz) conProducto.add(raiz.id)
+  }
+
+  const candidatas = Object.values(categorias).filter((c) => {
+    if (c.parentId) return false
+    if (RAICES_CUBIERTAS.has(norm(c.id))) return false
+    if (!categoriaVisible(c)) return false
+    return conProducto.has(c.id)
+  })
+
+  candidatas.sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999) || a.nombre.localeCompare(b.nombre, 'es'))
+
+  return candidatas.map((c, slot) => ({
+    id: idGondolaDinamica(c.id),
+    label: c.nombre,
+    catId: c.id,
+    orden: c.orden ?? 9999,
+    slot,
+  }))
+}
+
+export function gondolaDinamicaDeProducto(
+  p: Producto,
+  categorias: Record<string, Categoria>,
+  dinamicas: readonly GondolaDinamica[],
+): string | null {
+  if (!dinamicas.length) return null
+  const raiz = raizDe(p.catId, categorias)
+  if (!raiz) return null
+  const hit = dinamicas.find((g) => g.catId === raiz.id)
+  return hit ? hit.id : null
 }
