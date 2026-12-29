@@ -24,6 +24,8 @@ export type Producto = {
   marca?: string
   catId: string
   catPath: string[]
+  /** Góndola del showroom 3D elegida manualmente. Si falta, se resuelve por categoría. */
+  gondola?: string
   precio: number
   stock: number
   variantes?: Record<string, Variante>
@@ -43,6 +45,24 @@ export type Producto = {
   seoDescripcion?: string
   actualizado?: number
   orden?: number
+}
+
+/**
+ * RTDB: gondolas/{id}. Las 14 originales conservan su id (fija: true).
+ * categorias: categorías cuyos productos y subcategorías van a esta góndola.
+ * rol respaldo: recibe productos sin otra góndola.
+ * rol ofertas: se completa además con las promociones vigentes.
+ * rol bicicletas: exhibición de bicicletas completas.
+ * Si el nodo está vacío se usan las 14 góndolas por defecto del código.
+ */
+export type GondolaConfig = {
+  id: string
+  nombre: string
+  orden: number
+  categorias: Record<string, boolean>
+  archivada?: boolean
+  fija?: boolean
+  rol?: 'respaldo' | 'ofertas' | 'bicicletas'
 }
 
 export type Categoria = {

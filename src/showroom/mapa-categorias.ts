@@ -1,7 +1,7 @@
 import { productoPublico } from '../../shared/arbol.ts'
 import { resolverPrecio } from '../../shared/promos.ts'
-import type { Categoria, Producto, Promo } from '../../shared/tipos.ts'
-import { GONDOLAS, type GondolaId } from './gondolas.ts'
+import type { Categoria, GondolaConfig, Producto, Promo } from '../../shared/tipos.ts'
+import { GONDOLAS, type GondolaId, type GondolaMeta } from './gondolas.ts'
 
 function norm(texto: string): string {
   return texto
@@ -126,49 +126,6 @@ export function resolverGondolaPrincipal(p: Producto, categorias?: Record<string
   return 'accesorios'
 }
 
-export function mapearProductosAGondolas(
-  productos: readonly Producto[],
-  categorias: Record<string, Categoria>,
-  promos: readonly Promo[],
-  ahora = Date.now(),
-): Record<GondolaId, Producto[]> & Record<string, Producto[]> {
-  const resultado = Object.fromEntries(GONDOLAS.map((g) => [g.id, [] as Producto[]])) as Record<GondolaId, Producto[]>
-
-  const mapaCats = new Map(Object.entries(categorias))
-  const visibles = productos
-    .filter((p) => {
-      if (!productoPublico(p, mapaCats)) return false
-      const cat = categorias[p.catId]
-      if (cat?.tipo === 'enlace') return false
-      return true
-    })
-    .sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999) || a.nombre.localeCompare(b.nombre, 'es'))
-
-  const dinamicas = calcularGondolasDinamicas({ categorias, productos: visibles })
-  const porDinamica: Record<string, Producto[]> = {}
-  for (const g of dinamicas) porDinamica[g.id] = []
-
-  for (const p of visibles) {
-    const din = gondolaDinamicaDeProducto(p, categorias, dinamicas)
-    if (din) {
-      porDinamica[din].push(p)
-    } else {
-      const gondola = resolverGondolaPrincipal(p, categorias)
-      resultado[gondola].push(p)
-    }
-
-    const precioRes = resolverPrecio(p, [...promos], ahora)
-    if (precioRes.promo) {
-      resultado.ofertas.push(p)
-    }
-  }
-
-  return Object.assign(resultado, porDinamica)
-}
-
-/** Raíces ya cubiertas por las 14 góndolas fijas (incluye las que caen en el fallback accesorios). */
-export const RAICES_CUBIERTAS = new Set(['bicicletas', 'repuestos', 'accesorios', 'indumentaria', 'servicios', 'ofertas'])
-
 export type GondolaDinamica = {
   id: string
   label: string
@@ -177,77 +134,247 @@ export type GondolaDinamica = {
   slot: number
 }
 
-export function idGondolaDinamica(catId: string): string {
-  const slug = catId
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  return 'cat-' + (slug || 'categoria')
-}
-
-function raizDe(catId: string, categorias: Record<string, Categoria>): Categoria | null {
-  let cur: Categoria | undefined = categorias[catId]
-  const vistos = new Set<string>()
-  while (cur && !vistos.has(cur.id)) {
-    vistos.add(cur.id)
-    if (!cur.parentId) return cur
-    cur = categorias[cur.parentId]
+/**
+ * Las 14 góndolas iniciales, derivadas del mapeo histórico por categoría.
+ * Las dos góndolas de cámaras comparten la categoría «cámaras»; el nombre del
+ * producto distingue bicicleta de moto.
+ */
+export function gondolasPorDefecto(): Record<string, GondolaConfig> {
+  const cats: Partial<Record<GondolaId, string[]>> = {
+    ofertas: [],
+    cascos: [...CATS_CASCOS],
+    infladores: [...CATS_INFLADORES],
+    sillitas: [...CATS_SILLITAS],
+    frenos: [...CATS_FRENOS],
+    'camaras-bicis': ['camaras'],
+    'camaras-motos': ['camaras'],
+    pedales: [...CATS_PEDALES],
+    ruedas: [...CATS_RUEDAS],
+    ejes: [...CATS_EJES],
+    bolilleros: [...CATS_BOLILLEROS],
+    transmision: [...CATS_TRANSMISION].filter((c) => c !== 'pedales' && c !== 'cables-cambio'),
+    accesorios: ['accesorios'],
+    bicicletas: [...CATS_BICICLETAS],
   }
-  return null
+  const out: Record<string, GondolaConfig> = {}
+  GONDOLAS.forEach((g, i) => {
+    const cfg: GondolaConfig = {
+      id: g.id,
+      nombre: g.label,
+      orden: i,
+      fija: true,
+      categorias: Object.fromEntries((cats[g.id] ?? []).map((c) => [c, true])),
+    }
+    if (g.id === 'accesorios') cfg.rol = 'respaldo'
+    if (g.id === 'ofertas') cfg.rol = 'ofertas'
+    if (g.id === 'bicicletas') cfg.rol = 'bicicletas'
+    out[g.id] = cfg
+  })
+  return out
 }
 
-function categoriaVisible(c: Categoria): boolean {
-  return c.tipo !== 'enlace' && c.visible !== false && !c.archivado
+export function hayGondolasGuardadas(g: Record<string, GondolaConfig> | null | undefined): g is Record<string, GondolaConfig> {
+  return Boolean(g && typeof g === 'object' && Object.keys(g).length)
+}
+
+export function listarGondolas(g?: Record<string, GondolaConfig> | null): GondolaConfig[] {
+  const fuente = hayGondolasGuardadas(g) ? g : gondolasPorDefecto()
+  return Object.entries(fuente)
+    .filter(([, v]) => v && typeof v === 'object' && typeof v.nombre === 'string')
+    .map(([id, v]) => ({ ...v, id, categorias: v.categorias ?? {} }))
+    .sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0) || a.nombre.localeCompare(b.nombre, 'es'))
+}
+
+function mismasCategorias(a: Record<string, boolean> | undefined, b: Record<string, boolean> | undefined): boolean {
+  const ka = Object.keys(a ?? {}).filter((k) => a![k] === true).sort()
+  const kb = Object.keys(b ?? {}).filter((k) => b![k] === true).sort()
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i])
+}
+
+/** Cadena desde la categoría del producto hasta la raíz: la más específica primero. */
+function cadenaCategorias(p: Producto, categorias?: Record<string, Categoria>): string[] {
+  const out: string[] = []
+  const add = (id: string | null | undefined) => {
+    if (id && !out.includes(id)) out.push(id)
+  }
+  add(p.catId)
+  let cur = categorias && p.catId ? categorias[p.catId]?.parentId : null
+  const vistos = new Set<string>()
+  while (cur && !vistos.has(cur)) {
+    vistos.add(cur)
+    add(cur)
+    cur = categorias?.[cur]?.parentId
+  }
+  for (const c of [...(p.catPath ?? [])].reverse()) add(c)
+  return out
+}
+
+export type DatosGondolas = {
+  categorias: Record<string, Categoria>
+  productos: readonly Producto[]
+  gondolas?: Record<string, GondolaConfig> | null
+  promos?: readonly Promo[]
 }
 
 /**
- * Góndolas dinámicas: cada categoría raíz que no está cubierta por las 14 fijas.
- * Sus hijas pertenecen a esa misma góndola. Visible solo si la raíz existe, es visible,
- * no está archivada y tiene al menos un producto público en su rama.
+ * Ubicación principal del producto en el showroom.
+ * 1. producto.gondola activa. 2. categoría más específica (empate: orden). 3. respaldo.
+ * Con el nodo vacío conserva exactamente el algoritmo histórico.
  */
-export function calcularGondolasDinamicas(datos: {
-  categorias: Record<string, Categoria>
-  productos: readonly Producto[]
-}): GondolaDinamica[] {
-  const categorias = datos.categorias ?? {}
-  const mapaCats = new Map(Object.entries(categorias))
-  const conProducto = new Set<string>()
-  for (const p of datos.productos ?? []) {
-    if (!productoPublico(p, mapaCats)) continue
-    const cat = categorias[p.catId]
-    if (cat?.tipo === 'enlace') continue
-    const raiz = raizDe(p.catId, categorias)
-    if (raiz) conProducto.add(raiz.id)
+export function resolverGondolaProducto(
+  p: Producto,
+  categorias: Record<string, Categoria> | undefined,
+  guardadas?: Record<string, GondolaConfig> | null,
+  preparadas?: GondolaConfig[],
+): string {
+  const lista = preparadas ?? listarGondolas(guardadas)
+  const activas = new Map(lista.filter((g) => !g.archivada).map((g) => [g.id, g]))
+  if (p.gondola && activas.has(p.gondola)) return p.gondola
+
+  const respaldo = lista.find((g) => !g.archivada && g.rol === 'respaldo')?.id ?? activas.get('accesorios')?.id ?? 'accesorios'
+  if (!hayGondolasGuardadas(guardadas)) {
+    const legacy = resolverGondolaPrincipal(p, categorias)
+    return activas.has(legacy) ? legacy : respaldo
   }
 
-  const candidatas = Object.values(categorias).filter((c) => {
-    if (c.parentId) return false
-    if (RAICES_CUBIERTAS.has(norm(c.id))) return false
-    if (!categoriaVisible(c)) return false
-    return conProducto.has(c.id)
-  })
+  for (const c of cadenaCategorias(p, categorias)) {
+    const matches = lista.filter((g) => !g.archivada && g.rol !== 'ofertas' && g.categorias?.[c] === true)
+    if (!matches.length) continue
+    const bici = matches.find((g) => g.id === 'camaras-bicis')
+    const moto = matches.find((g) => g.id === 'camaras-motos')
+    if (bici && moto) return esCamaraDeMoto(textoProducto(p)) ? moto.id : bici.id
+    // Las categorías genéricas de respaldo no impiden usar las reglas históricas por texto.
+    const especifica = matches.filter((g) => g.rol !== 'respaldo')
+    if (especifica.length) return especifica[0].id
+  }
 
-  candidatas.sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999) || a.nombre.localeCompare(b.nombre, 'es'))
-
-  return candidatas.map((c, slot) => ({
-    id: idGondolaDinamica(c.id),
-    label: c.nombre,
-    catId: c.id,
-    orden: c.orden ?? 9999,
-    slot,
-  }))
+  // Conserva la clasificación histórica por nombre mientras esa góndola fija mantenga sus categorías iniciales.
+  const legacy = resolverGondolaPrincipal(p, categorias)
+  if (legacy !== 'accesorios') {
+    const g = activas.get(legacy)
+    if (g?.fija && mismasCategorias(g.categorias, gondolasPorDefecto()[legacy]?.categorias)) {
+      // Solo si el resultado histórico vino de una regla por texto o de un ancestro no asignado.
+      const directas = gondolasPorDefecto()[legacy]?.categorias ?? {}
+      const porCategoriaHistorica = cadenaCategorias(p, categorias).some((c) => directas[c])
+      if (!porCategoriaHistorica) return legacy
+    }
+  }
+  return respaldo
 }
 
-export function gondolaDinamicaDeProducto(
-  p: Producto,
+function productosParaShowroom(productos: readonly Producto[], categorias: Record<string, Categoria>): Producto[] {
+  const mapaCats = new Map(Object.entries(categorias))
+  return productos.filter((p) => {
+    if (!productoPublico(p, mapaCats)) return false
+    return categorias[p.catId]?.tipo !== 'enlace'
+  })
+}
+
+export function mapearProductosAGondolas(
+  productos: readonly Producto[],
   categorias: Record<string, Categoria>,
-  dinamicas: readonly GondolaDinamica[],
-): string | null {
-  if (!dinamicas.length) return null
-  const raiz = raizDe(p.catId, categorias)
-  if (!raiz) return null
-  const hit = dinamicas.find((g) => g.catId === raiz.id)
-  return hit ? hit.id : null
+  promos: readonly Promo[],
+  ahora = Date.now(),
+  guardadas?: Record<string, GondolaConfig> | null,
+): Record<GondolaId, Producto[]> & Record<string, Producto[]> {
+  const lista = listarGondolas(guardadas)
+  const resultado = Object.fromEntries(GONDOLAS.map((g) => [g.id, [] as Producto[]])) as Record<GondolaId, Producto[]> & Record<string, Producto[]>
+  for (const g of lista) if (!resultado[g.id]) resultado[g.id] = []
+
+  const visibles = productosParaShowroom(productos, categorias)
+    .sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999) || a.nombre.localeCompare(b.nombre, 'es'))
+  const ofertas = lista.filter((g) => !g.archivada && g.rol === 'ofertas')
+
+  for (const p of visibles) {
+    const gondola = resolverGondolaProducto(p, categorias, guardadas, lista)
+    if (!resultado[gondola]) resultado[gondola] = []
+    resultado[gondola].push(p)
+
+    const precioRes = resolverPrecio(p, [...promos], ahora)
+    if (precioRes.promo) {
+      for (const o of ofertas) if (o.id !== gondola) resultado[o.id].push(p)
+    }
+  }
+  return resultado
+}
+
+function visiblesDe(datos: DatosGondolas): Map<string, number> {
+  const categorias = datos.categorias ?? {}
+  const lista = listarGondolas(datos.gondolas)
+  const counts = new Map<string, number>()
+  const ofertas = lista.filter((g) => !g.archivada && g.rol === 'ofertas')
+  for (const p of productosParaShowroom(datos.productos ?? [], categorias)) {
+    const id = resolverGondolaProducto(p, categorias, datos.gondolas, lista)
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+    if (ofertas.length && datos.promos && resolverPrecio(p, [...datos.promos]).promo) {
+      for (const o of ofertas) if (o.id !== id) counts.set(o.id, (counts.get(o.id) ?? 0) + 1)
+    }
+  }
+  return counts
+}
+
+/** Góndolas creadas desde el Admin, activas y con productos públicos. */
+export function calcularGondolasDinamicas(datos: DatosGondolas): GondolaDinamica[] {
+  if (!hayGondolasGuardadas(datos.gondolas)) return []
+  const counts = visiblesDe(datos)
+  return listarGondolas(datos.gondolas)
+    .filter((g) => !esGondolaFija(g) && !g.archivada && (counts.get(g.id) ?? 0) > 0)
+    .map((g, slot) => ({
+      id: g.id,
+      label: g.nombre,
+      catId: Object.keys(g.categorias ?? {}).find((c) => g.categorias[c]) ?? '',
+      orden: Number(g.orden) || 0,
+      slot,
+    }))
+}
+
+export function esGondolaFija(g: GondolaConfig): boolean {
+  return GONDOLAS.some((f) => f.id === g.id)
+}
+
+/**
+ * Secciones visibles, con los nombres editados. Sin nodo guardado mantiene las 14 fijas
+ * exactamente como antes. Con configuración guardada oculta las archivadas y las vacías.
+ */
+export function calcularSeccionesShowroom(datos: DatosGondolas | null | undefined): (GondolaMeta | GondolaDinamica)[] {
+  if (!datos || !hayGondolasGuardadas(datos.gondolas)) return [...GONDOLAS]
+  const counts = visiblesDe(datos)
+  const dinamicas = new Map<string, GondolaDinamica>()
+  calcularGondolasDinamicas(datos).forEach((d) => dinamicas.set(d.id, d))
+  const out: (GondolaMeta | GondolaDinamica)[] = []
+  for (const g of listarGondolas(datos.gondolas)) {
+    if (g.archivada || !(counts.get(g.id) ?? 0)) continue
+    const fija = GONDOLAS.find((f) => f.id === g.id)
+    if (fija) out.push(fija.label === g.nombre ? fija : { ...fija, label: g.nombre, short: g.nombre })
+    else {
+      const d = dinamicas.get(g.id)
+      if (d) out.push(d)
+    }
+  }
+  return out
+}
+
+/** Ubicación principal para el buscador. Ofertas solo se suma como exposición adicional. */
+export function ubicacionGondolaProducto(p: Producto, datos: DatosGondolas): { id: string; label: string; href: string } | null {
+  const lista = listarGondolas(datos.gondolas)
+  let id = resolverGondolaProducto(p, datos.categorias, datos.gondolas, lista)
+  let g = lista.find((x) => x.id === id)
+  if (g?.rol === 'ofertas') {
+    const copia: Producto = { ...p }
+    delete copia.gondola
+    // Evita que la ubicación principal sea Ofertas.
+    const sinOfertas: Record<string, GondolaConfig> = Object.fromEntries(
+      lista.map((x) => [x.id, x.rol === 'ofertas' ? { ...x, archivada: true } : x]),
+    )
+    if (hayGondolasGuardadas(datos.gondolas)) id = resolverGondolaProducto(copia, datos.categorias, sinOfertas)
+    else id = resolverGondolaPrincipal(copia, datos.categorias)
+    g = lista.find((x) => x.id === id)
+  }
+  if (!g || g.archivada) {
+    const respaldo = lista.find((x) => !x.archivada && x.rol === 'respaldo')
+    if (!respaldo) return null
+    g = respaldo
+    id = respaldo.id
+  }
+  return { id, label: g.nombre, href: '/?gondola=' + encodeURIComponent(id) }
 }

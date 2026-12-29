@@ -4,6 +4,9 @@ import { get, getDatabase, ref, set, update } from 'firebase/database'
 import { atraparFoco, conBase, el, foco, sinBase, vaciar } from '../src/dom.ts'
 import { icono } from '../src/iconos.ts'
 import { modal, toast } from './ui/dialogo.ts'
+import { vistaGondolasAdmin } from './ui/gondolas-admin.ts'
+import { listarGondolas } from '../src/showroom/mapa-categorias.ts'
+import type { GondolaConfig } from '../shared/tipos.ts'
 import { activarVisor } from '../src/visor-fotos.ts'
 import { listaTurnos, type TurnoAdmin } from './turnos.ts'
 import '../src/visor-fotos.css'
@@ -110,7 +113,8 @@ function campo(label: string, name: string, type = 'text', value = '') {
 }
 
 async function leer() {
-  const [config, categorias, catalogo, promociones, banners, pedidos, turnos, avisos, arrepentimientos, visitas, dias, customers, redirecciones] = await Promise.all([
+  let gondolasError = false
+  const [config, categorias, catalogo, promociones, banners, pedidos, turnos, avisos, arrepentimientos, visitas, dias, customers, redirecciones, gondolas] = await Promise.all([
     get(ref(db, nodo('config'))),
     get(ref(db, nodo('categorias'))),
     get(ref(db, nodo('catalogo'))),
@@ -124,6 +128,10 @@ async function leer() {
     get(ref(db, nodo('metrics/dias'))),
     get(ref(db, nodo('customers'))),
     get(ref(db, nodo('redirecciones'))),
+    get(ref(db, nodo('gondolas'))).catch(() => {
+      gondolasError = true
+      return null
+    }),
   ])
   return {
     config: (config.val() || {}) as Config,
@@ -139,6 +147,8 @@ async function leer() {
     dias: (dias.val() || {}) as Record<string, { pedidos?: number; ingresos?: number }>,
     customers: (customers.val() || {}) as Record<string, { email?: string }>,
     redirecciones: (redirecciones.val() || {}) as Record<string, string>,
+    gondolas: (gondolas?.val() || {}) as Record<string, GondolaConfig>,
+    gondolasError,
   }
 }
 
@@ -148,7 +158,7 @@ type ItemNav = [href: string, texto: string, icono: string]
 const SECCIONES: [string, ItemNav[]][] = [
   ['', [['/', 'Inicio', 'house']]],
   ['Ventas', [['/pedidos', 'Pedidos', 'package'], ['/turnos', 'Turnos y avisos', 'wrench']]],
-  ['Catálogo', [['/productos', 'Productos', 'bike'], ['/categorias', 'Categorías', 'layout-grid'], ['/promociones', 'Promociones', 'tag']]],
+  ['Catálogo', [['/productos', 'Productos', 'bike'], ['/categorias', 'Categorías', 'layout-grid'], ['/gondolas', 'Góndolas', 'package'], ['/promociones', 'Promociones', 'tag']]],
   ['Tienda', [['/diseno', 'Diseño y marca', 'sliders-horizontal'], ['/portada', 'Portada y textos', 'image'], ['/animaciones', 'Animaciones', 'sparkles'], ['/banners', 'Publicidad', 'star'], ['/contenido', 'Datos del negocio', 'store'], ['/mercadopago', 'Mercado Pago', 'credit-card']]],
 ]
 const TITULOS: Record<string, string> = Object.fromEntries(SECCIONES.flatMap(([, items]) => items.map(([h, t]) => [h, t])))
@@ -285,6 +295,26 @@ async function pintar() {
   }
   if (path.startsWith('/productos')) return layout(path, await vistaProductos(data))
   if (path.startsWith('/categorias')) return layout(path, vistaCategorias(data))
+  if (path.startsWith('/gondolas')) return layout(path, vistaGondolasAdmin({
+    gondolas: data.gondolas,
+    errorLectura: data.gondolasError,
+    categorias: data.categorias,
+    escribir: async (completas, cambios, inicial) => {
+      // Releer antes de la primera escritura para no pisar góndolas guardadas desde otra pestaña.
+      if (inicial) {
+        const actual = await get(ref(db, nodo('gondolas')))
+        if (actual.exists()) {
+          await update(ref(db, nodo('gondolas')), cambios)
+          return
+        }
+        await set(ref(db, nodo('gondolas')), completas)
+      } else {
+        await update(ref(db, nodo('gondolas')), cambios)
+      }
+    },
+    publicar: publicarIndice,
+    refrescar: () => { void pintar() },
+  }))
   if (path.startsWith('/promociones')) return layout(path, vistaPromos(data))
   if (path.startsWith('/banners')) return layout(path, vistaBanners(data))
   if (path.startsWith('/contenido')) return layout(path, vistaContenido(data))
@@ -820,6 +850,7 @@ function asistenteProducto(data: Datos, id: string | null) {
   const b = {
     nombre: p?.nombre || '',
     catId: p?.catId || cats[0]?.id || '',
+    gondola: p?.gondola || '',
     dato: p?.dato || '',
     descripcionCorta: p?.descripcionCorta || '',
     slug: p?.slug || '',
@@ -965,6 +996,16 @@ function asistenteProducto(data: Datos, id: string | null) {
         pintarPrevia()
       })
       panel.append(campoGuiado({ label: 'Categoría', ayuda: 'La sección del menú donde aparece el producto.', input: sel }))
+      const selGondola = el('select', { name: 'gondola' }) as HTMLSelectElement
+      selGondola.append(el('option', { value: '' }, ['Automática según categoría']))
+      const activas = listarGondolas(data.gondolas).filter((g) => !g.archivada)
+      for (const g of activas) selGondola.append(el('option', { value: g.id }, [g.nombre]))
+      if (b.gondola && !activas.some((g) => g.id === b.gondola)) {
+        selGondola.append(el('option', { value: b.gondola }, ['Góndola archivada o no disponible']))
+      }
+      selGondola.value = b.gondola
+      selGondola.addEventListener('change', () => { b.gondola = selGondola.value })
+      panel.append(campoGuiado({ label: 'Góndola (opcional)', ayuda: 'Dónde se muestra el producto en el local 3D. No cambia la categoría del menú.', input: selGondola }))
       const dato = entrada(b.dato, { maxlength: '80' })
       dato.addEventListener('input', () => {
         b.dato = dato.value
@@ -1088,6 +1129,8 @@ function asistenteProducto(data: Datos, id: string | null) {
         videos: finalesVideos,
         actualizado: Date.now(),
       }
+      if (b.gondola) producto.gondola = b.gondola
+      else delete producto.gondola
       await set(ref(db, nodo('catalogo/' + pid)), JSON.parse(JSON.stringify(producto)))
       // La ficha del cliente lee la descripción larga de detalle/<id>: si se editó el texto, se actualiza ahí también.
       if (p && (p.descripcionCorta || '') !== b.descripcionCorta) await update(ref(db, nodo('detalle/' + pid)), { descripcion: b.descripcionCorta })

@@ -8,7 +8,8 @@ import type { AnimacionesConfig } from '../shared/tipos.ts'
 import { atraparFoco, conBase, el, foco, ruta, sinBase, vaciar } from './dom.ts'
 import { cintaHorario } from './horario-header.ts'
 import { armarCatalogoShowroom, suscribirCatalogoShowroom } from './showroom/datos-gondolas.ts'
-import { esGondolaId, type GondolaId } from './showroom/gondolas.ts'
+import { esGondolaId } from './showroom/gondolas.ts'
+import { calcularGondolasDinamicas, ubicacionGondolaProducto } from './showroom/mapa-categorias.ts'
 
 const API = String(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')
 import { icono } from './iconos.ts'
@@ -590,6 +591,11 @@ function buscaBox(desk: boolean): HTMLElement {
       txt.append(el('small', {}, [` ${it.catNombre} · ${formatPrecio(it.precio)}`]))
       b.append(txt)
       panel.append(b)
+      const ubicacion = enlaceGondolaBusqueda(d.productos.find((p) => p.id === it.id))
+      if (ubicacion) {
+        ubicacion.style.padding = '0 12px 8px'
+        panel.append(ubicacion)
+      }
     })
     res.categorias.slice(0, 4).forEach((c) => {
       panel.append(el('a', { class: 'sug-item', href: `/categoria/${c.ruta}`, role: 'option' }, [`${c.nombre}${c.padre ? ' · ' + c.padre : ''}`]))
@@ -1056,13 +1062,28 @@ function renderPagina(main: HTMLElement) {
   pagina404(main)
 }
 
-function gondolaDesdeUrl(): GondolaId | null {
+function gondolaDesdeUrl(): string | null {
+  const d = getDatos()
+  const dinamica = (id: string | null): id is string =>
+    Boolean(id && d && calcularGondolasDinamicas(d).some((g) => g.id === id))
   const desdeQuery = new URLSearchParams(location.search).get('gondola')
-  if (esGondolaId(desdeQuery)) return desdeQuery
+  if (esGondolaId(desdeQuery) || dinamica(desdeQuery)) return desdeQuery
   const hash = location.hash.replace(/^#/, '')
   const desdeHash = new URLSearchParams(hash).get('gondola')
-  if (esGondolaId(desdeHash)) return desdeHash
+  if (esGondolaId(desdeHash) || dinamica(desdeHash)) return desdeHash
   return null
+}
+
+function enlaceGondolaBusqueda(p: Producto | undefined): HTMLElement | null {
+  const d = getDatos()
+  if (!d || !p) return null
+  const u = ubicacionGondolaProducto(p, d)
+  if (!u) return null
+  return el('a', {
+    class: 'busqueda-gondola',
+    href: u.href,
+    style: 'display:block;font-size:13px;line-height:1.35;margin:4px 0;color:inherit;text-decoration:underline;text-underline-offset:2px',
+  }, ['Está en la góndola ' + u.label])
 }
 
 function paginaInicio(main: HTMLElement) {
@@ -1979,7 +2000,12 @@ function paginaBuscar(main: HTMLElement) {
       .filter((p): p is Producto => !!p)
       .filter((p) => params.get('stock') !== '1' || stockTotal(p) > 0)
       .filter((p) => params.get('oferta') !== '1' || !!resolverPrecio(p, d.promos).promo)
-    encontrados.forEach((p, i) => grid.append(tarjeta(p, i)))
+    encontrados.forEach((p, i) => {
+      const card = tarjeta(p, i)
+      const ubicacion = enlaceGondolaBusqueda(p)
+      if (ubicacion) card.append(ubicacion)
+      grid.append(card)
+    })
     if (q) cont.append(el('div', { class: 'filtros' }, [chipsStockOferta()]))
     cont.append(el('p', { 'aria-live': 'polite' }, [tx('resultados', { n: encontrados.length })]))
     cont.append(grid)

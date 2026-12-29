@@ -16,6 +16,8 @@ export type OpcionesFusion = {
   excluirSubarboles: THREE.Object3D[]
   /** No fusionar estas mallas entre sí con otras, pero sí dentro de su propio subárbol (highlight por orden). */
   raicesLocales?: THREE.Object3D[]
+  /** Grupos que deben poder ocultarse después de fusionar, sin agregar draw calls. */
+  gruposOcultables?: THREE.Object3D[]
   /** Mallas que deben seguir siendo objetos propios (raycast sin recursión, highlight, etc.). */
   excluirMallas: Set<THREE.Object3D>
 }
@@ -124,6 +126,7 @@ export function fusionarMallasEstaticas(scene: THREE.Scene, op: OpcionesFusion):
   scene.updateMatrixWorld(true)
   const animados = new Set(op.animados)
   const contenedores = new Set(op.contenedores)
+  const gondolasFusion = new Set((op.gruposOcultables ?? []))
   const excluirSub = new Set(op.excluirSubarboles)
   const locales = new Set(op.raicesLocales ?? [])
   const nachoRoots = new Set(op.contenedores.filter((c) => c.name === 'personaje_nacho' || c.userData.character === 'nacho'))
@@ -229,6 +232,25 @@ export function fusionarMallasEstaticas(scene: THREE.Scene, op: OpcionesFusion):
     }
     out.userData = ud
     if (items[0].global) out.raycast = () => {}
+    // Registra qué vértices corresponden a cada góndola fija para poder ocultarla y restaurarla.
+    {
+      let offset = 0
+      for (let i = 0; i < items.length; i++) {
+        const mesh = items[i].mesh
+        const count = geos[i].getAttribute('position').count
+        let p: THREE.Object3D | null = mesh
+        while (p && p !== scene) {
+          if (gondolasFusion.has(p)) break
+          p = p.parent
+        }
+        if (p && p !== scene) {
+          const list = rangosFusion.get(p) ?? []
+          list.push({ mesh: out, start: offset, count })
+          rangosFusion.set(p, list)
+        }
+        offset += count
+      }
+    }
     root.add(out)
     nuevas++
     for (const it of items) {
@@ -329,4 +351,30 @@ function lineToSegments(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const ng = new THREE.BufferGeometry()
   ng.setAttribute('position', new THREE.Float32BufferAttribute(out, 3))
   return ng
+}
+
+type RangoFusion = { mesh: THREE.Mesh; start: number; count: number; original?: Float32Array }
+const rangosFusion = new WeakMap<THREE.Object3D, RangoFusion[]>()
+
+/** Oculta o restaura un grupo aunque parte de su geometría esté fusionada en la escena. */
+export function mostrarGrupoFusionado(grupo: THREE.Object3D, visible: boolean) {
+  if (grupo.visible === visible) return
+  grupo.visible = visible
+  for (const r of rangosFusion.get(grupo) ?? []) {
+    const pos = r.mesh.geometry.getAttribute('position')
+    if (!pos) continue
+    if (!r.original) {
+      r.original = new Float32Array(r.count * 3)
+      for (let i = 0; i < r.count; i++) {
+        r.original[i * 3] = pos.getX(r.start + i)
+        r.original[i * 3 + 1] = pos.getY(r.start + i)
+        r.original[i * 3 + 2] = pos.getZ(r.start + i)
+      }
+    }
+    for (let i = 0; i < r.count; i++) {
+      if (visible) pos.setXYZ(r.start + i, r.original[i * 3], r.original[i * 3 + 1], r.original[i * 3 + 2])
+      else pos.setXYZ(r.start + i, r.original[0], r.original[1], r.original[2])
+    }
+    pos.needsUpdate = true
+  }
 }

@@ -1,4 +1,4 @@
-import type { Banner, Categoria, Config, IndiceItem, Producto, Promo } from '../shared/tipos.ts'
+import type { Banner, Categoria, Config, GondolaConfig, IndiceItem, Producto, Promo } from '../shared/tipos.ts'
 import { stockTotal } from '../shared/buscar.ts'
 import { nodo } from '../shared/raiz.ts'
 
@@ -14,6 +14,7 @@ const CACHE_MAX_MS = 60_000
 export type Datos = {
   config: Config
   categorias: Record<string, Categoria>
+  gondolas?: Record<string, GondolaConfig>
   productos: Producto[]
   promos: Promo[]
   indice: Record<string, IndiceItem>
@@ -80,14 +81,14 @@ export async function cargarDatos(): Promise<void> {
     const cacheRaw = leerAlmacen('sessionStorage')
     if (cacheRaw) {
       const cache = JSON.parse(cacheRaw) as Datos & { version?: number; guardado?: number }
-      if (cache.version != null && cache.version === version && cache.config && Date.now() - (cache.guardado ?? 0) < CACHE_MAX_MS) {
+      if (cache.version != null && cache.version === version && cache.config && cache.gondolas !== undefined && Date.now() - (cache.guardado ?? 0) < CACHE_MAX_MS) {
         datos = cache
         errorCarga = null
         avisar()
         return
       }
     }
-    const [config, categorias, catalogo, promociones, indice, redirecciones, banners] = await Promise.all([
+    const [config, categorias, catalogo, promociones, indice, redirecciones, banners, gondolas] = await Promise.all([
       getJson<Config>('config'),
       getJson<Record<string, Categoria>>('categorias'),
       getJson<Record<string, Producto>>('catalogo'),
@@ -95,11 +96,14 @@ export async function cargarDatos(): Promise<void> {
       getJson<Record<string, IndiceItem>>('indiceBusqueda'),
       getJson<Record<string, string>>('redirecciones'),
       getJson<Record<string, Banner>>('banners'),
+      // Antes de publicar las reglas del nodo nuevo, la tienda sigue con las góndolas por defecto.
+      getJson<Record<string, GondolaConfig>>('gondolas').catch(() => null),
     ])
     if (!config || !catalogo) throw new Error('vacio')
     datos = {
       config,
       categorias: categorias ?? {},
+      gondolas: gondolas ?? {},
       productos: Object.values(catalogo),
       promos: Object.values(promociones ?? {}),
       indice: indice ?? {},

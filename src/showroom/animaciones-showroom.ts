@@ -723,6 +723,9 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
       let bestScore = Infinity
       for (let i = 0; i < targets.length; i++) {
         const tgt = targets[i]
+        let nodoVisible: THREE.Object3D | null = tgt.anchor
+        while (nodoVisible && nodoVisible.visible) nodoVisible = nodoVisible.parent
+        if (nodoVisible) continue
         tgt.anchor.getWorldPosition(tmpVecA)
         const dist = deps.camera.position.distanceTo(tmpVecA)
         const limit = tgt === activeTarget ? PROXIMITY_EXIT : PROXIMITY_ENTER

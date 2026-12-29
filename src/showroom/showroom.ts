@@ -5,13 +5,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { formatPrecio } from '../../shared/formato.ts'
 import { getDatos } from '../estado.ts'
 import { resolverResenasShowroom } from './resenas.ts'
-import { fusionarMallasEstaticas } from './fusionar-estaticos.ts'
+import { fusionarMallasEstaticas, mostrarGrupoFusionado } from './fusionar-estaticos.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
 import { crearEscenaShowroom, V } from './escena-showroom.ts'
-import { detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
-import { calcularGondolasDinamicas, type GondolaDinamica } from './mapa-categorias.ts'
+import { actualizarNombresGondolasFijas, detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
+import { calcularGondolasDinamicas, calcularSeccionesShowroom, hayGondolasGuardadas, type GondolaDinamica } from './mapa-categorias.ts'
 import { crearGondolaDinamica, disposeGondolaDinamica, poblarGondolaDinamica, slotsLibres } from './gondolas-dinamicas.ts'
 import { encuadrarGondola, LIMITES_SALON, type CajaObstaculo } from './encuadre-gondola.ts'
 import './showroom.css'
@@ -20,7 +20,7 @@ export type OpcionesShowroom = {
   catalogoInicial: CatalogoShowroom
   onAgregar?: (producto: ProductoGondola, boton: HTMLButtonElement) => void
   onAbrirCarrito?: () => void
-  gondolaInicial?: GondolaId | null
+  gondolaInicial?: string | null
 }
 
 export type ShowroomHandle = {
@@ -214,8 +214,8 @@ function montarFallbackHTML(
   const render = () => {
     tabs.innerHTML = ''
     const datosFb = getDatos()
-    const extrasFb = datosFb ? calcularGondolasDinamicas(datosFb) : []
-    const listaFb: { id: string; label: string }[] = [...GONDOLAS, ...extrasFb]
+    const listaFb: { id: string; label: string }[] = calcularSeccionesShowroom(datosFb)
+    if (listaFb.length && !listaFb.some((g) => g.id === activa)) activa = listaFb[0].id
     for (const g of listaFb) {
       const btn = document.createElement('button')
       btn.type = 'button'
@@ -716,7 +716,55 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   let escenaLista = false
 
   function seccionesPublicas() {
-    return [...GONDOLAS, ...dinamicasPorId.values()]
+    return calcularSeccionesShowroom(getDatos())
+  }
+
+  function actualizarCartelFijo(grupo: THREE.Group, label: string, original: string, promo: boolean) {
+    const anterior = (grupo.userData.labelActual as string | undefined) ?? original
+    if (anterior === label) return
+    const sign = grupo.userData.sign as THREE.Mesh | undefined
+    const material = sign?.material
+    const tex = material instanceof THREE.MeshBasicMaterial ? material.map : null
+    const cv = tex?.image as HTMLCanvasElement | undefined
+    if (!tex || !cv || typeof cv.getContext !== 'function') return
+    const g = cv.getContext('2d')
+    if (!g) return
+    const w = cv.width, h = cv.height
+    g.fillStyle = promo ? '#C8102E' : '#151515'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = promo ? '#FFD64A' : '#C8102E'
+    g.fillRect(0, h - 18, w, 18)
+    if (promo) { g.fillStyle = '#FFD64A'; g.fillRect(0, 0, w, 12) }
+    g.fillStyle = '#fff'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const up = promo ? '★ ' + label.toUpperCase() + ' ★' : label.toUpperCase()
+    let size = 82
+    g.font = '900 ' + size + 'px Arial, Helvetica, sans-serif'
+    while (g.measureText(up).width > w - 64 && size > 28) {
+      size -= 4
+      g.font = '900 ' + size + 'px Arial, Helvetica, sans-serif'
+    }
+    g.fillText(up, w / 2, h / 2 - 4)
+    tex.needsUpdate = true
+    grupo.userData.labelActual = label
+  }
+
+  function sincronizarGondolasFijas() {
+    if (!escenaLista) return
+    const datos = getDatos()
+    const secciones = new Map(calcularSeccionesShowroom(datos).map((x) => [x.id as string, x]))
+    actualizarNombresGondolasFijas(new Map([...secciones].map(([id, x]) => [id, x.label])))
+    for (const fija of GONDOLAS) {
+      const sec = secciones.get(fija.id)
+      const grupos = fija.id === 'bicicletas' ? bikeGroups : gondolas[fija.id] ? [gondolas[fija.id]!] : []
+      for (const grupo of grupos) {
+        const visible = !hayGondolasGuardadas(datos?.gondolas) || Boolean(sec)
+        mostrarGrupoFusionado(grupo, visible)
+        if (fija.id !== 'bicicletas') actualizarCartelFijo(grupo, sec?.label ?? fija.label, fija.label, Boolean(fija.promo))
+      }
+      if (hayGondolasGuardadas(datos?.gondolas) && !sec && drawerSection === fija.id) closeDrawer()
+    }
   }
 
   function sincronizarGondolasDinamicas() {
@@ -736,6 +784,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     dinamicasPorId.clear()
     for (const d of defs) dinamicasPorId.set(d.id, d)
     if (!escenaLista) return
+    sincronizarGondolasFijas()
     const slots = slotsLibres()
     for (const d of defs) {
       const existente = dinamicasGrupo.get(d.id)
@@ -1321,7 +1370,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   function openCatalog(id: string) {
     drawerSection = id
     animCtrl?.hideProximity()
-    const sec = gondolaPorId(id) ?? dinamicasPorId.get(id)
+    const sec = calcularSeccionesShowroom(getDatos()).find((x) => x.id === id) ?? gondolaPorId(id) ?? dinamicasPorId.get(id)
     const items = catalogo[id] ?? []
     dEyebrow.textContent = sec && 'promo' in sec && sec.promo ? 'Promociones vigentes' : sec && 'isBikes' in sec && sec.isBikes ? 'Exhibición del salón' : 'Góndola del salón'
     dTitle.textContent = sec?.label ?? id
@@ -1639,6 +1688,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   function focusSection(id: string, bikeObj: THREE.Object3D | null = null) {
+    const datosActuales = getDatos()
+    if (hayGondolasGuardadas(datosActuales?.gondolas) && !calcularSeccionesShowroom(datosActuales).some((x) => x.id === id)) return
     walkOn = false
     const compact = isCompact()
     if (id === 'bicicletas') {
@@ -1897,6 +1948,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       contenedores,
       excluirSubarboles: [],
       raicesLocales: [...bikeGroups],
+      gruposOcultables: [...shelfGroups, ...bikeGroups],
       excluirMallas,
     })
     if (new URLSearchParams(location.search).has('perf')) {
@@ -2258,14 +2310,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
           return
         }
       }
-      const bikeHit = ray.intersectObjects(bikeGroups, true)
+      const bikeHit = ray.intersectObjects(bikeGroups.filter((g) => g.visible), true)
       if (bikeHit.length) {
         let grp: THREE.Object3D = bikeHit[0].object
         while (grp.parent && !bikeGroups.includes(grp as THREE.Group)) grp = grp.parent
         focusSection('bicicletas', grp)
         return
       }
-      const hits = ray.intersectObjects(shelfGroups, true)
+      const hits = ray.intersectObjects(shelfGroups.filter((g) => g.visible), true)
       if (hits.length) {
         const id = detectarGondolaEnNodo(hits[0].object)
         if (id) {

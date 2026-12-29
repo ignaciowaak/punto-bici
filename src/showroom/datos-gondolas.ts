@@ -74,7 +74,7 @@ function convertirProducto(p: Producto, datos: Datos, ahora: number): ProductoGo
 }
 
 export function armarCatalogoShowroom(datos: Datos, ahora = Date.now()): CatalogoShowroom {
-  const porGondola = mapearProductosAGondolas(datos.productos, datos.categorias, datos.promos, ahora)
+  const porGondola = mapearProductosAGondolas(datos.productos, datos.categorias, datos.promos, ahora, datos.gondolas)
   const salida = {} as CatalogoShowroom
   for (const g of GONDOLAS) {
     salida[g.id] = porGondola[g.id].map((p) => convertirProducto(p, datos, ahora))

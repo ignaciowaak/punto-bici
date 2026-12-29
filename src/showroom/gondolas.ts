@@ -49,8 +49,18 @@ export function esGondolaId(valor: unknown): valor is GondolaId {
   return typeof valor === 'string' && SET_IDS.has(valor)
 }
 
+const nombresEditados = new Map<GondolaId, GondolaMeta>()
+
+export function actualizarNombresGondolasFijas(nombres: ReadonlyMap<string, string>) {
+  nombresEditados.clear()
+  for (const g of GONDOLAS) {
+    const n = nombres.get(g.id)
+    if (n && n !== g.label) nombresEditados.set(g.id, { ...g, label: n, short: n })
+  }
+}
+
 export function gondolaPorId(id: string): GondolaMeta | undefined {
-  return esGondolaId(id) ? MAP_META.get(id) : undefined
+  return esGondolaId(id) ? nombresEditados.get(id) ?? MAP_META.get(id) : undefined
 }
 
 export type NodoEscena = {
@@ -64,12 +74,12 @@ function idDesdeNombreNodo(nombre: string | undefined): string | null {
   if (!nombre || !nombre.startsWith('gondola_')) return null
   const candidato = nombre.slice('gondola_'.length)
   if (esGondolaId(candidato)) return candidato
-  if (candidato.startsWith('cat-') && candidato.length > 4) return candidato
+  if (esSeccionDinamica(candidato)) return candidato
   return null
 }
 
 function esSeccionDinamica(valor: unknown): valor is string {
-  return typeof valor === 'string' && valor.startsWith('cat-') && valor.length > 4
+  return typeof valor === 'string' && ((valor.startsWith('cat-') && valor.length > 4) || (valor.startsWith('g-') && valor.length > 2))
 }
 
 /**
