@@ -6,6 +6,9 @@ import { formatPrecio } from '../../shared/formato.ts'
 import { getDatos } from '../estado.ts'
 import { resolverResenasShowroom } from './resenas.ts'
 import { fusionarMallasEstaticas, mostrarGrupoFusionado } from './fusionar-estaticos.ts'
+import { buildClientes, type ClienteRef } from './clientes-showroom.ts'
+import { buildEntornoNoche, type NocheRef } from './entorno-noche.ts'
+import { ajustarNavidadNoche, buildArbolNavidad, buildCampanita, type NavidadRef } from './navidad-campanita.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
@@ -1792,6 +1795,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       fusionarEstaticosDelShowroom()
       if (sombraMovil) limitarSombrasMovil()
       congelarMatricesEstaticas()
+      montarExtrasArtista()
       escenaLista = true
       sincronizarGondolasDinamicas()
       loadEl.hidden = true
@@ -1979,6 +1983,25 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       const grande = Math.max(size.x, size.y, size.z) >= 280
       if (!grande) o.castShadow = false
     })
+  }
+
+  // Clientes, noche, arbolito y campanita: se montan DESPUÉS de fusionar y congelar, así quedan dinámicos
+  // (fuera de congelarMatricesEstaticas) y sus jerarquías no se fusionan.
+  let clientesRef: ClienteRef[] = []
+  let nocheRef: NocheRef | null = null
+  let navidadRef: NavidadRef = { group: null, luces: null, estrella: null, activo: false }
+  let campanitaRef: THREE.Group | null = null
+  function montarExtrasArtista() {
+    clientesRef = buildClientes(scene, { movil: sombraMovil })
+    navidadRef = buildArbolNavidad(scene, FLOOR)
+    campanitaRef = buildCampanita(scene)
+    nocheRef = buildEntornoNoche(scene, FLOOR)
+    const aplicarNoche = nocheRef.setNoche
+    nocheRef.setNoche = (noche: boolean) => {
+      aplicarNoche(noche)
+      ajustarNavidadNoche(navidadRef, noche)
+    }
+    ajustarNavidadNoche(navidadRef, nocheRef.esNoche)
   }
 
   function congelarMatricesEstaticas() {
@@ -2679,6 +2702,18 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     },
     get envAnim() {
       return escena.getEnvAnim()
+    },
+    get clientes() {
+      return clientesRef
+    },
+    get noche() {
+      return nocheRef
+    },
+    get navidad() {
+      return navidadRef
+    },
+    get campanita() {
+      return campanitaRef
     },
     googleReviews: googleReviewsApi,
     get sections() {
