@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { formatPrecio } from '../../shared/formato.ts'
+import { RESENAS } from '../../data/semilla.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
@@ -415,7 +416,85 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   attribEl.className = 'sr-attrib'
   attribEl.textContent = 'Showroom base: @ShreyanshChaurasia_13, CC-BY-4.0'
 
-  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, proxTagEl, speechNoe, speechJuan, speechNacho, backdropEl, drawerEl, attribEl)
+  // ---------- Caja de diálogo estilo videojuego (UX/UI Valentino) ----------
+  // Reemplaza los globos sueltos: una sola caja con placa de nombre, máquina de escribir y avance por toque.
+  const dlgEl = document.createElement('div')
+  dlgEl.className = 'sr-dlg'
+  dlgEl.setAttribute('role', 'dialog')
+  dlgEl.setAttribute('aria-modal', 'false')
+  dlgEl.setAttribute('aria-labelledby', 'sr-dlg-name')
+  dlgEl.hidden = true
+  dlgEl.innerHTML =
+    '<div class="sr-dlg-plate"><span class="sr-dlg-mono" data-dlg-mono aria-hidden="true">N</span>' +
+    '<span class="sr-dlg-name" id="sr-dlg-name" data-dlg-name>Nacho</span>' +
+    '<span class="sr-dlg-role" data-dlg-role></span></div>' +
+    '<button type="button" class="sr-dlg-x" data-dlg-close aria-label="Cerrar diálogo">×</button>' +
+    '<p class="sr-dlg-line"><span class="sr-dlg-ghost" data-dlg-ghost aria-hidden="true"></span><span class="sr-dlg-typed" data-dlg-typed aria-live="polite"></span></p>' +
+    '<div class="sr-dlg-foot"><span class="sr-dlg-count" data-dlg-count aria-hidden="true"></span>' +
+    '<button type="button" class="sr-dlg-next" data-dlg-next>Siguiente <span aria-hidden="true">▸</span></button></div>'
+
+  // ---------- Tarjetas HTML de reseñas de Google (UX/UI Valentino) ----------
+  const RESENAS_URL = 'https://maps.app.goo.gl/HeTJqeKNxF9JW7736?g_st=ic'
+  const reviewsEl = document.createElement('section')
+  reviewsEl.className = 'sr-reviews'
+  reviewsEl.setAttribute('aria-label', 'Reseñas de Google de Punto Bici')
+  reviewsEl.hidden = true
+  {
+    const head = document.createElement('div')
+    head.className = 'sr-reviews-head'
+    head.innerHTML =
+      '<span class="sr-reviews-g" aria-hidden="true">G</span><span class="sr-reviews-title">Reseñas de Google</span>' +
+      '<span class="sr-reviews-score"><b>5,0</b> <span class="sr-reviews-stars" aria-hidden="true">★★★★★</span> · 181 reseñas</span>'
+    const list = document.createElement('div')
+    list.className = 'sr-reviews-list'
+    for (const r of RESENAS.slice(0, 3)) {
+      const card = document.createElement('a')
+      card.className = 'sr-review-card'
+      card.href = RESENAS_URL
+      card.target = '_blank'
+      card.rel = 'noopener noreferrer'
+      const top = document.createElement('div')
+      top.className = 'sr-review-top'
+      const av = document.createElement('span')
+      av.className = 'sr-review-avatar'
+      av.setAttribute('aria-hidden', 'true')
+      av.textContent = r.nombre.trim().charAt(0).toUpperCase()
+      const meta = document.createElement('span')
+      meta.className = 'sr-review-meta'
+      const nm = document.createElement('span')
+      nm.className = 'sr-review-name'
+      nm.textContent = r.nombre
+      const dt = document.createElement('span')
+      dt.className = 'sr-review-detail'
+      dt.textContent = r.detalle
+      meta.append(nm, dt)
+      const st = document.createElement('span')
+      st.className = 'sr-review-stars'
+      st.setAttribute('aria-label', r.estrellas + ' de 5 estrellas')
+      st.textContent = '★'.repeat(Math.max(0, Math.min(5, r.estrellas)))
+      top.append(av, meta, st)
+      const tx = document.createElement('p')
+      tx.className = 'sr-review-text'
+      tx.textContent = r.texto
+      card.append(top, tx)
+      list.appendChild(card)
+    }
+    const all = document.createElement('a')
+    all.className = 'sr-reviews-all'
+    all.href = RESENAS_URL
+    all.target = '_blank'
+    all.rel = 'noopener noreferrer'
+    all.innerHTML = 'Ver las 181 reseñas en Google <span aria-hidden="true">↗</span>'
+    reviewsEl.append(head, list, all)
+  }
+
+  // Tirador del bottom sheet móvil
+  const drawerGrip = document.createElement('div')
+  drawerGrip.className = 'sr-drawer-grip'
+  drawerGrip.setAttribute('aria-hidden', 'true')
+  drawerEl.prepend(drawerGrip)
+
+  stage.append(vignetteEl, loadEl, ctxMsg, pillEl, navEl, proxTagEl, speechNoe, speechJuan, speechNacho, reviewsEl, dlgEl, backdropEl, drawerEl, attribEl)
   container.innerHTML = ''
   container.appendChild(stage)
 
@@ -837,6 +916,49 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const speechDir = new THREE.Vector3()
   let animCtrl: ReturnType<typeof crearAnimadorShowroom> | null = null
 
+  // Estado de la caja de diálogo
+  const DLG_NAMES: Record<CharacterId, string> = { noe: 'Noe', juan: 'Juan', nacho: 'Nacho' }
+  const DLG_ROLES: Record<CharacterId, string> = { noe: 'Atención', juan: 'Atención', nacho: 'Guía del local' }
+  const dlgNameEl = dlgEl.querySelector<HTMLElement>('[data-dlg-name]')!
+  const dlgMonoEl = dlgEl.querySelector<HTMLElement>('[data-dlg-mono]')!
+  const dlgRoleEl = dlgEl.querySelector<HTMLElement>('[data-dlg-role]')!
+  const dlgGhostEl = dlgEl.querySelector<HTMLElement>('[data-dlg-ghost]')!
+  const dlgTypedEl = dlgEl.querySelector<HTMLElement>('[data-dlg-typed]')!
+  const dlgCountEl = dlgEl.querySelector<HTMLElement>('[data-dlg-count]')!
+  const dlgNextBtn = dlgEl.querySelector<HTMLButtonElement>('[data-dlg-next]')!
+  const dlgCloseBtn = dlgEl.querySelector<HTMLButtonElement>('[data-dlg-close]')!
+  let dlgWho: CharacterId = 'nacho'
+  let dlgClosed = false // cerrado por el usuario: no reaparece hasta tocar un personaje
+  let dlgTyping = false
+  let dlgShown = false
+  let dlgSpeakingWho: CharacterId | null = null
+  const dlgReducedMotion = () =>
+    Boolean(animCtrl?.isReducedMotion()) ||
+    (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+
+  /**
+   * Hook para Animador 3D (sincronizar boca):
+   *   window.addEventListener('sr:dialog-speaking', (e) => { const { who, speaking } = e.detail })
+   * detail = { who: 'nacho' | 'noe' | 'juan', speaking: boolean, line: number, text: string }
+   * speaking:true al empezar la máquina de escribir; speaking:false al terminar, saltar, cerrar u ocultar.
+   * Sin audio: el diálogo es mudo.
+   */
+  function emitSpeaking(who: CharacterId, speaking: boolean) {
+    if (speaking) {
+      if (dlgSpeakingWho && dlgSpeakingWho !== who) emitSpeaking(dlgSpeakingWho, false)
+      if (dlgSpeakingWho === who) return
+      dlgSpeakingWho = who
+    } else {
+      if (dlgSpeakingWho !== who) return
+      dlgSpeakingWho = null
+    }
+    window.dispatchEvent(
+      new CustomEvent('sr:dialog-speaking', {
+        detail: { who, speaking, line: speechIdx[who], text: STAFF_LINES[who][speechIdx[who]] },
+      }),
+    )
+  }
+
   function clearSpeechTypewriter(who?: CharacterId) {
     const list: readonly CharacterId[] = who ? [who] : ALL_CHARS
     for (const c of list) {
@@ -845,122 +967,156 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         speechTypeTimer[c] = 0
       }
     }
+    if (!who || dlgSpeakingWho === who) {
+      dlgTyping = false
+      if (dlgSpeakingWho) emitSpeaking(dlgSpeakingWho, false)
+    }
+  }
+
+  function dlgIsLastLine() {
+    return speechIdx[dlgWho] >= STAFF_LINES[dlgWho].length - 1
+  }
+
+  function syncDlgChrome() {
+    dlgEl.dataset.who = dlgWho
+    dlgNameEl.textContent = DLG_NAMES[dlgWho]
+    dlgMonoEl.textContent = DLG_NAMES[dlgWho].charAt(0)
+    dlgRoleEl.textContent = DLG_ROLES[dlgWho]
+    dlgCountEl.textContent = (speechIdx[dlgWho] + 1) + ' / ' + STAFF_LINES[dlgWho].length
+    const last = dlgIsLastLine() && !dlgTyping
+    dlgNextBtn.innerHTML = last ? 'Cerrar <span aria-hidden="true">×</span>' : 'Siguiente <span aria-hidden="true">▸</span>'
+    dlgNextBtn.dataset.action = last ? 'close' : 'next'
+    dlgEl.classList.toggle('typing', dlgTyping)
+  }
+
+  function finishTyping(who: CharacterId) {
+    clearSpeechTypewriter(who)
+    dlgTypedEl.textContent = STAFF_LINES[who][speechIdx[who]]
+    dlgTyping = false
+    animCtrl?.stopTalking(who)
+    emitSpeaking(who, false)
+    syncDlgChrome()
   }
 
   function speakLine(who: CharacterId, text: string) {
-    clearSpeechTypewriter(who)
+    clearSpeechTypewriter()
+    dlgWho = who
     const el = speech[who]
     const msg = el.querySelector('.msg')
+    if (msg) msg.textContent = text
+    dlgGhostEl.textContent = text
     const durationMs = Math.max(1100, Math.min(3400, text.length * 42))
     animCtrl?.startTalking(who, durationMs)
 
-    if (!msg) return
-    if (animCtrl?.isReducedMotion()) {
-      msg.textContent = text
-      speechSizeDirty = true
+    if (dlgReducedMotion()) {
+      dlgTypedEl.textContent = text
+      dlgTyping = false
+      animCtrl?.stopTalking(who)
+      syncDlgChrome()
       return
     }
-    // Clean game-style silent typewriter synced with mouth animation
+    // Máquina de escribir muda, estilo videojuego
     const chars = Array.from(text)
     let pos = 0
     const stepMs = Math.max(24, Math.floor(durationMs / Math.max(1, chars.length)))
-    msg.textContent = ''
+    dlgTypedEl.textContent = ''
+    dlgTyping = true
+    emitSpeaking(who, true)
+    syncDlgChrome()
     speechTypeTimer[who] = window.setInterval(() => {
       if (disposed || (mode !== 'interior' && mode !== 'staff') || isDrawerOrCartOpen()) {
-        clearSpeechTypewriter(who)
-        msg.textContent = text
-        animCtrl?.stopTalking(who)
+        finishTyping(who)
         return
       }
       pos += 2
       if (pos >= chars.length) {
-        msg.textContent = text
-        speechSizeDirty = true
-        clearSpeechTypewriter(who)
+        window.clearInterval(speechTypeTimer[who])
+        speechTypeTimer[who] = 0
+        dlgTypedEl.textContent = text
+        dlgTyping = false
         animCtrl?.stopTalking(who)
+        emitSpeaking(who, false)
+        syncDlgChrome()
       } else {
-        msg.textContent = chars.slice(0, pos).join('')
+        dlgTypedEl.textContent = chars.slice(0, pos).join('')
       }
     }, stepMs)
   }
 
+  function openDlgLine(who: CharacterId) {
+    dlgClosed = false
+    speakLine(who, STAFF_LINES[who][speechIdx[who]])
+  }
+
+  /** Toque en la caja o botón: termina de escribir; si ya terminó, siguiente línea; en la última, cierra. */
+  function advanceDlg() {
+    if (dlgTyping) {
+      finishTyping(dlgWho)
+      return
+    }
+    if (dlgIsLastLine()) {
+      closeDlg()
+      return
+    }
+    speechIdx[dlgWho] = speechIdx[dlgWho] + 1
+    speakLine(dlgWho, STAFF_LINES[dlgWho][speechIdx[dlgWho]])
+  }
+
+  function closeDlg() {
+    dlgClosed = true
+    clearSpeechTypewriter()
+    animCtrl?.stopTalking()
+    hideDlgEl()
+  }
+
+  function hideSpeechEl(el: HTMLElement) {
+    el.classList.remove('show')
+    el.style.display = 'none'
+  }
   for (const who of ALL_CHARS) {
+    hideSpeechEl(speech[who])
     const el = speech[who]
     const msg = el.querySelector('.msg')
     if (msg) msg.textContent = STAFF_LINES[who][0]
-    el.addEventListener('pointerdown', (e) => e.stopPropagation())
-    el.addEventListener('pointerup', (e) => e.stopPropagation())
-    el.addEventListener('click', (e) => {
-      e.stopPropagation()
-      cycleStaffSpeech(who)
-    })
+    el.setAttribute('aria-hidden', 'true')
+    el.tabIndex = -1
   }
+
+  dlgEl.addEventListener('pointerdown', (e) => e.stopPropagation())
+  dlgEl.addEventListener('pointerup', (e) => e.stopPropagation())
+  dlgEl.addEventListener('click', (e) => {
+    e.stopPropagation()
+    const t = e.target as HTMLElement
+    if (t.closest('[data-dlg-close]')) {
+      closeDlg()
+      return
+    }
+    advanceDlg()
+  })
+  dlgCloseBtn.addEventListener('keydown', (e) => e.stopPropagation())
+  reviewsEl.addEventListener('pointerdown', (e) => e.stopPropagation())
+  reviewsEl.addEventListener('pointerup', (e) => e.stopPropagation())
 
   function cycleStaffSpeech(who: CharacterId = 'noe') {
     const key: CharacterId = STAFF_LINES[who] ? who : 'noe'
     activeStaff = key
-    speechIdx[key] = (speechIdx[key] + 1) % STAFF_LINES[key].length
-    const el = speech[key]
-    const text = STAFF_LINES[key][speechIdx[key]]
-    speechSizeDirty = true
-    const wasShown = el.classList.contains('show')
-    el.classList.remove('show')
-    void el.offsetWidth
-    if (speechVisible && wasShown) el.classList.add('show')
-    speakLine(key, text)
+    if (!dlgClosed && dlgShown && dlgWho === key) {
+      // Mismo personaje ya hablando: el toque avanza como en un juego.
+      advanceDlg()
+      return
+    }
+    if (dlgWho !== key || dlgClosed) speechIdx[key] = 0
+    openDlgLine(key)
   }
 
-  // Compatibilidad con la API pública: cambia el texto flotante y sincroniza boca muda.
+  // Compatibilidad con la API pública: cambia el texto y sincroniza boca muda.
   function showStaffDialog(who: CharacterId = 'noe') {
-    cycleStaffSpeech(who)
+    const key: CharacterId = STAFF_LINES[who] ? who : 'noe'
+    speechIdx[key] = (speechIdx[key] + 1) % STAFF_LINES[key].length
+    openDlgLine(key)
   }
   function hideStaffDialog() {
-    clearSpeechTypewriter()
-    animCtrl?.stopTalking()
-  }
-
-  const speechHidden: Record<CharacterId, boolean> = { noe: false, juan: false, nacho: false }
-  const speechSize: Record<CharacterId, { w: number; h: number }> = {
-    noe: { w: 0, h: 0 },
-    juan: { w: 0, h: 0 },
-    nacho: { w: 0, h: 0 },
-  }
-  const speechPos: Record<CharacterId, { x: number; y: number }> = {
-    noe: { x: NaN, y: NaN },
-    juan: { x: NaN, y: NaN },
-    nacho: { x: NaN, y: NaN },
-  }
-  const speechProj = new THREE.Vector3()
-  const placedSpeech: { x: number; y: number; w: number; h: number }[] = [
-    { x: 0, y: 0, w: 0, h: 0 },
-    { x: 0, y: 0, w: 0, h: 0 },
-    { x: 0, y: 0, w: 0, h: 0 },
-  ]
-
-  function whoFromSpeechEl(el: HTMLElement): CharacterId {
-    if (el === speechNoe) return 'noe'
-    if (el === speechJuan) return 'juan'
-    return 'nacho'
-  }
-
-  function hideSpeechEl(el: HTMLElement) {
-    const who = whoFromSpeechEl(el)
-    if (speechHidden[who]) return
-    speechHidden[who] = true
-    el.classList.remove('show')
-    el.style.display = 'none'
-    el.style.opacity = '0'
-    el.style.pointerEvents = 'none'
-    animCtrl?.stopTalking(who)
-  }
-  function showSpeechEl(el: HTMLElement) {
-    const who = whoFromSpeechEl(el)
-    if (!speechHidden[who] && el.classList.contains('show')) return
-    speechHidden[who] = false
-    el.style.display = ''
-    el.style.opacity = ''
-    el.style.pointerEvents = ''
-    if (!el.classList.contains('show')) el.classList.add('show')
+    closeDlg()
   }
 
   function isDrawerOrCartOpen(): boolean {
@@ -970,69 +1126,65 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     return Boolean(cartModal)
   }
 
+  function hideDlgEl() {
+    if (!dlgShown) return
+    dlgShown = false
+    dlgEl.classList.remove('show')
+    dlgEl.hidden = true
+    if (dlgTyping) {
+      // Al ocultarse por panel/carrito se completa el texto, sin seguir "hablando".
+      for (const c of ALL_CHARS) {
+        if (speechTypeTimer[c]) {
+          window.clearInterval(speechTypeTimer[c])
+          speechTypeTimer[c] = 0
+        }
+      }
+      dlgTyping = false
+      dlgTypedEl.textContent = STAFF_LINES[dlgWho][speechIdx[dlgWho]]
+    }
+    if (dlgSpeakingWho) emitSpeaking(dlgSpeakingWho, false)
+    animCtrl?.stopTalking()
+  }
+
+  function showDlgEl() {
+    if (dlgShown) return
+    dlgShown = true
+    dlgEl.hidden = false
+    // reinicia la animación de entrada
+    dlgEl.classList.remove('show')
+    void dlgEl.offsetWidth
+    dlgEl.classList.add('show')
+    syncDlgChrome()
+  }
+
+  let reviewsShown = false
+  function updateReviewsPanel(blocked: boolean) {
+    const want = currentSpot === 'resenas' && mode === 'interior' && !blocked
+    if (want === reviewsShown) return
+    reviewsShown = want
+    reviewsEl.hidden = !want
+    reviewsEl.classList.toggle('show', want)
+    stage.classList.toggle('sr-reviews-open', want)
+  }
+
   function updateSpeech() {
     const drawerOpen = isDrawerOrCartOpen()
     // Solo en el salón libre: nunca sobre la inspección de una góndola ni con el panel o el carrito real abiertos.
     const inside = (mode === 'interior' || mode === 'staff') && !drawerOpen
     speechVisible = inside
-    let placedCount = 0
-    const viewW = stage.clientWidth
-    const viewH = stage.clientHeight
-    camera.getWorldDirection(speechDir)
-    for (const who of ALL_CHARS) {
-      const el = speech[who]
-      const headObj = who === 'nacho' ? escena.getNacho()?.head : staffRefs[who]?.head
-      if (!inside || !headObj) {
-        hideSpeechEl(el)
-        continue
-      }
-      headObj.getWorldPosition(speechV)
-      speechV.y += 27
-      const facing = speechProj.copy(speechV).sub(camera.position).dot(speechDir) > 0
-      const p = speechProj.copy(speechV).project(camera)
-      const offscreen = !facing || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.88 || p.y < -0.85 || p.y > 0.88
-      if (offscreen) {
-        hideSpeechEl(el)
-        continue
-      }
-      const wasHidden = speechHidden[who]
-      showSpeechEl(el)
-      let x = ((p.x + 1) / 2) * viewW
-      let y = ((1 - p.y) / 2) * viewH - 6
-      if (speechSizeDirty || wasHidden || !speechSize[who].w) {
-        speechSize[who].w = el.offsetWidth || 140
-        speechSize[who].h = el.offsetHeight || 44
-      }
-      const w = speechSize[who].w
-      const h = speechSize[who].h
-      if (who === 'noe' || who === 'juan') {
-        const spread = isCompact() ? Math.min(w * 0.16, 22) : Math.min(w * 0.42, 70)
-        x += who === 'noe' ? -spread : spread
-      }
-      for (let i = 0; i < placedCount; i++) {
-        const q = placedSpeech[i]
-        if (Math.abs(x - q.x) < (w + q.w) / 2 + 4 && Math.abs(y - q.y) < Math.max(h, q.h) + 4) {
-          x = q.x + (who === 'noe' ? -1 : 1) * ((w + q.w) / 2 + 6)
-        }
-      }
-      x = THREE.MathUtils.clamp(x, w / 2 + 6, viewW - w / 2 - 6)
-      y = Math.max(y, h + 8)
-      const headerBottom = isCompact() ? 104 : 68
-      if (y < headerBottom + h + 6) y = headerBottom + h + 6
-      const slot = placedSpeech[placedCount++]
-      slot.x = x
-      slot.y = y
-      slot.w = w
-      slot.h = h
-      const prev = speechPos[who]
-      if (!(Math.abs(prev.x - x) <= 0.5) || !(Math.abs(prev.y - y) <= 0.5)) {
-        prev.x = x
-        prev.y = y
-        el.style.left = x.toFixed(1) + 'px'
-        el.style.top = y.toFixed(1) + 'px'
-      }
+    updateReviewsPanel(drawerOpen)
+    if (!inside || dlgClosed) {
+      hideDlgEl()
+      return
     }
-    if (speechSizeDirty) speechSizeDirty = false
+    if (!dlgShown) {
+      // Primera aparición en el salón: saludo de Nacho si todavía no habló nadie.
+      if (!dlgTypedEl.textContent && !dlgTyping) {
+        dlgWho = 'nacho'
+        speakLine('nacho', STAFF_LINES.nacho[speechIdx.nacho])
+      }
+      showDlgEl()
+    }
   }
 
   function setActivePill(_id: string | null) {
