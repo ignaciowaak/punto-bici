@@ -179,3 +179,194 @@ test('el raycast al centro de cada góndola sigue pegando en su userData.section
     assert.equal(detectarGondolaEnNodo(hitsA[0].object), id)
   }
 })
+
+const { buildClientes } = await import('../src/showroom/clientes-showroom.ts')
+const { buildEntornoNoche } = await import('../src/showroom/entorno-noche.ts')
+const { buildArbolNavidad, buildCampanita, ajustarNavidadNoche } = await import('../src/showroom/navidad-campanita.ts')
+const { fusionarExtras } = await import('../src/showroom/fusionar-extras.ts')
+
+for (const movil of [false, true]) {
+  test('clientes y decoración conservan triángulos, colores, animación y toggle de noche (' + (movil ? 'mobile' : 'desktop') + ')', () => {
+    (globalThis as unknown as { location: unknown }).location = { search: '' }
+    const crear = () => {
+      const scene = new THREE.Scene()
+      const clientes = buildClientes(scene, { movil })
+      const navidad = buildArbolNavidad(scene, 30, '')
+      const campanita = buildCampanita(scene)
+      const noche = buildEntornoNoche(scene, 30, '?noche=0')
+      scene.updateMatrixWorld(true)
+      return { scene, clientes, navidad, campanita, noche }
+    }
+    type S = ReturnType<typeof crear>
+    const roots = (s: S): ThreeNS.Object3D[] => [...s.clientes.map((c) => c.group), s.navidad.group!, s.campanita, s.noche.group]
+
+    const capturar = (s: S, root: ThreeNS.Object3D) => {
+      s.scene.updateMatrixWorld(true)
+      const vertices: string[] = []
+      const sombras: string[] = []
+      let tris = 0
+      let meshes = 0
+      const v = new THREE.Vector3()
+      const im = new THREE.Matrix4()
+      const world = new THREE.Matrix4()
+      const traverse = (o: ThreeNS.Object3D) => {
+        const mesh = o as ThreeNS.Mesh
+        if (mesh.isMesh) {
+          meshes++
+          const g = mesh.geometry
+          const pos = g.attributes.position
+          const count = g.index ? g.index.count : pos.count
+          const inst = (mesh as ThreeNS.InstancedMesh).isInstancedMesh ? mesh as ThreeNS.InstancedMesh : null
+          const n = inst ? inst.count : 1
+          const mat = mesh.material as ThreeNS.MeshStandardMaterial
+          for (let k = 0; k < n; k++) {
+            world.copy(mesh.matrixWorld)
+            if (inst) {
+              inst.getMatrixAt(k, im)
+              world.multiply(im)
+            }
+            for (let i = 0; i < count; i++) {
+              const idx = g.index ? g.index.getX(i) : i
+              mesh.getVertexPosition(idx, v)
+              if (inst) v.fromBufferAttribute(pos, idx)
+              v.applyMatrix4(world)
+              assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z))
+              const c = mat.color
+              const rgb = new THREE.Color(c.r, c.g, c.b)
+              let rough = mat.roughness ?? 0
+              let metal = mat.metalness ?? 0
+              if (mat.vertexColors && g.attributes.color) {
+                const a = g.attributes.color
+                rgb.setRGB(rgb.r * a.getX(idx), rgb.g * a.getY(idx), rgb.b * a.getZ(idx))
+              }
+              if (g.attributes.pbSuperficie) {
+                rough = g.attributes.pbSuperficie.getX(idx)
+                metal = g.attributes.pbSuperficie.getY(idx)
+              }
+              const key = [
+                v.x.toFixed(1), v.y.toFixed(1), v.z.toFixed(1),
+                rgb.r.toFixed(2), rgb.g.toFixed(2), rgb.b.toFixed(2),
+                rough.toFixed(2), metal.toFixed(2),
+              ].join(',')
+              vertices.push(key)
+            }
+            tris += count / 3
+          }
+          if (mesh.castShadow) {
+            const dummy = null as unknown as ThreeNS.WebGLRenderer
+            const cam = null as unknown as ThreeNS.Camera
+            mesh.onBeforeShadow(dummy, s.scene, cam, cam, g, null as unknown as ThreeNS.Material, null as unknown as ThreeNS.Group)
+            const end = Math.min(count, g.drawRange.start + g.drawRange.count)
+            for (let k = 0; k < n; k++) {
+              for (let i = g.drawRange.start; i < end; i++) {
+                const idx = g.index ? g.index.getX(i) : i
+                mesh.getVertexPosition(idx, v).applyMatrix4(mesh.matrixWorld)
+                sombras.push([v.x.toFixed(1), v.y.toFixed(1), v.z.toFixed(1)].join(','))
+              }
+            }
+            mesh.onAfterShadow(dummy, s.scene, cam, cam, g, null as unknown as ThreeNS.Material, null as unknown as ThreeNS.Group)
+            assert.deepEqual({ start: g.drawRange.start, count: g.drawRange.count }, { start: 0, count: Infinity })
+          }
+        }
+        for (const c of o.children) traverse(c)
+      }
+      traverse(root)
+      vertices.sort()
+      sombras.sort()
+      return { vertices, sombras, tris, meshes }
+    }
+
+    const before = crear()
+    const after = crear()
+    fusionarExtras({
+      clientes: after.clientes.map((c) => c.group),
+      decoracion: [after.navidad.group!, after.campanita, after.noche.group],
+      excluir: [after.noche.luna, after.navidad.estrella!, after.navidad.luces!, after.campanita.getObjectByName('campanita_badajo')!],
+      movil,
+    })
+
+    const comparar = (actual: string[], expected: string[], mensaje: string) => {
+      assert.equal(actual.length, expected.length, mensaje)
+      const remaining = expected.map((x) => x.split(',').map(Number))
+      const buckets = new Map<string, number[]>()
+      const kb = (a: number[], dx = 0, dy = 0, dz = 0) => [Math.round(a[0]) + dx, Math.round(a[1]) + dy, Math.round(a[2]) + dz].join(',')
+      remaining.forEach((a, i) => {
+        const k = kb(a)
+        const b = buckets.get(k)
+        if (b) b.push(i)
+        else buckets.set(k, [i])
+      })
+      const used = new Set<number>()
+      for (const value of actual) {
+        const a = value.split(',').map(Number)
+        let found = -1
+        search: for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+          for (const i of buckets.get(kb(a, dx, dy, dz)) ?? []) {
+            if (used.has(i)) continue
+            const b = remaining[i]
+            if (a.every((x, j) => Math.abs(x - b[j]) <= (j < 3 ? 0.11 : 0.011))) {
+              found = i
+              break search
+            }
+          }
+        }
+        assert.ok(found >= 0, mensaje + ': no se encontró ' + value)
+        used.add(found)
+      }
+    }
+
+    for (const pose of [0, 1]) {
+      if (pose === 1) {
+        for (const s of [before, after]) {
+          for (const c of s.clientes) {
+            c.group.position.x += 12
+            c.group.rotation.y += 0.4
+            c.rig.armL.rotation.x = 0.7
+            c.rig.forearmR.rotation.x = -0.8
+            c.rig.legL.rotation.x = -0.5
+            c.rig.head.rotation.y = 0.6
+          }
+          s.campanita.rotation.z = 0.3
+        }
+      }
+      const rb = roots(before)
+      const ra = roots(after)
+      for (let i = 0; i < rb.length; i++) {
+        const b = capturar(before, rb[i])
+        const a = capturar(after, ra[i])
+        assert.equal(a.tris, b.tris, rb[i].name + ': triángulos')
+        assert.ok(a.meshes < b.meshes, rb[i].name + ': debe reducir mallas')
+        comparar(a.vertices, b.vertices, rb[i].name + ': vértices, colores y materiales')
+        if (movil && i >= 3) assert.equal(a.sombras.length, 0, rb[i].name + ': decoración móvil sin sombra')
+        else comparar(a.sombras, b.sombras, rb[i].name + ': sombras')
+      }
+    }
+
+    const materiales = new Set<ThreeNS.Material>()
+    for (const c of after.clientes) {
+      c.group.traverse((o) => {
+        const mesh = o as ThreeNS.Mesh
+        if (!mesh.isMesh) return
+        assert.equal(o.userData.noRaycast, true)
+        materiales.add(mesh.material as ThreeNS.Material)
+        if (movil) assert.equal(mesh.castShadow, false)
+      })
+      assert.equal(c.group.children.filter((o) => (o as ThreeNS.SkinnedMesh).isSkinnedMesh).length, 1)
+    }
+    assert.ok(materiales.size <= 2, 'los clientes comparten el material fusionado')
+
+    for (const esNoche of [false, true, false]) {
+      after.noche.setNoche(esNoche)
+      ajustarNavidadNoche(after.navidad, esNoche)
+      after.noche.group.traverse((o) => {
+        if ((o as ThreeNS.Mesh).isMesh) assert.equal(visible(o), esNoche)
+      })
+      for (const c of after.clientes) assert.equal(c.group.visible, true)
+    }
+    assert.equal(after.noche.luzFarol.castShadow, false)
+    assert.equal(after.navidad.luces!.parent, after.navidad.group)
+    assert.equal(after.navidad.estrella!.parent, after.navidad.group)
+    after.clientes[0].group.visible = false
+    after.clientes[0].group.traverse((o) => { if ((o as ThreeNS.Mesh).isMesh) assert.equal(visible(o), false) })
+  })
+}

@@ -9,6 +9,7 @@ import { fusionarMallasEstaticas, mostrarGrupoFusionado } from './fusionar-estat
 import { buildClientes, type ClienteRef } from './clientes-showroom.ts'
 import { buildEntornoNoche, type NocheRef } from './entorno-noche.ts'
 import { ajustarNavidadNoche, buildArbolNavidad, buildCampanita, type NavidadRef } from './navidad-campanita.ts'
+import { fusionarExtras } from './fusionar-extras.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
@@ -295,6 +296,7 @@ function disposeMaterial(mat: THREE.Material) {
 
 function disposeScene(scene: THREE.Scene) {
   scene.traverse((obj) => {
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh) (obj as THREE.SkinnedMesh).skeleton.dispose()
     if (obj instanceof THREE.InstancedMesh) {
       obj.geometry?.dispose()
       if (Array.isArray(obj.material)) obj.material.forEach(disposeMaterial)
@@ -1996,6 +1998,18 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     navidadRef = buildArbolNavidad(scene, FLOOR)
     campanitaRef = buildCampanita(scene)
     nocheRef = buildEntornoNoche(scene, FLOOR)
+    const excluirExtras: THREE.Object3D[] = [nocheRef.luna]
+    if (navidadRef.estrella) excluirExtras.push(navidadRef.estrella)
+    if (navidadRef.luces) excluirExtras.push(navidadRef.luces)
+    const badajo = campanitaRef.getObjectByName('campanita_badajo')
+    if (badajo) excluirExtras.push(badajo)
+    fusionarExtras({
+      clientes: clientesRef.map((c) => c.group),
+      // El entorno nocturno es una raíz separada: su toggle sigue ocultando todo el grupo.
+      decoracion: [...(navidadRef.group ? [navidadRef.group] : []), campanitaRef, nocheRef.group],
+      excluir: excluirExtras,
+      movil: sombraMovil,
+    })
     const aplicarNoche = nocheRef.setNoche
     nocheRef.setNoche = (noche: boolean) => {
       aplicarNoche(noche)
