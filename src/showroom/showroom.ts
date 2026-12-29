@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { formatPrecio } from '../../shared/formato.ts'
-import { RESENAS } from '../../data/semilla.ts'
+import { getDatos } from '../estado.ts'
+import { resolverResenasShowroom } from './resenas.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
@@ -434,25 +435,50 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     '<button type="button" class="sr-dlg-next" data-dlg-next>Siguiente <span aria-hidden="true">▸</span></button></div>'
 
   // ---------- Tarjetas HTML de reseñas de Google (UX/UI Valentino) ----------
-  const RESENAS_URL = 'https://maps.app.goo.gl/HeTJqeKNxF9JW7736?g_st=ic'
   const reviewsEl = document.createElement('section')
   reviewsEl.className = 'sr-reviews'
   reviewsEl.setAttribute('aria-label', 'Reseñas de Google de Punto Bici')
   reviewsEl.hidden = true
-  {
-    const head = document.createElement('div')
-    head.className = 'sr-reviews-head'
-    head.innerHTML =
-      '<span class="sr-reviews-g" aria-hidden="true">G</span><span class="sr-reviews-title">Reseñas de Google</span>' +
-      '<span class="sr-reviews-score"><b>5,0</b> <span class="sr-reviews-stars" aria-hidden="true">★★★★★</span> · 181 reseñas</span>'
-    const list = document.createElement('div')
-    list.className = 'sr-reviews-list'
-    for (const r of RESENAS.slice(0, 3)) {
+  const reviewsHead = document.createElement('div')
+  reviewsHead.className = 'sr-reviews-head'
+  const reviewsG = document.createElement('span')
+  reviewsG.className = 'sr-reviews-g'
+  reviewsG.setAttribute('aria-hidden', 'true')
+  reviewsG.textContent = 'G'
+  const reviewsTitle = document.createElement('span')
+  reviewsTitle.className = 'sr-reviews-title'
+  reviewsTitle.textContent = 'Reseñas de Google'
+  const reviewsScore = document.createElement('span')
+  reviewsScore.className = 'sr-reviews-score'
+  const reviewsScoreNum = document.createElement('b')
+  const reviewsStars = document.createElement('span')
+  reviewsStars.className = 'sr-reviews-stars'
+  reviewsStars.setAttribute('aria-hidden', 'true')
+  reviewsStars.textContent = '★★★★★'
+  const reviewsCount = document.createElement('span')
+  reviewsScore.append(reviewsScoreNum, document.createTextNode(' '), reviewsStars, reviewsCount)
+  reviewsHead.append(reviewsG, reviewsTitle, reviewsScore)
+  const reviewsList = document.createElement('div')
+  reviewsList.className = 'sr-reviews-list'
+  const reviewsAll = document.createElement('a')
+  reviewsAll.className = 'sr-reviews-all'
+  reviewsAll.target = '_blank'
+  reviewsAll.rel = 'noopener'
+  reviewsEl.append(reviewsHead, reviewsList, reviewsAll)
+
+  let resenasUrl = ''
+  function pintarResenas() {
+    const datos = resolverResenasShowroom(getDatos()?.config.resenas)
+    resenasUrl = datos.url
+    reviewsScoreNum.textContent = datos.puntajeTexto
+    reviewsCount.textContent = datos.cantidad == null ? '' : ' · ' + datos.cantidad + ' reseñas'
+    reviewsList.replaceChildren()
+    for (const r of datos.testimonios) {
       const card = document.createElement('a')
       card.className = 'sr-review-card'
-      card.href = RESENAS_URL
+      if (datos.url) card.href = datos.url
       card.target = '_blank'
-      card.rel = 'noopener noreferrer'
+      card.rel = 'noopener'
       const top = document.createElement('div')
       top.className = 'sr-review-top'
       const av = document.createElement('span')
@@ -477,16 +503,19 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       tx.className = 'sr-review-text'
       tx.textContent = r.texto
       card.append(top, tx)
-      list.appendChild(card)
+      reviewsList.appendChild(card)
     }
-    const all = document.createElement('a')
-    all.className = 'sr-reviews-all'
-    all.href = RESENAS_URL
-    all.target = '_blank'
-    all.rel = 'noopener noreferrer'
-    all.innerHTML = 'Ver las 181 reseñas en Google <span aria-hidden="true">↗</span>'
-    reviewsEl.append(head, list, all)
+    if (datos.url) reviewsAll.href = datos.url
+    else reviewsAll.removeAttribute('href')
+    reviewsAll.replaceChildren(
+      document.createTextNode(datos.cantidad == null ? 'Ver las reseñas en Google ' : 'Ver las ' + datos.cantidad + ' reseñas en Google '),
+    )
+    const arrow = document.createElement('span')
+    arrow.setAttribute('aria-hidden', 'true')
+    arrow.textContent = '↗'
+    reviewsAll.appendChild(arrow)
   }
+  pintarResenas()
 
   // Tirador del bottom sheet móvil
   const drawerGrip = document.createElement('div')
@@ -2237,6 +2266,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       return
     }
     catalogo = nuevo
+    pintarResenas()
     animCtrl?.invalidateCatalog()
     if (drawerSection) openCatalog(drawerSection)
   }
@@ -2248,19 +2278,32 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     get cards() {
       return escena.getGoogleReviews()?.cards ?? []
     },
-    url: null as string | null,
+    get url() {
+      return resenasUrl || null
+    },
     open(slot?: number) {
       const reviewSlot = slot ?? 1
       window.dispatchEvent(
         new CustomEvent('pb:open-google-reviews', {
-          detail: { slot: reviewSlot, url: googleReviewsApi.url },
+          detail: { slot: reviewSlot, url: resenasUrl || null },
         }),
       )
-      if (googleReviewsApi.url) {
-        window.open(googleReviewsApi.url, '_blank', 'noopener,noreferrer')
-      }
     },
   }
+
+  const onOpenGoogleReviews = (ev: Event) => {
+    const detail = (ev as CustomEvent<{ url?: string | null }>).detail
+    const candidato = typeof detail?.url === 'string' && detail.url ? detail.url : resenasUrl
+    let url = ''
+    try {
+      if (candidato && new URL(candidato).protocol === 'https:') url = candidato
+    } catch {
+      url = ''
+    }
+    if (!url) return
+    window.open(url, '_blank', 'noopener')
+  }
+  window.addEventListener('pb:open-google-reviews', onOpenGoogleReviews)
 
   // API pública para QA y pases coordinados (compatibilidad con 69683d5)
   const apiPublica: Record<string, unknown> = {
@@ -2361,6 +2404,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     walkKeys.clear()
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('pb:open-google-reviews', onOpenGoogleReviews)
     ro?.disconnect()
     ro = null
 

@@ -114,6 +114,8 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
   const tmpCamDir = new THREE.Vector3()
   const tmpProj = new THREE.Vector3()
   const tmpChairPos = new THREE.Vector3()
+  const tmpFrustum = new THREE.Frustum()
+  const tmpProjScreen = new THREE.Matrix4()
 
   // ---------- Nacho choreography state machine ----------
   let nachoState: NachoState = 'welcome'
@@ -714,7 +716,11 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
     let bestDist = Infinity
 
     if (canShow && targets.length > 0) {
+      deps.camera.updateMatrixWorld()
       deps.camera.getWorldDirection(tmpCamDir)
+      tmpProjScreen.multiplyMatrices(deps.camera.projectionMatrix, deps.camera.matrixWorldInverse)
+      tmpFrustum.setFromProjectionMatrix(tmpProjScreen)
+      let bestScore = Infinity
       for (let i = 0; i < targets.length; i++) {
         const tgt = targets[i]
         tgt.anchor.getWorldPosition(tmpVecA)
@@ -722,12 +728,20 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
         const limit = tgt === activeTarget ? PROXIMITY_EXIT : PROXIMITY_ENTER
         if (dist > limit) continue
         tmpVecB.copy(tmpVecA).sub(deps.camera.position)
-        const len = tmpVecB.length()
-        if (len > 0.001) {
-          const dot = tmpVecB.dot(tmpCamDir) / len
-          if (dot < 0.22) continue
-        }
-        if (dist < bestDist) {
+        // Delante de la cámara, no detrás.
+        if (tmpVecB.dot(tmpCamDir) <= 0) continue
+        if (!tmpFrustum.containsPoint(tmpVecA)) continue
+        // Mismo criterio de encuadre con el que se dibuja la etiqueta (ancla + 10).
+        tmpProj.copy(tmpVecA)
+        tmpProj.y += 10
+        tmpProj.project(deps.camera)
+        const fuera =
+          tmpProj.z > 1 || tmpProj.z < -1 || Math.abs(tmpProj.x) > 0.98 || tmpProj.y < -0.85 || tmpProj.y > 0.88
+        if (fuera) continue
+        const centrado = Math.hypot(tmpProj.x, tmpProj.y)
+        const score = dist + centrado * 36
+        if (score < bestScore) {
+          bestScore = score
           bestDist = dist
           best = tgt
         }
