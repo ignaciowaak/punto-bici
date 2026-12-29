@@ -314,18 +314,9 @@ export function mapearProductosAGondolas(
 }
 
 function visiblesDe(datos: DatosGondolas): Map<string, number> {
-  const categorias = datos.categorias ?? {}
-  const lista = listarGondolas(datos.gondolas)
-  const counts = new Map<string, number>()
-  const ofertas = lista.filter((g) => !g.archivada && g.rol === 'ofertas')
-  for (const p of productosParaShowroom(datos.productos ?? [], categorias)) {
-    const id = resolverGondolaProducto(p, categorias, datos.gondolas, lista)
-    counts.set(id, (counts.get(id) ?? 0) + 1)
-    if (ofertas.length && datos.promos && resolverPrecio(p, [...datos.promos]).promo) {
-      for (const o of ofertas) if (o.id !== id) counts.set(o.id, (counts.get(o.id) ?? 0) + 1)
-    }
-  }
-  return counts
+  // Misma fuente que el drawer: cuenta todas las góndolas donde aparece cada producto.
+  const mapa = mapearProductosAGondolas(datos.productos ?? [], datos.categorias ?? {}, datos.promos ?? [], Date.now(), datos.gondolas)
+  return new Map(Object.entries(mapa).map(([id, ps]) => [id, ps.length]))
 }
 
 /** Góndolas creadas desde el Admin, activas y con productos públicos. */

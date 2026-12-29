@@ -178,3 +178,16 @@ describe('góndola nueva suma sin sacar de la de siempre', () => {
     assert.ok(r['accesorios'].some((p) => p.id === 'pun'))
   })
 })
+
+describe('góndola nueva con categoría de una fija existente', () => {
+  it('Cadenas en g-qa crea la góndola dinámica y la muestra en secciones', () => {
+    const cats: Record<string, Categoria> = { repuestos: cat('repuestos'), cadenas: cat('cadenas', 'repuestos') }
+    const gondolas: Record<string, GondolaConfig> = {
+      ...gondolasPorDefecto(),
+      'g-qa-admin': { id: 'g-qa-admin', nombre: 'QA', orden: 99, categorias: { cadenas: true } },
+    }
+    const datos = { categorias: cats, productos: [prod('cad', 'cadenas', { catPath: ['repuestos', 'cadenas'] })], gondolas, promos: [] }
+    assert.ok(calcularGondolasDinamicas(datos).some((g) => g.id === 'g-qa-admin'))
+    assert.ok(calcularSeccionesShowroom(datos).some((g) => g.id === 'g-qa-admin'))
+  })
+})
