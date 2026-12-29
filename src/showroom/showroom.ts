@@ -458,7 +458,14 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   reviewsStars.textContent = '★★★★★'
   const reviewsCount = document.createElement('span')
   reviewsScore.append(reviewsScoreNum, document.createTextNode(' '), reviewsStars, reviewsCount)
-  reviewsHead.append(reviewsG, reviewsTitle, reviewsScore)
+  const reviewsClose = document.createElement('button')
+  reviewsClose.type = 'button'
+  reviewsClose.className = 'sr-reviews-close'
+  reviewsClose.setAttribute('aria-label', 'Cerrar reseñas')
+  reviewsClose.textContent = '✕'
+  reviewsHead.append(reviewsG, reviewsTitle, reviewsScore, reviewsClose)
+  reviewsEl.setAttribute('role', 'dialog')
+  reviewsEl.setAttribute('aria-modal', 'false')
   const reviewsList = document.createElement('div')
   reviewsList.className = 'sr-reviews-list'
   const reviewsAll = document.createElement('a')
@@ -513,7 +520,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     if (datos.url) reviewsAll.href = datos.url
     else reviewsAll.removeAttribute('href')
     reviewsAll.replaceChildren(
-      document.createTextNode(datos.cantidad == null ? 'Ver las reseñas en Google ' : 'Ver las ' + datos.cantidad + ' reseñas en Google '),
+      document.createTextNode('Ver en Google Maps '),
     )
     const arrow = document.createElement('span')
     arrow.setAttribute('aria-hidden', 'true')
@@ -1192,21 +1199,45 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   let reviewsShown = false
+  function setReviewsOpen(open: boolean) {
+    reviewsShown = open
+    reviewsEl.hidden = !open
+    reviewsEl.classList.toggle('show', open)
+    stage.classList.toggle('sr-reviews-open', open)
+  }
+  const closeReviews = () => {
+    if (reviewsShown) setReviewsOpen(false)
+  }
+  const onReviewsOutside = (e: PointerEvent) => {
+    if (reviewsShown && e.target instanceof Node && !reviewsEl.contains(e.target)) {
+      closeReviews()
+      updateSpeech()
+    }
+  }
+  const onReviewsKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && reviewsShown) {
+      closeReviews()
+      updateSpeech()
+    }
+  }
+  const onReviewsClose = () => {
+    closeReviews()
+    updateSpeech()
+  }
+  reviewsClose.addEventListener('click', onReviewsClose)
+  document.addEventListener('pointerdown', onReviewsOutside, true)
+  document.addEventListener('keydown', onReviewsKey)
+
   function updateReviewsPanel(blocked: boolean) {
-    const want = currentSpot === 'resenas' && mode === 'interior' && !blocked
-    if (want === reviewsShown) return
-    reviewsShown = want
-    reviewsEl.hidden = !want
-    reviewsEl.classList.toggle('show', want)
-    stage.classList.toggle('sr-reviews-open', want)
+    if (blocked || mode === 'moving' || mode === 'exterior') closeReviews()
   }
 
   function updateSpeech() {
     const drawerOpen = isDrawerOrCartOpen()
-    // Solo en el salón libre: nunca sobre la inspección de una góndola ni con el panel o el carrito real abiertos.
-    const inside = (mode === 'interior' || mode === 'staff') && !drawerOpen
-    speechVisible = inside
     updateReviewsPanel(drawerOpen)
+    // Solo en el salón libre: nunca sobre la inspección de una góndola ni con el panel o el carrito real abiertos.
+    const inside = (mode === 'interior' || mode === 'staff') && !drawerOpen && !reviewsShown
+    speechVisible = inside
     if (!inside || dlgClosed) {
       hideDlgEl()
       return
@@ -1396,6 +1427,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   function goInterior() {
+    closeReviews()
     closeDrawer()
     focusedKey = null
     currentSpot = 'entrada'
@@ -1411,6 +1443,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   }
 
   function goExterior() {
+    closeReviews()
     closeDrawer()
     walkOn = false
     focusedKey = null
@@ -2395,17 +2428,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     },
   }
 
-  const onOpenGoogleReviews = (ev: Event) => {
-    const detail = (ev as CustomEvent<{ url?: string | null }>).detail
-    const candidato = typeof detail?.url === 'string' && detail.url ? detail.url : resenasUrl
-    let url = ''
-    try {
-      if (candidato && new URL(candidato).protocol === 'https:') url = candidato
-    } catch {
-      url = ''
-    }
-    if (!url) return
-    window.open(url, '_blank', 'noopener')
+  const onOpenGoogleReviews = () => {
+    if (disposed) return
+    pintarResenas()
+    setReviewsOpen(true)
+    reviewsEl.scrollTop = 0
+    animCtrl?.hideProximity()
+    updateSpeech()
   }
   window.addEventListener('pb:open-google-reviews', onOpenGoogleReviews)
 
@@ -2509,6 +2538,10 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pb:open-google-reviews', onOpenGoogleReviews)
+    document.removeEventListener('pointerdown', onReviewsOutside, true)
+    document.removeEventListener('keydown', onReviewsKey)
+    reviewsClose.removeEventListener('click', onReviewsClose)
+    setReviewsOpen(false)
     ro?.disconnect()
     ro = null
 

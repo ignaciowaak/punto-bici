@@ -1723,3 +1723,102 @@
   visibility: visible;
   pointer-events: auto;
 }
+
+/* Reseñas on-demand */
+.sr-reviews { z-index: 13; max-height: calc(100% - 24px); box-sizing: border-box; }
+.sr-reviews[hidden] { display: none !important; }
+.sr-reviews-head { flex-wrap: wrap; padding-right: 44px; position: relative; min-height: 36px; }
+.sr-reviews-close {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 240, 230, 0.18);
+  background: rgba(246, 240, 230, 0.08);
+  color: #F6F0E6;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sr-reviews-close:hover { background: #D00A0A; }
+.sr-reviews { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sr-reviews-all {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+}
+.sr-stage.sr-reviews-open .sr-dlg,
+.sr-stage.sr-reviews-open .sr-speech { display: none !important; }
+@media (max-width: 640px) {
+  .sr-reviews {
+    top: auto;
+    bottom: 8px;
+    transform: none;
+    max-height: calc(100% - 16px);
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Drawer de góndola compacto en celular */
+@media (max-width: 600px) {
+  .sr-drawer {
+    bottom: 0;
+    height: calc(100dvh - var(--sr-top, 122px) - var(--sr-bottom, 0px) - 48px);
+    max-height: 100%;
+    min-height: 0;
+  }
+  .sr-stage .sr-drawer header {
+    flex: none;
+    padding: 11px 48px 7px 12px;
+  }
+  .sr-drawer header .sr-eyebrow { display: none; }
+  .sr-drawer header h2 {
+    font-size: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sr-drawer header .sr-sub {
+    font-size: 11px;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sr-stage .sr-drawer .sr-close { top: 10px; right: 8px; width: 36px; height: 36px; }
+  .sr-drawer-grip { top: 4px; height: 3px; }
+  .sr-drawer .sr-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .sr-drawer .sr-item { flex: none; padding: 8px; gap: 8px; }
+  .sr-drawer .sr-foot {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .sr-drawer .sr-foot-cta {
+    flex: 1 1 55%;
+    width: auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  .sr-drawer .sr-foot-sec {
+    flex: 0 1 40%;
+    font-size: 11.5px;
+    line-height: 1.15;
+    padding: 0;
+  }
+}
