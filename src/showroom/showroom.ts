@@ -12,7 +12,7 @@ import { crearAnimadorShowroom, type CharacterId, type NachoState } from './anim
 import { crearEscenaShowroom, V } from './escena-showroom.ts'
 import { detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
 import { calcularGondolasDinamicas, type GondolaDinamica } from './mapa-categorias.ts'
-import { crearGondolaDinamica, disposeGondolaDinamica, slotsLibres } from './gondolas-dinamicas.ts'
+import { crearGondolaDinamica, disposeGondolaDinamica, poblarGondolaDinamica, slotsLibres } from './gondolas-dinamicas.ts'
 import './showroom.css'
 
 export type OpcionesShowroom = {
@@ -746,12 +746,13 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
           if (i >= 0) shelfGroups.splice(i, 1)
           dinamicasGrupo.delete(d.id)
         } else {
+          poblarGondolaDinamica(existente, catalogo[d.id] ?? [])
           continue
         }
       }
       const slot = slots[d.slot]
       if (!slot) continue // sin slot: solo listas HTML
-      const grupo = crearGondolaDinamica(d, slot)
+      const grupo = crearGondolaDinamica(d, slot, catalogo[d.id] ?? [])
       grupo.userData.label = d.label
       scene.add(grupo)
       shelfGroups.push(grupo)
