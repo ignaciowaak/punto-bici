@@ -4,7 +4,7 @@ import type { EnvAnimRef, NachoRig } from './escena-entorno.ts'
 import type { SectionAnchorRef, StaffRef } from './escena-showroom.ts'
 import { gondolaPorId, type GondolaId } from './gondolas.ts'
 
-export type NachoState = 'welcome' | 'walk_tour' | 'sit_approach' | 'sit_idle'
+export type NachoState = 'welcome' | 'walk_tour' | 'sit_approach' | 'sit_idle' | 'dance'
 export type CharacterId = 'nacho' | 'noe' | 'juan'
 
 type HighlightMatEntry = {
@@ -54,6 +54,7 @@ export type ShowroomAnimator = {
   getTalkingState: () => Record<CharacterId, boolean>
   getNachoState: () => NachoState
   setNachoState: (state: NachoState) => void
+  dance: () => void
   isReducedMotion: () => boolean
   getProximity: () => ProximityInfo
   hideProximity: () => void
@@ -125,7 +126,47 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
   let nachoSitBlend = 0
   let nachoSpeed = 0
 
+  // ---------- Baile de Nacho (sin audio) ----------
+  let dancePrev: NachoState = 'welcome'
+  let danceT = 0
+  let danceFromSit = false
+  let danceAnchorX = 0
+  let danceAnchorZ = 0
+  let danceAnchorYaw = 0
+  let autoDanceAt = -1
+  const DANCE_UP = 0.45
+  const DANCE_MOVE = 3.4
+  const DANCE_DOWN = 0.5
+
+  function dance() {
+    const nacho = deps.getNacho()
+    if (!nacho || nachoState === 'dance') return
+    dancePrev = nachoState
+    danceFromSit = nachoState === 'sit_idle' || nachoState === 'sit_approach'
+    danceT = 0
+    if (danceFromSit) {
+      danceAnchorX = nacho.chair.position.x
+      danceAnchorZ = nacho.chair.position.z
+      danceAnchorYaw = nacho.chairFacingYaw
+    } else {
+      danceAnchorX = nacho.root.position.x
+      danceAnchorZ = nacho.root.position.z
+      danceAnchorYaw = nacho.root.rotation.y
+    }
+    nachoState = 'dance'
+  }
+
+  function terminarBaile() {
+    const volver = dancePrev === 'dance' ? 'welcome' : dancePrev
+    nachoState = volver
+    autoDanceAt = -1
+  }
+
   function setNachoState(next: NachoState) {
+    if (next === 'dance') {
+      dance()
+      return
+    }
     const nacho = deps.getNacho()
     nachoState = next
     if (!nacho) return
@@ -353,9 +394,103 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
   }
 
   // ---------- Nacho state machine update ----------
+  function updateDance(sec: number, dt: number, nacho: NachoRig) {
+    danceT += dt
+    const total = (danceFromSit ? DANCE_UP : 0.15) + DANCE_MOVE + (danceFromSit ? DANCE_DOWN : 0.2)
+    // Siempre dentro de su huella
+    nacho.root.position.x = danceAnchorX
+    nacho.root.position.z = danceAnchorZ
+    nacho.root.position.y = deps.floorY
+
+    const upEnd = danceFromSit ? DANCE_UP : 0.15
+    const moveEnd = upEnd + DANCE_MOVE
+
+    if (danceT < upEnd) {
+      const k = danceT / upEnd
+      nacho.root.rotation.y = dampAngle(nacho.root.rotation.y, danceAnchorYaw, 8, dt)
+      nacho.hips.position.y = THREE.MathUtils.damp(nacho.hips.position.y, THREE.MathUtils.lerp(nacho.hips.position.y, NACHO_STAND_HIPS_Y, k), 12, dt)
+      nacho.hips.position.z = THREE.MathUtils.damp(nacho.hips.position.z, 0, 10, dt)
+      for (const leg of [nacho.legL, nacho.legR]) leg.rotation.x = THREE.MathUtils.damp(leg.rotation.x, 0, 10, dt)
+      nacho.shinL.rotation.x = THREE.MathUtils.damp(nacho.shinL.rotation.x, 0, 10, dt)
+      nacho.shinR.rotation.x = THREE.MathUtils.damp(nacho.shinR.rotation.x, 0, 10, dt)
+      return
+    }
+
+    if (danceT < moveEnd) {
+      const t = danceT - upEnd
+      const amp = reducedMotion ? 0.45 : 1
+      const beat = Math.sin(t * 7.2)
+      const beat2 = Math.sin(t * 3.6)
+      nacho.root.rotation.y = dampAngle(nacho.root.rotation.y, danceAnchorYaw + beat2 * 0.28 * amp, 10, dt)
+      nacho.hips.position.y = NACHO_STAND_HIPS_Y + Math.abs(beat) * 2.2 * amp
+      nacho.hips.position.z = 0
+      nacho.hips.rotation.z = beat2 * 0.1 * amp
+      nacho.hips.rotation.y = beat * 0.12 * amp
+      nacho.torso.rotation.z = -beat2 * 0.12 * amp
+      nacho.torso.rotation.y = -beat * 0.1 * amp
+      nacho.head.rotation.z = beat2 * 0.1 * amp
+      nacho.head.rotation.y = Math.sin(t * 3.6 + 0.5) * 0.18 * amp
+      // Brazos arriba alternados
+      nacho.armL.rotation.z = 2.25 + beat * 0.35 * amp
+      nacho.armR.rotation.z = -2.25 + beat * 0.35 * amp
+      nacho.armL.rotation.x = -0.2
+      nacho.armR.rotation.x = -0.2
+      nacho.forearmL.rotation.x = -0.5
+      nacho.forearmR.rotation.x = -0.5
+      // Pasitos en el lugar, rodillas sin invertir
+      nacho.legL.rotation.x = -Math.max(0, beat) * 0.35 * amp
+      nacho.legR.rotation.x = -Math.max(0, -beat) * 0.35 * amp
+      nacho.shinL.rotation.x = Math.max(0, beat) * 0.5 * amp
+      nacho.shinR.rotation.x = Math.max(0, -beat) * 0.5 * amp
+      return
+    }
+
+    nacho.hips.rotation.z = THREE.MathUtils.damp(nacho.hips.rotation.z, 0, 10, dt)
+    nacho.torso.rotation.z = THREE.MathUtils.damp(nacho.torso.rotation.z, 0, 10, dt)
+    nacho.head.rotation.z = THREE.MathUtils.damp(nacho.head.rotation.z, 0, 10, dt)
+    if (danceFromSit) {
+      const k = THREE.MathUtils.clamp((danceT - moveEnd) / DANCE_DOWN, 0, 1)
+      nacho.root.rotation.y = dampAngle(nacho.root.rotation.y, nacho.chairFacingYaw, 8, dt)
+      nacho.hips.position.y = THREE.MathUtils.lerp(NACHO_STAND_HIPS_Y, NACHO_SIT_HIPS_Y, k)
+      nacho.hips.position.z = THREE.MathUtils.lerp(0, NACHO_SIT_HIPS_Z, k)
+      nacho.legL.rotation.x = THREE.MathUtils.lerp(0, -1.48, k)
+      nacho.legR.rotation.x = THREE.MathUtils.lerp(0, -1.48, k)
+      nacho.shinL.rotation.x = THREE.MathUtils.lerp(0, 1.44, k)
+      nacho.shinR.rotation.x = THREE.MathUtils.lerp(0, 1.44, k)
+      nacho.armL.rotation.z = THREE.MathUtils.damp(nacho.armL.rotation.z, 0.12, 8, dt)
+      nacho.armR.rotation.z = THREE.MathUtils.damp(nacho.armR.rotation.z, -0.12, 8, dt)
+    } else {
+      nacho.armL.rotation.z = THREE.MathUtils.damp(nacho.armL.rotation.z, 0.09, 8, dt)
+      nacho.armR.rotation.z = THREE.MathUtils.damp(nacho.armR.rotation.z, -0.08, 8, dt)
+      nacho.hips.position.y = THREE.MathUtils.damp(nacho.hips.position.y, NACHO_STAND_HIPS_Y, 10, dt)
+    }
+    if (danceT >= total) {
+      nacho.hips.rotation.z = 0
+      nacho.hips.rotation.y = 0
+      terminarBaile()
+      if (danceFromSit && dancePrev === 'sit_idle') setNachoState('sit_idle')
+    }
+  }
+
   function updateNacho(sec: number, dt: number, inStore: boolean) {
     const nacho = deps.getNacho()
     if (!nacho) return
+
+    if (nachoState === 'dance') {
+      updateBlink('nacho', nacho.eyes, sec, dt)
+      updateDance(sec, dt, nacho)
+      return
+    }
+    // Baile espontáneo cada 25–45 s mientras espera o está sentado (no con reduced-motion)
+    if (!reducedMotion && inStore && (nachoState === 'welcome' || nachoState === 'sit_idle')) {
+      if (autoDanceAt < 0) autoDanceAt = sec + 25 + Math.random() * 20
+      else if (sec >= autoDanceAt) {
+        autoDanceAt = sec + 25 + Math.random() * 20
+        dance()
+        updateDance(sec, dt, nacho)
+        return
+      }
+    }
 
     updateBlink('nacho', nacho.eyes, sec, dt)
     const motion = reducedMotion ? 0 : 1
@@ -837,6 +972,7 @@ export function crearAnimadorShowroom(deps: ShowroomAnimatorDeps): ShowroomAnima
     getTalkingState,
     getNachoState: () => nachoState,
     setNachoState,
+    dance,
     isReducedMotion: () => reducedMotion,
     getProximity: () => ({
       id: activeTarget?.id ?? null,

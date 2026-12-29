@@ -13,6 +13,7 @@ import { fusionarExtras } from './fusionar-extras.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
+import { crearAnimacionesExtras, type ExtrasAnimator } from './animaciones-extras.ts'
 import { crearEscenaShowroom, V } from './escena-showroom.ts'
 import { actualizarNombresGondolasFijas, detectarGondolaEnNodo, esGondolaId, GONDOLAS, gondolaPorId, type GondolaId } from './gondolas.ts'
 import { calcularGondolasDinamicas, calcularSeccionesShowroom, hayGondolasGuardadas, type GondolaDinamica } from './mapa-categorias.ts'
@@ -1526,6 +1527,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     if (mode !== 'exterior') return
     focusedKey = null
     setMode('moving')
+    extrasCtrl?.alEntrar()
     applyLighting('interior')
     flyTo(INTERIOR_VIEW.pos, INTERIOR_VIEW.tgt, 3200, [V(DOOR.x, 96, -775), V(DOOR.x, 92, -830)], () => {
       camBasePos.copy(INTERIOR_VIEW.pos)
@@ -2336,6 +2338,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       }
       const nachoRef = escena.getNacho()
       if (nachoRef && ray.intersectObject(nachoRef.root, true).length) {
+        animCtrl?.dance()
         cycleStaffSpeech('nacho')
         return
       }
@@ -2460,6 +2463,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
     clearSpeechTypewriter()
     animCtrl?.dispose()
+    extrasCtrl?.dispose()
     animCtrl = null
     ctxMsg.classList.add('show')
   }
@@ -2523,6 +2527,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
   }
 
+  let extrasCtrl: ExtrasAnimator | null = null
   animCtrl = crearAnimadorShowroom({
     camera,
     stage,
@@ -2633,9 +2638,24 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
 
     const sec = t * 0.001
     const drawerOpen = isDrawerOrCartOpen()
+    extrasCtrl?.antesLuces()
 
     camera.lookAt(camTarget)
     animCtrl?.update(dtFrame, sec, mode, drawerOpen)
+    if (!extrasCtrl && escenaLista) {
+      extrasCtrl = crearAnimacionesExtras({
+        stage,
+        scene,
+        lights,
+        getClientes: () => clientesRef,
+        getNoche: () => nocheRef,
+        getNavidad: () => navidadRef,
+        getCampanita: () => campanitaRef,
+        getClouds: () => escena.getEnvAnim()?.clouds ?? null,
+        isReducedMotion: () => animCtrl?.isReducedMotion() ?? false,
+      })
+    }
+    extrasCtrl?.update(dtFrame, sec, mode)
     updateOverlays(t)
     updateWaypointVisibility(t)
     updateSpeech()
@@ -2776,6 +2796,15 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
         return animCtrl?.getProximity() ?? { id: null, key: null, distance: Infinity, productName: '', priceText: '', visible: false }
       },
       proxTagEl,
+      dance() {
+        animCtrl?.dance()
+      },
+      get clientesEstado() {
+        return extrasCtrl?.getClientesEstado() ?? []
+      },
+      get campanita() {
+        return extrasCtrl?.getCampanitaEstado() ?? { sonadas: 0, silenciada: false, balanceando: false }
+      },
     },
   }
   window.PUNTO_BICI_SHOWROOM = apiPublica
