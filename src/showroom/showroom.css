@@ -1822,3 +1822,10 @@
     padding: 0;
   }
 }
+
+/* Drawer abierto: sin scroll de página y toast sin tapar el footer del drawer */
+body.sr-drawer-abierto { overflow: hidden; }
+.sr-drawer .sr-list { overscroll-behavior: contain; }
+@media (max-width: 600px) {
+  body.sr-drawer-abierto .toast { top: calc(var(--sr-top, 76px) + 8px); bottom: auto; }
+}

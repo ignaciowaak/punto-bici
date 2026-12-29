@@ -1260,6 +1260,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     drawerSection = null
     drawerEl.classList.remove('open')
     backdropEl.classList.remove('open')
+    document.body.classList.remove('sr-drawer-abierto')
   }
 
   function openCatalog(id: GondolaId) {
@@ -1283,6 +1284,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     }
     drawerEl.classList.add('open')
     backdropEl.classList.add('open')
+    document.body.classList.add('sr-drawer-abierto')
   }
 
   function ease(t: number) {
@@ -2563,6 +2565,7 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     dispose() {
       if (disposed) return
       disposed = true
+      document.body.classList.remove('sr-drawer-abierto')
       limpiarWebGL()
       fallbackHandle?.dispose()
       fallbackHandle = null
