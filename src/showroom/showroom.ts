@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { formatPrecio } from '../../shared/formato.ts'
 import { getDatos } from '../estado.ts'
 import { resolverResenasShowroom } from './resenas.ts'
+import { fusionarMallasEstaticas } from './fusionar-estaticos.ts'
 import { conBase } from '../dom.ts'
 import type { CatalogoShowroom, ProductoGondola } from './datos-gondolas.ts'
 import { crearAnimadorShowroom, type CharacterId, type NachoState } from './animaciones-showroom.ts'
@@ -1537,6 +1538,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
       escena.buildGoogleReviewsWall()
       escena.buildShopPolish()
       buildWaypoints()
+      fusionarEstaticosDelShowroom()
+      if (sombraMovil) limitarSombrasMovil()
       congelarMatricesEstaticas()
       loadEl.hidden = true
       camera.position.copy(EXT.pos)
@@ -1639,6 +1642,91 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
   const waypointHits: THREE.Mesh[] = []
 
   // Objetos 100% estáticos: no recomputar matriz local cada frame. Noe/Juan (upper/head/brazos) y luces siguen dinámicos.
+  // Perf: fusionar mallas estáticas por material (menos draw calls, mismo aspecto).
+  function fusionarEstaticosDelShowroom() {
+    const animados: THREE.Object3D[] = []
+    const contenedores: THREE.Object3D[] = [...shelfGroups, ...bikeGroups, ...staffGroups]
+    for (const who of ['noe', 'juan'] as const) {
+      const ref = staffRefs[who]
+      if (!ref) continue
+      animados.push(ref.upper, ref.head, ref.mouth, ref.rightArm, ref.leftArm, ...ref.eyes)
+    }
+    const nacho = escena.getNacho()
+    if (nacho) {
+      contenedores.push(nacho.root)
+      animados.push(nacho.root, nacho.hips, nacho.torso, nacho.head, nacho.mouth, nacho.armL, nacho.armR, nacho.legL, nacho.legR, nacho.forearmL, nacho.forearmR, nacho.shinL, nacho.shinR, ...nacho.eyes)
+    }
+    const envAnim = escena.getEnvAnim()
+    if (envAnim) {
+      animados.push(envAnim.clouds, ...envAnim.clouds.children, envAnim.workshopWheel, envAnim.fan, envAnim.fanBlades)
+      envAnim.plants.traverse((o) => {
+        if (o instanceof THREE.Group) animados.push(o)
+      })
+    }
+    contenedores.push(...waypointMeshes)
+    const excluirMallas = new Set<THREE.Object3D>([...doorMeshes, ...waypointHits])
+    for (const g of shelfGroups) {
+      const sign = g.userData.sign as THREE.Object3D | undefined
+      const signBox = g.userData.signBox as THREE.Object3D | undefined
+      if (sign) excluirMallas.add(sign)
+      if (signBox) excluirMallas.add(signBox)
+    }
+    const reviews = escena.getGoogleReviews()
+    if (reviews) {
+      for (const h of reviews.hitMeshes) excluirMallas.add(h)
+    }
+    // Conservar las primeras mallas de cada bici: el highlight de proximidad toma las 3 primeras.
+    for (const grp of bikeGroups) {
+      const mats: THREE.Material[] = []
+      const seen = new Set<THREE.Material>()
+      grp.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || o.material.visible === false) return
+        if (mats.length < 3) {
+          excluirMallas.add(o)
+          if (!seen.has(o.material)) {
+            seen.add(o.material)
+            mats.push(o.material)
+          }
+        }
+      })
+    }
+    const res = fusionarMallasEstaticas(scene, {
+      animados,
+      contenedores,
+      excluirSubarboles: [],
+      raicesLocales: [...bikeGroups],
+      excluirMallas,
+    })
+    if (new URLSearchParams(location.search).has('perf')) {
+      ;(window as unknown as { __PB_PERF_MERGE__?: unknown }).__PB_PERF_MERGE__ = res
+    }
+  }
+
+  // Móvil: solo personajes y piezas grandes siguen proyectando sombra.
+  function limitarSombrasMovil() {
+    const personajes: THREE.Object3D[] = [...staffGroups]
+    const nacho = escena.getNacho()
+    if (nacho) personajes.push(nacho.root)
+    const esPersonaje = (o: THREE.Object3D) => {
+      let p: THREE.Object3D | null = o
+      while (p) {
+        if (personajes.includes(p)) return true
+        p = p.parent
+      }
+      return false
+    }
+    const box = new THREE.Box3()
+    const size = new THREE.Vector3()
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow) return
+      if (esPersonaje(o)) return
+      box.setFromObject(o)
+      box.getSize(size)
+      const grande = Math.max(size.x, size.y, size.z) >= 280
+      if (!grande) o.castShadow = false
+    })
+  }
+
   function congelarMatricesEstaticas() {
     const dinamicos = new Set<THREE.Object3D>()
     for (const who of ['noe', 'juan'] as const) {
@@ -2160,6 +2248,8 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     onSelectSection: (id) => focusSection(id),
   })
 
+  const perfDebug = new URLSearchParams(location.search).has('perf')
+  let perfFrames = 0
   let animPrev = 0
   function animate(t: number) {
     if (disposed || contextLost || document.hidden) {
@@ -2259,6 +2349,16 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     updateWaypointVisibility(t)
     updateSpeech()
     renderer.render(scene, camera)
+    if (perfDebug) {
+      perfFrames++
+      if (perfFrames === 30 || perfFrames % 120 === 0) {
+        const info = renderer.info.render
+        ;(window as unknown as { __PB_PERF__?: unknown }).__PB_PERF__ = {
+          calls: info.calls,
+          triangles: info.triangles,
+        }
+      }
+    }
   }
 
   if (!document.hidden) rafId = requestAnimationFrame(animate)
