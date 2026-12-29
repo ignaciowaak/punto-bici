@@ -1694,3 +1694,32 @@
 
 /* Estrellas sobre tarjeta clara: dorado oscuro para contraste AA (el dorado claro queda en el encabezado oscuro). */
 .sr-review-card .sr-review-stars { color: #8A6100; }
+
+
+/* Alto del stage = viewport menos header real y barra inferior fija (medidos en runtime). */
+.sr-host {
+  overflow: hidden;
+  --sr-top: 76px;
+  --sr-bottom: 0px;
+}
+.sr-host .sr-stage {
+  height: calc(100dvh - var(--sr-top, 76px) - var(--sr-bottom, 0px));
+  min-height: 0;
+  max-height: none;
+}
+@media (max-width: 767px) {
+  .sr-host .sr-stage {
+    height: calc(100dvh - var(--sr-top, 122px) - var(--sr-bottom, 0px));
+    min-height: 0;
+  }
+}
+
+/* Drawer cerrado: fuera de vista y sin interacción, aunque la página se desplace. */
+.sr-drawer:not(.open) {
+  visibility: hidden;
+  pointer-events: none;
+}
+.sr-drawer.open {
+  visibility: visible;
+  pointer-events: auto;
+}

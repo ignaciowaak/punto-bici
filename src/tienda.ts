@@ -1073,11 +1073,67 @@ function paginaInicio(main: HTMLElement) {
   let cancelado = false
   let detenerSuscripcion: (() => void) | null = null
   let showroomHandle: { dispose: () => void; actualizarCatalogo: (cat: ReturnType<typeof armarCatalogoShowroom>) => void } | null = null
+  let altoRO: ResizeObserver | null = null
+  let drawerMO: MutationObserver | null = null
+
+  const medirAltoShowroom = () => {
+    const stage = host.querySelector<HTMLElement>('.sr-stage') ?? host
+    const top = Math.max(0, Math.round(stage.getBoundingClientRect().top + window.scrollY))
+    const bottom = document.querySelector<HTMLElement>('.bottom')
+    let bottomH = 0
+    if (bottom) {
+      const cs = getComputedStyle(bottom)
+      if (cs.display !== 'none' && cs.visibility !== 'hidden') {
+        const rect = bottom.getBoundingClientRect()
+        bottomH = Math.max(0, Math.round(window.innerHeight - rect.top))
+      }
+    }
+    host.style.setProperty('--sr-top', top + 'px')
+    host.style.setProperty('--sr-bottom', bottomH + 'px')
+  }
+
+  const syncDrawerOculto = () => {
+    const drawer = host.querySelector<HTMLElement>('.sr-drawer')
+    if (!drawer) return
+    const abierto = drawer.classList.contains('open')
+    drawer.setAttribute('aria-hidden', abierto ? 'false' : 'true')
+    drawer.inert = !abierto
+  }
+
+  const onDlgFocusIn = (e: FocusEvent) => {
+    const target = e.target
+    if (!(target instanceof HTMLElement)) return
+    if (!target.closest('.sr-dlg')) return
+    target.focus({ preventScroll: true })
+    if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  const onDlgClick = (e: MouseEvent) => {
+    const target = e.target
+    if (!(target instanceof Element)) return
+    if (!target.closest('.sr-dlg-next, .sr-dlg-x')) return
+    const btn = target.closest<HTMLElement>('.sr-dlg-next, .sr-dlg-x')
+    btn?.focus({ preventScroll: true })
+    if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' })
+    requestAnimationFrame(() => {
+      if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' })
+    })
+  }
+
+  host.addEventListener('focusin', onDlgFocusIn)
+  host.addEventListener('click', onDlgClick)
 
   desmontar = () => {
     cancelado = true
     detenerSuscripcion?.()
     detenerSuscripcion = null
+    altoRO?.disconnect()
+    altoRO = null
+    drawerMO?.disconnect()
+    drawerMO = null
+    host.removeEventListener('focusin', onDlgFocusIn)
+    host.removeEventListener('click', onDlgClick)
+    window.removeEventListener('resize', medirAltoShowroom)
     showroomHandle?.dispose()
     showroomHandle = null
   }
@@ -1102,6 +1158,23 @@ function paginaInicio(main: HTMLElement) {
     detenerSuscripcion = suscribirCatalogoShowroom((cat) => {
       showroomHandle?.actualizarCatalogo(cat)
     })
+    medirAltoShowroom()
+    syncDrawerOculto()
+    if ('ResizeObserver' in window) {
+      altoRO = new ResizeObserver(() => medirAltoShowroom())
+      altoRO.observe(document.documentElement)
+      const cab = document.querySelector('header.cabecera')
+      if (cab) altoRO.observe(cab)
+      const barra = document.querySelector('.bottom')
+      if (barra) altoRO.observe(barra)
+      altoRO.observe(host)
+    }
+    window.addEventListener('resize', medirAltoShowroom)
+    const drawer = host.querySelector('.sr-drawer')
+    if (drawer) {
+      drawerMO = new MutationObserver(() => syncDrawerOculto())
+      drawerMO.observe(drawer, { attributes: true, attributeFilter: ['class'] })
+    }
   })
 
   if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' })
