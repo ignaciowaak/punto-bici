@@ -243,10 +243,14 @@ for (const movil of [false, true]) {
                 rough = g.attributes.pbSuperficie.getX(idx)
                 metal = g.attributes.pbSuperficie.getY(idx)
               }
+              const recibe = g.attributes.pbSuperficie
+                ? Math.round(g.attributes.pbSuperficie.getZ(idx))
+                : Number(mesh.receiveShadow)
               const key = [
                 v.x.toFixed(1), v.y.toFixed(1), v.z.toFixed(1),
                 rgb.r.toFixed(2), rgb.g.toFixed(2), rgb.b.toFixed(2),
                 rough.toFixed(2), metal.toFixed(2),
+                String(recibe),
               ].join(',')
               vertices.push(key)
             }
@@ -281,7 +285,7 @@ for (const movil of [false, true]) {
     fusionarExtras({
       clientes: after.clientes.map((c) => c.group),
       decoracion: [after.navidad.group!, after.campanita, after.noche.group],
-      excluir: [after.noche.luna, after.navidad.estrella!, after.navidad.luces!, after.campanita.getObjectByName('campanita_badajo')!],
+      excluir: [after.noche.luna, after.navidad.estrella!, after.navidad.luces!],
       movil,
     })
 

@@ -11,18 +11,31 @@ type Preparado = {
   bone: number
 }
 
+function resolverIncluidos(shader: string): string {
+  return shader.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (_match, nombre: string) => {
+    const chunk = (THREE.ShaderChunk as Record<string, string>)[nombre]
+    if (chunk === undefined) throw new Error('Chunk de shader desconocido: ' + nombre)
+    return resolverIncluidos(chunk)
+  })
+}
+
 function crearMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1 })
   m.name = 'extras_fusionados'
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common> attribute vec2 pbSuperficie; varying vec2 vPbSuperficie;')
-     .replace('#include <begin_vertex>', '#include <begin_vertex> vPbSuperficie = pbSuperficie;')
-     shader.fragmentShader = shader.fragmentShader .replace('#include <common>', '#include <common> varying vec2 vPbSuperficie;')
-     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment> roughnessFactor = vPbSuperficie.x;')
-     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment> metalnessFactor = vPbSuperficie.y;')
+      .replace('#include <common>', '\n#include <common>\nattribute vec3 pbSuperficie;\nvarying vec3 vPbSuperficie;\n')
+      .replace('#include <begin_vertex>', '\n#include <begin_vertex>\nvPbSuperficie = pbSuperficie;\n')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '\n#include <common>\nvarying vec3 vPbSuperficie;\n')
+      .replace('#include <roughnessmap_fragment>', '\n#include <roughnessmap_fragment>\nroughnessFactor = vPbSuperficie.x;\n')
+      .replace('#include <metalnessmap_fragment>', '\n#include <metalnessmap_fragment>\nmetalnessFactor = vPbSuperficie.y;\n')
+    // El árbol recibe sombras solo en la maceta: conservar esa diferencia por vértice.
+    const luces = resolverIncluidos('#include <lights_fragment_begin>')
+    const lucesPorVertice = ['', luces.replace(/\breceiveShadow\b/g, '( receiveShadow && vPbSuperficie.z > 0.5 )'), ''].join(String.fromCharCode(10))
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', () => lucesPorVertice)
   }
-  m.customProgramCacheKey = () => 'pb-extras-fusionados-v1'
+  m.customProgramCacheKey = () => 'pb-extras-fusionados-v2'
   return m
 }
 
@@ -84,7 +97,7 @@ export function fusionarExtras(op: OpcionesExtras): void {
           for (let p: THREE.Object3D | null = c.parent; p && p !== root; p = p.parent) {
             if (!p.visible) cadena += p.uuid + ','
           }
-          const key = [m.side, c.receiveShadow ? 1 : 0, c.renderOrder, c.layers.mask, c.frustumCulled ? 1 : 0, m.fog ? 1 : 0, m.toneMapped ? 1 : 0, m.envMapIntensity, cadena].join('|')
+          const key = [m.side, c.renderOrder, c.layers.mask, c.frustumCulled ? 1 : 0, m.fog ? 1 : 0, m.toneMapped ? 1 : 0, m.envMapIntensity, cadena].join('|')
           let b = buckets.get(key)
           if (!b) {
             b = []
@@ -129,7 +142,7 @@ export function fusionarExtras(op: OpcionesExtras): void {
       const position = new Float32Array(vertices * 3)
       const normal = new Float32Array(vertices * 3)
       const color = new Float32Array(vertices * 3)
-      const superficie = new Float32Array(vertices * 2)
+      const superficie = new Float32Array(vertices * 3)
       const skinIndex = esCliente ? new Uint16Array(vertices * 4) : null
       const skinWeight = esCliente ? new Float32Array(vertices * 4) : null
       const index = vertices > 65535 ? new Uint32Array(indicesCount) : new Uint16Array(indicesCount)
@@ -159,8 +172,9 @@ export function fusionarExtras(op: OpcionesExtras): void {
           color[j * 3] = m.color.r
           color[j * 3 + 1] = m.color.g
           color[j * 3 + 2] = m.color.b
-          superficie[j * 2] = m.roughness
-          superficie[j * 2 + 1] = m.metalness
+          superficie[j * 3] = m.roughness
+          superficie[j * 3 + 1] = m.metalness
+          superficie[j * 3 + 2] = it.mesh.receiveShadow ? 1 : 0
           if (skinIndex && skinWeight) {
             skinIndex[j * 4] = it.bone
             skinWeight[j * 4] = 1
@@ -182,7 +196,7 @@ export function fusionarExtras(op: OpcionesExtras): void {
       geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
       geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
       geometry.setAttribute('color', new THREE.BufferAttribute(color, 3))
-      geometry.setAttribute('pbSuperficie', new THREE.BufferAttribute(superficie, 2))
+      geometry.setAttribute('pbSuperficie', new THREE.BufferAttribute(superficie, 3))
       if (skinIndex && skinWeight) {
         geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4))
         geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4))
@@ -220,7 +234,7 @@ export function fusionarExtras(op: OpcionesExtras): void {
       }
       out.name = 'fusion_' + root.name
       out.castShadow = shadowIndices > 0
-      out.receiveShadow = src.receiveShadow
+      out.receiveShadow = items.some((it) => it.mesh.receiveShadow)
       out.renderOrder = src.renderOrder
       out.layers.mask = src.layers.mask
       out.frustumCulled = src.frustumCulled

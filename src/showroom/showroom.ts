@@ -2003,8 +2003,6 @@ export function montarShowroom(container: HTMLElement, opciones: OpcionesShowroo
     const excluirExtras: THREE.Object3D[] = [nocheRef.luna]
     if (navidadRef.estrella) excluirExtras.push(navidadRef.estrella)
     if (navidadRef.luces) excluirExtras.push(navidadRef.luces)
-    const badajo = campanitaRef.getObjectByName('campanita_badajo')
-    if (badajo) excluirExtras.push(badajo)
     fusionarExtras({
       clientes: clientesRef.map((c) => c.group),
       // El entorno nocturno es una raíz separada: su toggle sigue ocultando todo el grupo.
